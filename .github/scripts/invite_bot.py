@@ -8,19 +8,13 @@ it never appears in the issue, in a comment or in this log.
 Rules
   * the GitHub handle in the form must equal the account that opened the issue
   * that account must be at least MIN_ACCOUNT_DAYS old
+  * that account must have starred this repository
   * the address must be a mainstream mailbox; domains of our own (@freedns.my) are allowed too
   * temp-mail domains are refused outright
   * the purpose must be long enough, free of filler, and mention something concrete
   * both consent boxes are required
 Anything that is merely unclear (a very short but real-sounding purpose) becomes "needs-review" instead of
 "issue-error", so a human decides rather than the bot rejecting it.
-
-A maintainer can put a bypass label on an issue ("Pass tomorrow", or just "pass") to wave it through: every
-check is skipped and the code is still created and mailed. Run the workflow by hand with the sweep input to
-apply that to issues that carried the label before the bot existed.
-
-Every verdict comment carries a fingerprint of the text it judged. Editing the form changes that fingerprint,
-so a corrected request is checked again; the bot may edit its own labels without re-triggering itself.
 """
 
 import hashlib
@@ -79,15 +73,14 @@ PURPOSE_HINTS = [
     "blog", "site", "website", "homepage", "server", "vps", "nas", "home lab", "homelab", "docker",
     "record", "dns", "subdomain", "domain", "project", "portfolio", "learn", "study",
     "test", "demo", "api", "panel", "monitor", "uptime", "blogging", "docs", "wiki", "nextcloud",
-    "博客", "个人网站", "网站", "站点", "服务器", "家庭", "内网", "解析", "记录", "子域", "域名",
-    "项目", "学习", "测试", "演示", "接口", "面板", "监控", "备份", "导航", "图床", "建站",
+    "博客", "个人网站", "网站", "站点", "服务器", "家庭", "内网", "解析", "记录", "子域", "域名", "项目", "学习", "测试", "演示", "接口", "面板", "监控", "备份", "导航", "图床", "建站",
 ]
 
 BOT_MARKER_PREFIX = "<!-- freedns-invite-bot sha="
 BOT_MARKER = BOT_MARKER_PREFIX + "-->"
 
-# A maintainer can wave a request through by putting one of these labels on it: the checks are skipped, the
-# code is still created and mailed. Case, spaces, dashes and underscores do not matter.
+# A maintainer can wave a request through by putting this label on it: the checks are skipped, the code is
+# still created and mailed. Case and spaces do not matter ("pass tomorrow", "Pass-Tomorrow").
 BYPASS_LABELS = {"pass", "passed", "pass tomorrow", "pass-tomorrow", "pass_to_tomorrow"}
 
 
@@ -119,7 +112,7 @@ def section(body: str, heading_patterns) -> str:
         if any(re.search(p, line, re.I) for p in heading_patterns):
             out = []
             for follow in lines[idx + 1:]:
-                if follow.startswith("###"):
+                if follow.startswith("### ") or follow.startswith("###"):
                     break
                 out.append(follow)
             return "\n".join(out).strip()
@@ -161,6 +154,45 @@ def purpose_problem(purpose: str):
 def body_hash(body: str) -> str:
     """A short fingerprint of the form text: an edit changes it, a label does not."""
     return hashlib.sha256((body or "").encode("utf-8")).hexdigest()[:12]
+
+
+def has_starred(login: str):
+    """True when the account has starred this repository, False when it has not, None when unknown.
+
+    Two calls, both authenticated with the workflow token:
+      1. /repos/{repo}/starred/{login} answers 204 for yes and 404 for no - one request, exact.
+      2. if that endpoint is rate-limited or refused (401/403/429/0), the first page of the account's
+         starred list is scanned instead. It only holds 100 entries, so an account with a very long list
+         can still come back as "no"; that is why this is the fallback and not the primary check.
+    """
+    status, _ = api("GET", "/repos/%s/starred/%s" % (REPO, login))
+    if status == 204:
+        return True
+    if status == 404:
+        return False
+
+    print("star check: primary endpoint answered %s, falling back to the account's starred page" % status)
+    status, page = api("GET", "/users/%s/starred?per_page=100&page=1" % login)
+    if status == 200 and isinstance(page, list):
+        wanted = REPO.lower()
+        for item in page:
+            if str(item.get("full_name") or "").lower() == wanted:
+                return True
+        # a full first page might continue; say "unknown" rather than a wrong "no"
+        return False if len(page) < 100 else None
+
+    return None
+
+
+def last_verdict(number: int):
+    """(fingerprint, comment text) of the newest verdict, or ("", "") when there is none yet."""
+    for comment in api("GET", "/repos/%s/issues/%s/comments?per_page=100" % (REPO, number))[1] or []:
+        text = comment.get("body") or ""
+        if "freedns-invite-bot" not in text:
+            continue
+        match = re.search(r"freedns-invite-bot sha=([0-9a-f]{6,40})", text)
+        return (match.group(1) if match else "old"), text
+    return "", ""
 
 
 def last_checked_hash(number: int) -> str:
@@ -226,10 +258,16 @@ def process_issue(issue, force: bool = False) -> int:
     # corrected request is checked again instead of being ignored; a label change does not, so the bot cannot
     # start a loop with itself by editing its own labels.
     fingerprint = body_hash(body)
-    previous = last_checked_hash(number)
-    print("text hash: %s (last verdict: %s)%s" % (fingerprint, previous or "none", "  forced" if force else ""))
+    previous, previous_text = last_verdict(number)
+    # Starring the repository is not an issue event, so a request that failed only because of the missing
+    # star has to be checked again even though the text did not change: the person was told to star it and
+    # comment, and commenting is what triggers this run.
+    star_changed = "has not starred" in previous_text
+    print("text hash: %s (last verdict: %s)%s%s" % (
+        fingerprint, previous or "none", "  forced" if force else "",
+        "  re-check: star" if star_changed else ""))
 
-    if not force and not bypass and previous == fingerprint:
+    if not force and not bypass and previous == fingerprint and not star_changed:
         if LABEL_OK.lower() in labels:
             print("already approved for this text; nothing to do")
         else:
@@ -268,14 +306,27 @@ def process_issue(issue, force: bool = False) -> int:
         if user.get("suspended_at"):
             problems.append("the GitHub account is suspended")
 
-    # ---- 3. the e-mail address
+    # ---- 3. the account must have starred the repository - that is a condition of the invitation
+    starred = has_starred(author)
+    if starred is False:
+        problems.append(
+            "this account has not starred %s yet. Star the repository first, then add a short comment here "
+            "(for example: starred) - the check runs again and continues." % REPO
+        )
+    elif starred is None:
+        facts.append("star: could not be checked")
+        questions.append("the repository star could not be verified automatically - a human will confirm it")
+    else:
+        facts.append("star: yes")
+
+    # ---- 4. the e-mail address
     email = normalise_email(section(body, [r"e-?mail address", r"电子邮箱", r"邮箱"]))
     problem = email_problem(email)
     if problem:
         problems.append(problem)
     facts.append("address: %s" % (email or "(missing)"))
 
-    # ---- 4. the purpose
+    # ---- 5. the purpose
     purpose = section(body, [r"what do you want", r"用途", r"申请理由"])
     kind, why = purpose_problem(purpose)
     if kind == "error":
@@ -283,7 +334,7 @@ def process_issue(issue, force: bool = False) -> int:
     elif kind == "review":
         questions.append(why)
 
-    # ---- 5. the two consent boxes
+    # ---- 6. the two consent boxes
     lower = body.lower()
     if "i have read and accept the terms" not in lower or "i agree that the e-mail address" not in lower:
         # the rendered body carries "- [X]" markers only for checked boxes
@@ -308,8 +359,9 @@ def process_issue(issue, force: bool = False) -> int:
         label, title = LABEL_BAD, "The request needs fixing"
         text = (BOT_MARKER_PREFIX + fingerprint + " -->\n" + "### This request cannot be accepted yet\n\n"
                 + "\n".join("- " + p for p in problems)
-                + "\n\nPlease edit the issue above (the pencil icon) and fix the points listed; "
-                  "the check runs again on the edit.\n")
+                + "\n\nPlease fix the points listed - edit the issue above (the pencil icon), or, for the "
+                  "star requirement, star the repository and then add a short comment here. The check runs "
+                  "again either way.\n")
         print("rejected:", problems)
     elif questions:
         label, title = LABEL_HUMAN, "Waiting for a human"
@@ -322,8 +374,7 @@ def process_issue(issue, force: bool = False) -> int:
         label, title = LABEL_OK, "Approved"
         result = call_registry(issue, author, email, purpose)
         if result.get("issued"):
-            text = (BOT_MARKER_PREFIX + fingerprint + " -->\n" + "### Approved"
-                    + (" (maintainer override)" if bypass else "") + "\n\n"
+            text = (BOT_MARKER_PREFIX + fingerprint + " -->\n" + "### Approved" + (" (maintainer override)" if bypass else "") + "\n\n"
                     + "A single-use invitation code was mailed to `" + email + "`.\n\n"
                     + "Use it at https://freedns.my/account/register.php - it works once, so do not post it "
                       "anywhere. If the message does not arrive within a few minutes, check the spam folder, "
