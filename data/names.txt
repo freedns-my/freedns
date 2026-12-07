@@ -175,6 +175,7 @@ north.pvf.cc,northeastxx@outlook.com
 north.vc.ci,northeastxx@outlook.com
 notebook.kz.ci,bolacc1999@outlook.com
 nu.kz.ci,idcoms@outlook.com
+oko.kz.ci,koziming@gmail.com
 one2free.kz.ci,eebox01@proton.me
 one2free.pvf.cc,eebox01@proton.me
 one2free.us.ci,eebox01@proton.me
