@@ -432,6 +432,8 @@ return [
     'val.srv_bad_id'       => '实例 ID 看起来不对（只允许字母、数字、短横线和下划线）。',
     'val.srv_taken'        => '这台实例已经绑定过了。',
     'val.srv_need_approval'=> '需要先获得批准才能绑定服务器，请在下方提交申请。',
+    'val.srv_need_purpose'    => '请说明服务器的用途（至少 10 个字符）。',
+    'val.srv_pending'         => '你已有一项服务器申请正在等待审核。',
     'val.srv_key_refused'  => '雨云拒绝了这个 API Key：',
     'rec.type_not_here'    => '这里不能申请 %s 记录；注册时允许的类型：%s。',
     'rec.txt_later'        => '注册申请时不能填 TXT 记录；域名生效后即可添加。',

@@ -1329,6 +1329,8 @@ return [
     'val.srv_taken'          => 'Instans ini sudah didaftarkan.',
     'val.srv_need_approval'  => 'Pelayan perlu diluluskan dahulu sebelum didaftarkan. Sila mohon melalui borang di '
         . 'bawah.',
+    'val.srv_need_purpose'    => 'Sila terangkan kegunaan pelayan (sekurang-kurangnya 10 aksara).',
+    'val.srv_pending'         => 'Anda sudah mempunyai permohonan pelayan yang menunggu semakan.',
     'val.srv_key_refused'    => 'RainYun tidak menerima kunci API ini:',
     'val.abuse_domain'       => 'Masukkan domain penuh (contoh: something.us.ci).',
     'val.abuse_short'        => 'Terangkan masalah dalam beberapa ayat (sekurang-kurangnya 20 aksara).',
