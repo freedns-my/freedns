@@ -496,6 +496,7 @@ return [
     'val.user_invite_code'    => 'Kod jemputan tidak wujud. Biarkan kosong jika tiada.',
     'val.user_closed'         => 'Pendaftaran baharu ditutup buat masa ini.',
     'val.user_limit'          => 'Terlalu banyak pendaftaran dari alamat ini hari ini. Sila cuba esok.',
+    'val.register_daily_full' => 'Kuota akaun baharu hari ini telah habis (%s sehari). Sila cuba lagi esok.',
     'val.user_delete_confirm' => 'Sila tandakan kotak pengesahan dahulu.',
     'val.user_no_table'       => 'Pangkalan data tiada jadual untuk konsol pengguna. Pendaftar perlu menjalankan '
         . 'upgrade-users.sql.',
@@ -753,6 +754,7 @@ return [
     'ns.read_only'       => 'Domain ini menggunakan pelayan nama sendiri, jadi rekod tidak boleh diubah di sini.',
     'val.ns_own'         => 'Domain ini bukan milik akaun anda.',
     'val.ns_zone_off'    => 'Akhiran ini tidak menyokong pelayan nama tersuai.',
+    'val.ns_provider'         => 'Penyedia DNS di sebalik akhiran ini (%s) tidak boleh menerbitkan rekod NS, jadi domain tidak boleh diwakilkan. Sila minta akhiran lain daripada kami, atau terus gunakan DNS kami.',
     'val.ns_not_active'  => 'Hanya domain aktif boleh diwakilkan.',
     'val.ns_publish'     => 'Akhiran ini tidak mempunyai penerbitan automatik, jadi wakilan tidak boleh dihantar ke '
         . 'peringkat atasan. Sila hubungi pendaftar.',
@@ -1448,4 +1450,13 @@ return [
         . '(boleh dijalankan dari halaman semakan kendiri).',
     'notify.scope'     => 'Tetapan ini hanya terpakai pada alamat e-mel akaun ini. Ia tidak menjejaskan e-mel kepada '
         . '「orang tanpa akaun」 (pemohon, tetamu).',
+    'invite.heading'          => 'Jemputan',
+    'invite.code'             => 'Kod jemputan',
+    'invite.code_hint'        => 'Pendaftaran hanya melalui jemputan. Mohon kod di penjejak isu GitHub kami dan kami akan e-mel kod sekali guna ke alamat yang anda berikan di sana.',
+    'val.invite_required'     => 'Kod jemputan diperlukan untuk mendaftar.',
+    'val.invite_unknown'      => 'Kod jemputan itu tidak wujud.',
+    'val.invite_spent'        => 'Kod jemputan itu sudah digunakan.',
+    'val.invite_disabled'     => 'Kod jemputan itu telah ditarik balik.',
+    'val.invite_expired'      => 'Kod jemputan itu telah tamat tempoh.',
+    'val.invite_not_ready'    => 'Jadual jemputan tiada. Sila jalankan upgrade-invites.sql.',
 ];
