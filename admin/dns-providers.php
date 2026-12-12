@@ -28,6 +28,8 @@ $needSql = !spaceship_columns_ready() || !anyns_columns_ready();
 
 /* ---------------- actions ---------------- */
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+    csrf_verify();
+
     $action = (string)($_POST['action'] ?? '');
 
     if ($action === 'toggles') {
