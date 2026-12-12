@@ -19,7 +19,7 @@ return [
     'nav.shop'      => 'Kedai kuota',
     'nav.chat'      => 'Sembang langsung',
     'nav.changelog' => 'Log perubahan',
-    'nav.console'   => 'Konsol',
+    'nav.console'   => 'Konsol (%s)',
     'index.heading' => 'Dapatkan domain anda secara percuma',
     'index.announcement' => 'Pengumuman',
     'index.zones'   => 'Akhiran yang boleh dimohon',
@@ -30,7 +30,7 @@ return [
     'request.policy_link' => 'Dasar pendaftaran',
     'status.heading' => 'Semak status permohonan',
     'status.pending_text' => 'Permohonan sedang menunggu semakan manusia; biasanya selesai dalam beberapa hari dan anda tidak perlu berbuat apa-apa.',
-    'status.rejected_text' => 'Permohonan tidak diluluskan. Anda boleh perbaiki dan memohon semula domain yang sama.',
+    'status.rejected_text' => 'Permohonan tidak diluluskan. Anda boleh perbaiki dan memohon semula domain yang sama; baca %s dahulu.',
 
     /* ============ Kelompok 1: navigasi · pengaki · halaman utama · umum ============ */
     'nav.manage'          => 'Urus rekod',
@@ -296,7 +296,7 @@ return [
     'rec.cname_self'       => 'CNAME tidak boleh menghala ke dirinya sendiri (%s).',
     'rec.txt_length'       => 'Nilai TXT maksimum 255 aksara.',
     'rec.txt_control'      => 'Nilai TXT tidak boleh mengandungi aksara kawalan atau baris baharu.',
-    'rec.mx_format'   => 'Format rekod MX ialah 「10 mail.example.com」: keutamaan + alamat pelayan mel.',
+    'rec.mx_format'   => 'Format rekod MX ialah 「10 mail.example.com」: keutamaan + alamat pelayan mel ("%s").',
     'rec.mx_target'   => '"%s" bukan nama hos pelayan mel yang sah.',
     'rec.mx_self'     => 'Pelayan mel tidak boleh dihalakan ke domain itu sendiri ("%s").',
     'rec.srv_format'  => 'Format rekod SRV ialah 「10 5 443 target.example.com」: keutamaan, pemberat, port dan '
@@ -496,6 +496,7 @@ return [
     'val.user_invite_code'    => 'Kod jemputan tidak wujud. Biarkan kosong jika tiada.',
     'val.user_closed'         => 'Pendaftaran baharu ditutup buat masa ini.',
     'val.user_limit'          => 'Terlalu banyak pendaftaran dari alamat ini hari ini. Sila cuba esok.',
+    'val.register_daily_full' => 'Kuota akaun baharu hari ini telah habis (%s sehari). Sila cuba lagi esok.',
     'val.user_delete_confirm' => 'Sila tandakan kotak pengesahan dahulu.',
     'val.user_no_table'       => 'Pangkalan data tiada jadual untuk konsol pengguna. Pendaftar perlu menjalankan '
         . 'upgrade-users.sql.',
@@ -753,6 +754,7 @@ return [
     'ns.read_only'       => 'Domain ini menggunakan pelayan nama sendiri, jadi rekod tidak boleh diubah di sini.',
     'val.ns_own'         => 'Domain ini bukan milik akaun anda.',
     'val.ns_zone_off'    => 'Akhiran ini tidak menyokong pelayan nama tersuai.',
+    'val.ns_provider'         => 'Penyedia DNS di sebalik akhiran ini (%s) tidak boleh menerbitkan rekod NS, jadi domain tidak boleh diwakilkan. Sila minta akhiran lain daripada kami, atau terus gunakan DNS kami.',
     'val.ns_not_active'  => 'Hanya domain aktif boleh diwakilkan.',
     'val.ns_publish'     => 'Akhiran ini tidak mempunyai penerbitan automatik, jadi wakilan tidak boleh dihantar ke '
         . 'peringkat atasan. Sila hubungi pendaftar.',
@@ -1329,6 +1331,8 @@ return [
     'val.srv_taken'          => 'Instans ini sudah didaftarkan.',
     'val.srv_need_approval'  => 'Pelayan perlu diluluskan dahulu sebelum didaftarkan. Sila mohon melalui borang di '
         . 'bawah.',
+    'val.srv_need_purpose'    => 'Sila terangkan kegunaan pelayan (sekurang-kurangnya 10 aksara).',
+    'val.srv_pending'         => 'Anda sudah mempunyai permohonan pelayan yang menunggu semakan.',
     'val.srv_key_refused'    => 'RainYun tidak menerima kunci API ini:',
     'val.abuse_domain'       => 'Masukkan domain penuh (contoh: something.us.ci).',
     'val.abuse_short'        => 'Terangkan masalah dalam beberapa ayat (sekurang-kurangnya 20 aksara).',
@@ -1446,4 +1450,13 @@ return [
         . '(boleh dijalankan dari halaman semakan kendiri).',
     'notify.scope'     => 'Tetapan ini hanya terpakai pada alamat e-mel akaun ini. Ia tidak menjejaskan e-mel kepada '
         . '「orang tanpa akaun」 (pemohon, tetamu).',
+    'invite.heading'          => 'Jemputan',
+    'invite.code'             => 'Kod jemputan',
+    'invite.code_hint'        => 'Pendaftaran hanya melalui jemputan. Mohon kod di penjejak isu GitHub kami dan kami akan e-mel kod sekali guna ke alamat yang anda berikan di sana.',
+    'val.invite_required'     => 'Kod jemputan diperlukan untuk mendaftar.',
+    'val.invite_unknown'      => 'Kod jemputan itu tidak wujud.',
+    'val.invite_spent'        => 'Kod jemputan itu sudah digunakan.',
+    'val.invite_disabled'     => 'Kod jemputan itu telah ditarik balik.',
+    'val.invite_expired'      => 'Kod jemputan itu telah tamat tempoh.',
+    'val.invite_not_ready'    => 'Jadual jemputan tiada. Sila jalankan upgrade-invites.sql.',
 ];

@@ -497,6 +497,8 @@ return [
     'val.srv_bad_id'       => 'That instance id does not look right (letters, digits, dash and underscore only).',
     'val.srv_taken'        => 'That instance is already bound.',
     'val.srv_need_approval'=> 'Servers can only be bound once your request has been approved. Send one below.',
+    'val.srv_need_purpose'    => 'Please describe what the server will be used for (at least 10 characters).',
+    'val.srv_pending'         => 'You already have a server request waiting for review.',
     'val.srv_key_refused'  => 'RainYun refused that API key:',
     'rec.type_not_here'    => 'A %s record cannot be requested here; allowed at registration: %s.',
     'rec.txt_later'        => 'TXT records cannot be requested when the name is registered; they can be added '

@@ -16,7 +16,7 @@ return [
     'nav.shop'      => '할당량 상점',
     'nav.chat'      => '실시간 상담',
     'nav.changelog' => '변경 이력',
-    'nav.console'   => '콘솔',
+    'nav.console'   => '콘솔 (%s)',
     'index.heading' => '내 도메인을 무료로 받으세요',
     'index.announcement' => '공지',
     'index.zones'   => '신청 가능한 접미사',
@@ -27,7 +27,7 @@ return [
     'request.policy_link' => '등록 정책',
     'status.heading' => '신청 상태 조회',
     'status.pending_text' => '신청이 사람의 검토를 기다리고 있습니다. 보통 며칠 안에 처리되며, 하실 일은 없습니다.',
-    'status.rejected_text' => '신청이 승인되지 않았습니다. 수정해서 같은 도메인으로 다시 신청할 수 있습니다.',
+    'status.rejected_text' => '신청이 승인되지 않았습니다. 수정해서 같은 도메인으로 다시 신청할 수 있습니다; %s 내용을 먼저 확인해 주세요.',
     'nav.home'            => '홈',
     'nav.manage'          => '레코드 관리',
     'nav.admin'           => '관리자',
@@ -411,6 +411,7 @@ return [
     'val.user_invite_code'    => '초대 코드가 없습니다. 없으면 비워 두세요.',
     'val.user_closed'         => '현재 신규 가입을 받지 않습니다.',
     'val.user_limit'          => '오늘 이 주소에서 가입한 계정이 너무 많습니다. 내일 다시 시도해 주세요.',
+    'val.register_daily_full' => '오늘의 신규 계정 한도를 모두 사용했습니다(하루 %s개). 내일 다시 시도해 주세요.',
     'val.user_delete_confirm' => '먼저 확인란에 체크해 주세요.',
 
     /* ============ 제11차: 양식 검증 메시지 ============ */
@@ -664,6 +665,7 @@ return [
     'ns.read_only'       => '이 도메인은 자체 네임서버를 사용하므로 여기서 레코드를 수정할 수 없습니다.',
     'val.ns_own'         => '이 도메인은 귀하의 계정 것이 아닙니다.',
     'val.ns_zone_off'    => '이 접미사는 사용자 네임서버를 지원하지 않습니다.',
+    'val.ns_provider'         => '이 접미사의 DNS 제공자(%s)가 NS 레코드를 게시할 수 없어 위임할 수 없습니다. 다른 접미사를 원하시면 문의해 주세요. 또는 등록기관의 DNS를 계속 사용하셔도 됩니다.',
     'val.ns_not_active'  => '활성 도메인만 위임할 수 있습니다.',
     'val.ns_publish'     => '이 접미사는 자동 게시가 설정되지 않아 위임을 상위로 보낼 수 없습니다. 등록기관에 '
         . '연락해 주세요.',
@@ -1267,6 +1269,8 @@ return [
     'val.srv_bad_id'       => '인스턴스 ID 형식이 올바르지 않은 것 같습니다(영문·숫자·하이픈·밑줄만).',
     'val.srv_taken'        => '이 인스턴스는 이미 등록되어 있습니다.',
     'val.srv_need_approval' => '서버를 등록하려면 먼저 승인이 필요합니다. 아래 양식에서 신청해 주세요.',
+    'val.srv_need_purpose'    => '서버 용도를 10자 이상 입력해 주세요.',
+    'val.srv_pending'         => '이미 심사 대기 중인 서버 신청이 있습니다.',
     'val.srv_key_refused'  => 'RainYun이 이 API 키를 받아들이지 않았습니다:',
     'val.srv_no_key'       => '저장된 키를 복호화할 수 없습니다(다른 사이트 키로 암호화되었을 수 있습니다). 이 '
         . '인스턴스를 다시 등록해 주세요.',
@@ -1411,4 +1415,13 @@ return [
         . '등록기관에 연락해 주세요.',
     'account.email_change_warning' => '콘솔에는 현재 %s로 신청한 %d개 도메인이 표시됩니다. 메일 주소를 바꾸면 목록도 '
         . '새 주소를 따릅니다. 이전 주소로 신청한 도메인은 신청 번호로 관리할 수 있습니다.',
+    'invite.heading'          => '초대',
+    'invite.code'             => '초대 코드',
+    'invite.code_hint'        => '등록은 초대받은 분만 할 수 있습니다. GitHub 이슈 트래커에서 초대 코드를 신청해 주세요. 입력하신 주소로 한 번만 쓸 수 있는 코드를 보내 드립니다.',
+    'val.invite_required'     => '등록하려면 초대 코드가 필요합니다.',
+    'val.invite_unknown'      => '해당 초대 코드는 존재하지 않습니다.',
+    'val.invite_spent'        => '해당 초대 코드는 이미 사용되었습니다.',
+    'val.invite_disabled'     => '해당 초대 코드는 회수되었습니다.',
+    'val.invite_expired'      => '해당 초대 코드는 만료되었습니다.',
+    'val.invite_not_ready'    => '초대 테이블이 없습니다. upgrade-invites.sql을 실행해 주세요.',
 ];
