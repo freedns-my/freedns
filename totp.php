@@ -54,6 +54,6 @@ page_header(t('totp.ask'));
 <p><input type="submit" value="<?= h(t('totp.ask_submit')) ?>"></p>
 </form>
 
-<p><a href="<?= h(url('account/logout.php')) ?>"><?= h(t('account.logout')) ?></a></p>
+<p><a href="<?= h(url('account/logout.php')) ?>"><?= h(t('nav.signout')) ?></a></p>
 <?php
 page_footer();
