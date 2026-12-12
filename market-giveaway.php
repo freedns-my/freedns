@@ -18,7 +18,7 @@ require __DIR__ . '/inc/bootstrap.php';
 $user = current_user();
 if ($user === null) {
     $_SESSION['after_login'] = safe_relative_url((string)($_SERVER['REQUEST_URI'] ?? ''), '/');
-    flash(t('account.login_required'), 'error');
+    flash(t('account.please_sign_in'), 'error');
     redirect(url('account/login.php'));
 }
 
