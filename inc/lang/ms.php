@@ -19,7 +19,7 @@ return [
     'nav.shop'      => 'Kedai kuota',
     'nav.chat'      => 'Sembang langsung',
     'nav.changelog' => 'Log perubahan',
-    'nav.console'   => 'Konsol',
+    'nav.console'   => 'Konsol (%s)',
     'index.heading' => 'Dapatkan domain anda secara percuma',
     'index.announcement' => 'Pengumuman',
     'index.zones'   => 'Akhiran yang boleh dimohon',
@@ -30,7 +30,7 @@ return [
     'request.policy_link' => 'Dasar pendaftaran',
     'status.heading' => 'Semak status permohonan',
     'status.pending_text' => 'Permohonan sedang menunggu semakan manusia; biasanya selesai dalam beberapa hari dan anda tidak perlu berbuat apa-apa.',
-    'status.rejected_text' => 'Permohonan tidak diluluskan. Anda boleh perbaiki dan memohon semula domain yang sama.',
+    'status.rejected_text' => 'Permohonan tidak diluluskan. Anda boleh perbaiki dan memohon semula domain yang sama; baca %s dahulu.',
 
     /* ============ Kelompok 1: navigasi · pengaki · halaman utama · umum ============ */
     'nav.manage'          => 'Urus rekod',
@@ -296,7 +296,7 @@ return [
     'rec.cname_self'       => 'CNAME tidak boleh menghala ke dirinya sendiri (%s).',
     'rec.txt_length'       => 'Nilai TXT maksimum 255 aksara.',
     'rec.txt_control'      => 'Nilai TXT tidak boleh mengandungi aksara kawalan atau baris baharu.',
-    'rec.mx_format'   => 'Format rekod MX ialah 「10 mail.example.com」: keutamaan + alamat pelayan mel.',
+    'rec.mx_format'   => 'Format rekod MX ialah 「10 mail.example.com」: keutamaan + alamat pelayan mel ("%s").',
     'rec.mx_target'   => '"%s" bukan nama hos pelayan mel yang sah.',
     'rec.mx_self'     => 'Pelayan mel tidak boleh dihalakan ke domain itu sendiri ("%s").',
     'rec.srv_format'  => 'Format rekod SRV ialah 「10 5 443 target.example.com」: keutamaan, pemberat, port dan '
