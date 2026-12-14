@@ -94,7 +94,7 @@ if ($fdIsVc) {
       <div>
         <?php if ($fdQuota['unlimited']): ?>
           <strong><?= h($fdZhV ? '配额：永久无限' : 'Quota: permanently unlimited') ?></strong>
-          <p class="vc-note"><?= h($fdZhV ? '域名仍按 180 天续期，可在“我的域名”里续期。' : 'Names still renew every 180 days from "My domains".') ?></p>
+          <p class="vc-note"><?= h($fdZhV ? '域名仍按 ' . (int)renewal_days() . ' 天续期，可在“我的域名”里续期。' : 'Names still renew every ' . (int)renewal_days() . ' days from "My domains".') ?></p>
         <?php else: ?>
           <strong><?= h($fdZhV ? '配额：' : 'Quota: ') ?><?= (int)$fdQuota['used'] ?> / <?= (int)$fdQuota['limit'] ?></strong>
           <p class="vc-note"><?= h($fdZhV ? '绑定 GitHub + NodeLoc 并 Star 仓库，可升级为永久无限配额。' : 'Link GitHub + NodeLoc and star the repository to unlock a permanent unlimited quota.') ?></p>

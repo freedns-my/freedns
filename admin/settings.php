@@ -470,7 +470,7 @@ you already have keep registering as before. It only ever raises a quota.
   <input type="checkbox" id="renewal_enabled" name="renewal_enabled" value="1"<?= setting_bool('renewal_enabled', true) ? ' checked' : '' ?>>
   <label class="inline" for="renewal_enabled">Put new names on the renewal cycle</label>
 </p>
-<label for="renewal_days">Days one period lasts (default 180)</label>
+<label for="renewal_days">Days one period lasts (default 360)</label>
 <input type="text" id="renewal_days" name="renewal_days" maxlength="4" value="<?= (int)renewal_days() ?>">
 <label for="renewal_interval_days">Minimum days between two manual renewals (default 60; 0 = no cooldown)</label>
 <input type="text" id="renewal_interval_days" name="renewal_interval_days" maxlength="4" value="<?= (int)renewal_interval_days() ?>">

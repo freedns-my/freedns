@@ -14,7 +14,7 @@ declare(strict_types=1);
  * The star is verified from the repository's stargazer list, compared with the GitHub id stored on the
  * account, so nobody can claim somebody else's star. The upgrade is triggered by the holder pressing
  * "Verify and upgrade" on account/upgrade.php; it does not change the renewal cycle - names keep their
- * 180-day renewal.
+ * 360-day renewal.
  */
 
 /** The repository whose star unlocks the upgrade. */

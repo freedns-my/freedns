@@ -2,12 +2,12 @@
 declare(strict_types=1);
 
 /**
- * freedns.my - domain validity: the 180-day renewal policy, notices and expiry.
+ * freedns.my - domain validity: the 360-day renewal policy, notices and expiry.
  *
  * The policy was introduced on 2026-12-06. Accounts created before the cutoff keep what they had:
  * their names never expire and they are not limited by the registration quota. Accounts created on or
  * after the cutoff get a fixed starting quota (3 names) and every name they register is valid for
- * renewal_days (180 by default). A name is renewed manually from the console, free of charge; before it
+ * renewal_days (360 by default). A name is renewed manually from the console, free of charge; before it
  * expires the holder gets three warnings (30/7/1 days by default). When a name is not renewed in time it
  * is suspended - its records are removed from the DNS provider, so the name stops resolving - and after
  * the grace period it is deleted and the label returns to the pool.
@@ -55,7 +55,7 @@ function renewal_cutoff(): string
 
 function renewal_days(): int
 {
-    return max(1, min(3650, (int)setting('renewal_days', '180')));
+    return max(1, min(3650, (int)setting('renewal_days', '360')));
 }
 
 function renewal_grace_days(): int

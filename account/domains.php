@@ -167,10 +167,10 @@ page_header($zh ? '我的域名' : 'My domains');
           : 'A name the provider refuses stays listed with the reason; a deleted name returns to the pool and '
             . 'can be requested again.') ?></span>
       <span><?= h($zh
-          ? '2026-12-06 以前注册的账号：域名永久有效。之后的账号：每个域名 180 天续期一次，每 60 天可手动续期一次，续期免费；到期未续会先停止解析，14 天宽限期后删除。'
+          ? '2026-12-06 以前注册的账号：域名永久有效。之后的账号：每个域名 ' . (int)renewal_days() . ' 天续期一次，每 ' . (int)renewal_interval_days() . ' 天可手动续期一次，续期免费；到期未续会先停止解析，' . (int)renewal_grace_days() . ' 天宽限期后删除。'
           : 'Accounts created before 2026-12-06 keep permanent names. Later accounts renew every name '
-            . 'every 180 days, free of charge; an unrenewed name stops resolving and is deleted after a '
-            . '14-day grace period.') ?></span>
+            . 'every ' . (int)renewal_days() . ' days, free of charge; an unrenewed name stops resolving and is deleted after a '
+            . (int)renewal_grace_days() . '-day grace period.') ?></span>
     </p>
   </div>
   <?php endif; ?>
