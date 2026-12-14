@@ -173,17 +173,45 @@ def _user_starred(login: str):
 
 
 def _repo_stargazers_has(login: str):
-    """True / False / None from the repository's stargazer list through GraphQL.
+    """True / False / None from the repository's stargazer list.
 
-    REST /repos/{repo}/stargazers is limited to repository admins/collaborators since July 2026 and
-    the Actions GITHUB_TOKEN gets 403 there; the GraphQL stargazers connection still works for an
-    installation token, so it is used as the fallback (and as the authoritative answer when the
-    applicant's own star list is not public).
+    The repository stargazer REST endpoint is limited to repository admins/collaborators since
+    July 2026: the Actions GITHUB_TOKEN gets 403 there.  A separate read token (STAR_READ_TOKEN,
+    classic PAT with public_repo) is used when present.  Without it, try GraphQL, which works for
+    some installation tokens but not all; when neither is available the caller sends the request to
+    human review rather than rejecting a real star.
     """
+    wanted = login.lower()
+    read_token = (os.environ.get("STAR_READ_TOKEN") or "").strip()
+    if read_token and "/" in REPO:
+        for page in range(1, 41):
+            url = API + "/repos/%s/stargazers?per_page=100&page=%d" % (REPO, page)
+            req = urllib.request.Request(url, method="GET")
+            req.add_header("Accept", "application/vnd.github+json")
+            req.add_header("X-GitHub-Api-Version", "2022-11-28")
+            req.add_header("User-Agent", "freedns-invite-bot")
+            req.add_header("Authorization", "Bearer " + read_token)
+            try:
+                with urllib.request.urlopen(req, timeout=25) as resp:
+                    rows = json.loads(resp.read().decode("utf-8", "replace"))
+            except urllib.error.HTTPError as exc:
+                print("star check: REST stargazers answered %s on page %d" % (exc.code, page))
+                return None
+            except Exception as exc:  # noqa: BLE001
+                print("star check: REST stargazers failed: %r" % (exc,))
+                return None
+            if not isinstance(rows, list):
+                return None
+            for item in rows:
+                if str(item.get("login") or "").lower() == wanted:
+                    return True
+            if len(rows) < 100:
+                return False
+        return None
+
     if "/" not in REPO:
         return None
     owner, name = REPO.split("/", 1)
-    wanted = login.lower()
     query = (
         "query($owner:String!,$name:String!,$cursor:String){"
         "repository(owner:$owner,name:$name){stargazers(first:100,after:$cursor){"

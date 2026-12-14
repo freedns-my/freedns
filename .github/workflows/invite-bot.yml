@@ -37,6 +37,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           FREEDNS_BOT_SECRET: ${{ secrets.FREEDNS_BOT_SECRET }}
           FREEDNS_BOT_ENDPOINT: https://freedns.my/api/invite-bot.php
+          STAR_READ_TOKEN: ${{ secrets.STAR_READ_TOKEN }}
         run: python .github/scripts/invite_bot.py
 
       # Manual run ("Run workflow"): every open issue carrying a bypass label, once.
@@ -46,4 +47,5 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           FREEDNS_BOT_SECRET: ${{ secrets.FREEDNS_BOT_SECRET }}
           FREEDNS_BOT_ENDPOINT: https://freedns.my/api/invite-bot.php
+          STAR_READ_TOKEN: ${{ secrets.STAR_READ_TOKEN }}
         run: python .github/scripts/invite_bot.py --sweep
