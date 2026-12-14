@@ -290,7 +290,12 @@ def load_event_issue():
             print("comment is from a bot (%s); ignoring" % login)
             return None
 
-    return event.get("issue") or None
+    issue = event.get("issue") or None
+    if issue and issue.get("pull_request"):
+        print("event belongs to a pull request; ignoring")
+        return None
+
+    return issue
 
 
 def list_bypass_issues():
