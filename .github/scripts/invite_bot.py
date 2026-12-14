@@ -156,31 +156,96 @@ def body_hash(body: str) -> str:
     return hashlib.sha256((body or "").encode("utf-8")).hexdigest()[:12]
 
 
+def _user_starred(login: str):
+    """True / False / None from the account's public starred-repositories list."""
+    wanted = REPO.lower()
+    for page in range(1, 11):
+        status, rows = api("GET", "/users/%s/starred?per_page=100&page=%d" % (login, page))
+        if status != 200 or not isinstance(rows, list):
+            print("star check: /users/%s/starred answered %s on page %d" % (login, status, page))
+            return None
+        for item in rows:
+            if str(item.get("full_name") or "").lower() == wanted:
+                return True
+        if len(rows) < 100:
+            return False
+    return None
+
+
+def _repo_stargazers_has(login: str):
+    """True / False / None from the repository's stargazer list through GraphQL.
+
+    REST /repos/{repo}/stargazers is limited to repository admins/collaborators since July 2026 and
+    the Actions GITHUB_TOKEN gets 403 there; the GraphQL stargazers connection still works for an
+    installation token, so it is used as the fallback (and as the authoritative answer when the
+    applicant's own star list is not public).
+    """
+    if "/" not in REPO:
+        return None
+    owner, name = REPO.split("/", 1)
+    wanted = login.lower()
+    query = (
+        "query($owner:String!,$name:String!,$cursor:String){"
+        "repository(owner:$owner,name:$name){stargazers(first:100,after:$cursor){"
+        "pageInfo{hasNextPage endCursor} nodes{login}}}}"
+    )
+    cursor = None
+    for page in range(1, 41):
+        payload = json.dumps({"query": query, "variables": {
+            "owner": owner, "name": name, "cursor": cursor}}).encode()
+        req = urllib.request.Request(API + "/graphql", data=payload, method="POST")
+        req.add_header("Accept", "application/vnd.github+json")
+        req.add_header("X-GitHub-Api-Version", "2022-11-28")
+        req.add_header("User-Agent", "freedns-invite-bot")
+        if TOKEN:
+            req.add_header("Authorization", "Bearer " + TOKEN)
+        try:
+            with urllib.request.urlopen(req, timeout=25) as resp:
+                data = json.loads(resp.read().decode("utf-8", "replace"))
+        except urllib.error.HTTPError as exc:
+            print("star check: graphql stargazers answered %s on page %d" % (exc.code, page))
+            return None
+        except Exception as exc:  # noqa: BLE001
+            print("star check: graphql stargazers failed: %r" % (exc,))
+            return None
+        if not isinstance(data, dict) or data.get("errors"):
+            print("star check: graphql stargazers error: %s" % (str(data.get("errors") if isinstance(data, dict) else data)[:300],))
+            return None
+        conn = (((data.get("data") or {}).get("repository") or {}).get("stargazers") or {})
+        nodes = conn.get("nodes") or []
+        for item in nodes:
+            if str((item or {}).get("login") or "").lower() == wanted:
+                return True
+        page_info = conn.get("pageInfo") or {}
+        if not page_info.get("hasNextPage"):
+            return False
+        cursor = page_info.get("endCursor")
+        if not cursor:
+            return None
+    return None
+
+
 def has_starred(login: str):
     """True when the account has starred this repository, False when it has not, None when unknown.
 
-    Two calls, both authenticated with the workflow token:
-      1. /repos/{repo}/starred/{login} answers 204 for yes and 404 for no - one request, exact.
-      2. if that endpoint is rate-limited or refused (401/403/429/0), the first page of the account's
-         starred list is scanned instead. It only holds 100 entries, so an account with a very long list
-         can still come back as "no"; that is why this is the fallback and not the primary check.
+    /repos/{repo}/starred/{login} is NOT a GitHub REST endpoint (it always answered 404, which the
+    previous version read as "not starred").  Check the account's public starred list first, then the
+    repository's stargazer list as the fallback for accounts whose starred list is not public or is
+    longer than 1.000 entries.  A complete negative answer from either list is authoritative; if both
+    calls fail, return None so the request goes to human review instead of being rejected.
     """
-    status, _ = api("GET", "/repos/%s/starred/%s" % (REPO, login))
-    if status == 204:
+    from_user = _user_starred(login)
+    if from_user is True:
         return True
-    if status == 404:
+    from_repo = _repo_stargazers_has(login)
+    if from_repo is True:
+        return True
+    if from_user is False and from_repo is False:
         return False
-
-    print("star check: primary endpoint answered %s, falling back to the account's starred page" % status)
-    status, page = api("GET", "/users/%s/starred?per_page=100&page=1" % login)
-    if status == 200 and isinstance(page, list):
-        wanted = REPO.lower()
-        for item in page:
-            if str(item.get("full_name") or "").lower() == wanted:
-                return True
-        # a full first page might continue; say "unknown" rather than a wrong "no"
-        return False if len(page) < 100 else None
-
+    if from_user is False and from_repo is None:
+        # A complete public star list with no match is a negative answer; if the user's profile hides
+        # stars, the stargazer fallback is the only way to be certain, so prefer review over rejection.
+        return None
     return None
 
 
@@ -214,6 +279,16 @@ def load_event_issue():
         return None
     with open(EVENT, encoding="utf-8") as fh:
         event = json.load(fh)
+
+    # issue_comment events include the bot's own verdict comments.  The bot adding a comment would
+    # otherwise trigger itself again; ignore every comment from a Bot account.
+    comment = event.get("comment") or {}
+    if comment:
+        actor = comment.get("user") or {}
+        login = str(actor.get("login") or "")
+        if actor.get("type") == "Bot" or login.endswith("[bot]"):
+            print("comment is from a bot (%s); ignoring" % login)
+            return None
 
     return event.get("issue") or None
 
