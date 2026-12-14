@@ -1281,6 +1281,21 @@ $over = [
     'val.request_failed'   => '這次提交沒能儲存，請稍後一分鐘再試。',
     'val.publish_failed'   => '網域 %s 無法發布——服務商拒絕了它，所以這次申請沒有通過。請換一個名字，或聯絡我們。',
     'val.name_forbidden'   => '前綴「%s」被網域服務商保留，無法註冊。請換一個名字。',
+
+    /* ---- invitation, nameserver and server messages: synchronized with en ---- */
+    'invite.heading' => '邀請',
+    'invite.code' => '邀請碼',
+    'invite.code_hint' => '本站目前僅限邀請註冊。請到我們的 GitHub 倉庫提交申請，審批通過後我們會把一次性邀請碼發到你填寫的郵箱。',
+    'val.invite_required' => '註冊需要邀請碼。',
+    'val.invite_unknown' => '邀請碼不存在。',
+    'val.invite_spent' => '該邀請碼已被使用。',
+    'val.invite_disabled' => '該邀請碼已被停用。',
+    'val.invite_expired' => '該邀請碼已過期。',
+    'val.invite_not_ready' => '邀請碼資料表不存在，請先匯入 upgrade-invites.sql。',
+    'val.ns_provider' => '這個後綴用的 DNS 服務商（%s）不支援發佈 NS 記錄，所以無法委派。請聯絡我們換一個後綴，或繼續用本站解析。',
+    'val.register_daily_full' => '今天的新帳戶名額已經用完（每天 %s 個），請明天再試試。',
+    'val.srv_need_purpose' => '請選擇這台伺服器的用途。',
+    'val.srv_pending' => '伺服器還在準備中，請稍後再試。',
 ];
 
 return array_merge($base, $over);

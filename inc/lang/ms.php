@@ -19,7 +19,7 @@ return [
     'nav.shop'      => 'Kedai kuota',
     'nav.chat'      => 'Sembang langsung',
     'nav.changelog' => 'Log perubahan',
-    'nav.console'   => 'Konsol',
+    'nav.console'   => 'Konsol (%s)',
     'index.heading' => 'Dapatkan domain anda secara percuma',
     'index.announcement' => 'Pengumuman',
     'index.zones'   => 'Akhiran yang boleh dimohon',
@@ -30,7 +30,7 @@ return [
     'request.policy_link' => 'Dasar pendaftaran',
     'status.heading' => 'Semak status permohonan',
     'status.pending_text' => 'Permohonan sedang menunggu semakan manusia; biasanya selesai dalam beberapa hari dan anda tidak perlu berbuat apa-apa.',
-    'status.rejected_text' => 'Permohonan tidak diluluskan. Anda boleh perbaiki dan memohon semula domain yang sama.',
+    'status.rejected_text' => 'Permohonan tidak diluluskan. Anda boleh perbaiki dan memohon semula domain yang sama; baca %s dahulu.',
 
     /* ============ Kelompok 1: navigasi · pengaki · halaman utama · umum ============ */
     'nav.manage'          => 'Urus rekod',
@@ -296,7 +296,7 @@ return [
     'rec.cname_self'       => 'CNAME tidak boleh menghala ke dirinya sendiri (%s).',
     'rec.txt_length'       => 'Nilai TXT maksimum 255 aksara.',
     'rec.txt_control'      => 'Nilai TXT tidak boleh mengandungi aksara kawalan atau baris baharu.',
-    'rec.mx_format'   => 'Format rekod MX ialah 「10 mail.example.com」: keutamaan + alamat pelayan mel.',
+    'rec.mx_format'   => 'Format rekod MX ialah 「10 mail.example.com」: keutamaan + alamat pelayan mel ("%s").',
     'rec.mx_target'   => '"%s" bukan nama hos pelayan mel yang sah.',
     'rec.mx_self'     => 'Pelayan mel tidak boleh dihalakan ke domain itu sendiri ("%s").',
     'rec.srv_format'  => 'Format rekod SRV ialah 「10 5 443 target.example.com」: keutamaan, pemberat, port dan '
@@ -1459,4 +1459,19 @@ return [
     'val.request_failed'   => 'Permintaan tidak dapat disimpan. Sila cuba lagi sebentar.',
     'val.publish_failed'   => 'Domain %s tidak dapat diterbitkan - penyedia menolaknya, jadi permintaan ini tidak diterima. Sila pilih nama lain atau hubungi kami.',
     'val.name_forbidden'   => 'Awalan "%s" dikhaskan oleh penyedia domain dan tidak boleh didaftarkan. Sila pilih nama lain.',
+
+    /* ---- invitation, nameserver and server messages: synchronized with en ---- */
+    'invite.heading' => 'Jemputan',
+    'invite.code' => 'Kod jemputan',
+    'invite.code_hint' => 'Pendaftaran hanya melalui jemputan. Mohon kod di penjejak isu GitHub kami dan kami akan e-mel kod sekali guna ke alamat yang anda berikan di sana.',
+    'val.invite_required' => 'Kod jemputan diperlukan untuk mendaftar.',
+    'val.invite_unknown' => 'Kod jemputan itu tidak wujud.',
+    'val.invite_spent' => 'Kod jemputan itu sudah digunakan.',
+    'val.invite_disabled' => 'Kod jemputan itu telah ditarik balik.',
+    'val.invite_expired' => 'Kod jemputan itu telah tamat tempoh.',
+    'val.invite_not_ready' => 'Jadual jemputan tiada. Sila jalankan upgrade-invites.sql.',
+    'val.ns_provider' => 'Penyedia DNS di sebalik akhiran ini (%s) tidak boleh menerbitkan rekod NS, jadi domain tidak boleh diwakilkan. Sila minta akhiran lain daripada kami, atau terus gunakan DNS kami.',
+    'val.register_daily_full' => 'Kuota akaun baharu hari ini telah habis (%s sehari). Sila cuba lagi esok.',
+    'val.srv_need_purpose' => 'Pilih kegunaan pelayan ini.',
+    'val.srv_pending' => 'Pelayan masih disediakan; cuba lagi sebentar.',
 ];

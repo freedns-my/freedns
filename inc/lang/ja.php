@@ -1420,4 +1420,19 @@ return [
     'val.request_failed'   => '保存できませんでした。1 分ほど待ってからもう一度お試しください。',
     'val.publish_failed'   => 'ドメイン %s を公開できませんでした（プロバイダが拒否しました）。別の名前をお試しいただくか、お問い合わせください。',
     'val.name_forbidden'   => '接頭辞「%s」はドメイン提供者が予約しているため登録できません。別の名前をお選びください。',
+
+    /* ---- invitation, nameserver and server messages: synchronized with en ---- */
+    'invite.heading' => '招待',
+    'invite.code' => '招待コード',
+    'invite.code_hint' => '登録は招待制です。GitHub のイシュートラッカーで招待コードを申請してください。ご記入いただいたアドレスに、一度だけ使えるコードをお送りします。',
+    'val.invite_required' => '登録には招待コードが必要です。',
+    'val.invite_unknown' => 'その招待コードは存在しません。',
+    'val.invite_spent' => 'その招待コードはすでに使用されています。',
+    'val.invite_disabled' => 'その招待コードは取り消されています。',
+    'val.invite_expired' => 'その招待コードは有効期限が切れています。',
+    'val.invite_not_ready' => '招待用のテーブルがありません。upgrade-invites.sql を実行してください。',
+    'val.ns_provider' => 'このサフィックスの DNS サービス提供元（%s）は NS レコードを公開できないため、委任できません。別のサフィックスについてはお問い合わせください。または当レジストリの DNS をそのままご利用ください。',
+    'val.register_daily_full' => '本日の新規アカウント上限に達しました（1 日あたり %s 件）。明日またお試しください。',
+    'val.srv_need_purpose' => 'サーバーの用途を選択してください。',
+    'val.srv_pending' => 'サーバーはまだ準備中です。少し待ってからもう一度お試しください。',
 ];
