@@ -322,6 +322,9 @@ def load_event_issue():
     if issue and issue.get("pull_request"):
         print("event belongs to a pull request; ignoring")
         return None
+    if issue and not str(issue.get("title") or "").lstrip().lower().startswith("[invite]"):
+        print("event is not an invitation issue; ignoring")
+        return None
 
     return issue
 
