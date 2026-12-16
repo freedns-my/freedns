@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS chat_threads (
   user_id         INT UNSIGNED DEFAULT NULL,
   email           VARCHAR(190) NOT NULL,
   display_name    VARCHAR(190) DEFAULT NULL,
-  language        VARCHAR(5)   NOT NULL DEFAULT 'en',
+  language        VARCHAR(16)  NOT NULL DEFAULT 'en',
   status          VARCHAR(16)  NOT NULL DEFAULT 'open',
   last_from       VARCHAR(16)  DEFAULT NULL,
   last_message_at DATETIME     DEFAULT NULL,

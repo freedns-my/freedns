@@ -47,7 +47,7 @@ WHERE s.setting_key = 'zone_name'
 -- 2. the zone and the submission language of every existing domain
 --    (existing names are treated as English requests)
 ALTER TABLE domains ADD COLUMN zone VARCHAR(190) NOT NULL DEFAULT '' AFTER label;
-ALTER TABLE domains ADD COLUMN language VARCHAR(5) NOT NULL DEFAULT 'en' AFTER zone;
+ALTER TABLE domains ADD COLUMN language VARCHAR(16) NOT NULL DEFAULT 'en' AFTER zone;
 
 UPDATE domains
 SET zone = COALESCE((SELECT setting_value FROM settings WHERE setting_key = 'zone_name'), '')

@@ -24,7 +24,7 @@ ALTER TABLE zones
   ADD COLUMN description_zh TEXT AFTER description;
 
 ALTER TABLE domains
-  ADD COLUMN language VARCHAR(5) NOT NULL DEFAULT 'en' AFTER zone;
+ADD COLUMN language VARCHAR(16) NOT NULL DEFAULT 'en' AFTER zone;
 
 -- Code from this release writes domains.language on every new request, so import this file
 -- BEFORE uploading the new PHP files (or immediately afterwards, before the next request).
