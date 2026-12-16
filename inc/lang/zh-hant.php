@@ -318,7 +318,7 @@ $over = [
     'val.purpose_long'     => '用途描述過長（最多 2000 字元）。',
     'val.policy_required'  => '你需要接受註冊政策。',
     'val.dup_domain'       => '%s 在本註冊局已經是「%s」狀態（申請編號 %s）。',
-    'val.limit_email'      => '這個電子郵件在 %s 下已經持有 %d 個網域（生效或待審核），已達目前上限。',
+    'val.limit_email'      => '這個電子郵件在 %2$s 下已經持有 %1$d 個網域（生效或待審核），已達目前上限。',
     'val.quota_exceeded'   => '這個電子郵件在所有後綴下合計最多可持有 %s 個網域（目前已持有 %s 個），已達上限。'
         . '被拒絕或刪除的網域會釋出名額。如確實需要更多，請聯絡註冊局。',
     'val.name_taken'       => '網域 "%s" 已被該後綴所用的 DNS 服務占用，無法發放。請更換一個名字。',
@@ -1186,7 +1186,7 @@ $over = [
     'account.new_password'    => '新密碼',
     'account.change_email'    => '修改電子郵件',
     'account.new_email'       => '新電子郵件',
-    'account.email_change_warning' => '控制台目前顯示的是用 %s 申請的 %d 個網域。修改電子郵件後，列表會改為跟隨新'
+    'account.email_change_warning' => '控制台目前顯示的是用 %2$s 申請的 %1$d 個網域。修改電子郵件後，列表會改為跟隨新'
         . '電子郵件；用舊電子郵件申請的網域仍可用申請編號管理。',
     'index.awaiting'       => '待審核申請',
     'index.review_time'    => '審核時間',

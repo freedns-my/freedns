@@ -337,7 +337,7 @@ return [
     'val.purpose_long'     => '用途描述过长（最多 2000 字符）。',
     'val.policy_required'  => '你需要接受注册政策。',
     'val.dup_domain'       => '%s 在本注册局已经是「%s」状态（申请编号 %s）。',
-    'val.limit_email'      => '这个邮箱在 %s 下已经持有 %d 个域名（生效或待审核），已达当前上限。',
+    'val.limit_email'      => '这个邮箱在 %2$s 下已经持有 %1$d 个域名（生效或待审核），已达当前上限。',
     'val.quota_exceeded'   => '这个邮箱在所有后缀下合计最多可持有 %s 个域名（当前已持有 %s 个），已达上限。'
         . '被拒绝或删除的域名会释放名额。如确实需要更多，请联系注册局。',
     'val.name_taken'       => '域名 "%s" 已被该后缀所用的 DNS 服务占用，无法发放。请更换一个名字。',
@@ -1224,7 +1224,7 @@ return [
     'account.new_password'    => '新密码',
     'account.change_email'    => '修改邮箱',
     'account.new_email'       => '新邮箱',
-    'account.email_change_warning' => '控制台当前显示的是用 %s 申请的 %d 个域名。修改邮箱后，列表会改为跟随新邮箱；用旧邮箱申请的域名仍可用申请编号管理。',
+    'account.email_change_warning' => '控制台当前显示的是用 %2$s 申请的 %1$d 个域名。修改邮箱后，列表会改为跟随新邮箱；用旧邮箱申请的域名仍可用申请编号管理。',
     'account.email_changed'   => '邮箱已改为 %s，请完成验证。',
     'account.profile_saved'   => '已保存。',
     'account.password_changed' => '密码已修改。',
