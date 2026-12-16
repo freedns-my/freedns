@@ -14,6 +14,10 @@ require __DIR__ . '/inc/bootstrap.php';
 $admin = require_admin();
 require_owner('The health page');
 
+/* The queues below live in the back office. This page answers at /health.php and at
+ * /admin/health.php, so every link is built from the site root instead of the current directory. */
+$queueUrl = static fn(string $path): string => h(url('admin/' . $path));
+
 $checks = [];
 
 $note = static function (string $label, bool $pass, string $hint = '') use (&$checks): void {
@@ -193,7 +197,7 @@ try {
 <p class="small">
 Not in use yet: import <code>upgrade-alerts.sql</code> and call
 <code>/alert-cron.php?key=&lt;cron key&gt;</code> from cron. The manual check is under
-<a href="verify.php">Published records</a>.
+<a href="<?= $queueUrl('verify.php') ?>">Published records</a>.
 </p>
 <?php else: ?>
 <?php
@@ -209,7 +213,7 @@ $watchLast  = (string)($watch['last'] ?? '');
   <tr><th>Last run</th><td><?= h($watchLast === '' ? 'never' : $watchLast) ?></td></tr>
 </table>
 <?php if ($watchBad > 0): ?>
-<p class="small"><a href="verify.php">Open Published records to see the differences and repair them</a></p>
+<p class="small"><a href="<?= $queueUrl('verify.php') ?>">Open Published records to see the differences and repair them</a></p>
 <?php endif; ?>
 <p class="small">
 The watchdog is started by cron: <code>/alert-cron.php?key=&lt;cron key&gt;&amp;limit=25</code>. It mails
@@ -225,12 +229,12 @@ only when a name has a new problem and never repairs anything on its own.
   <?php endforeach; ?>
 </table>
 <p class="small">
-<a href="domains.php?status=pending">pending names</a> &middot;
-<a href="changes.php">change requests</a> &middot;
-<a href="tickets.php">transfer tickets</a> &middot;
-<a href="market.php">market offers</a> &middot;
-<a href="shop.php">promotions</a> &middot;
-<a href="chat.php">chat</a>
+<a href="<?= $queueUrl('domains.php?status=pending') ?>">pending names</a> &middot;
+<a href="<?= $queueUrl('changes.php') ?>">change requests</a> &middot;
+<a href="<?= $queueUrl('tickets.php') ?>">transfer tickets</a> &middot;
+<a href="<?= $queueUrl('market.php') ?>">market offers</a> &middot;
+<a href="<?= $queueUrl('shop.php') ?>">promotions</a> &middot;
+<a href="<?= $queueUrl('chat.php') ?>">chat</a>
 </p>
 
 <h2>Registry size</h2>
