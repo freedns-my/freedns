@@ -70,9 +70,10 @@ function developer_apply(int $userId, string $reason): array
          VALUES (?, ?, ?, '*', ?, 'pending', NOW())",
         [$userId, (string)$user['username'], (string)$user['email'], $reason === '' ? null : $reason]
     );
+    $id = (int)db()->lastInsertId();
     log_action('developer_requested', 'user', $userId, (string)$user['username']);
 
-    return ['ok' => true, 'error' => '', 'id' => (int)db()->lastInsertId()];
+    return ['ok' => true, 'error' => '', 'id' => $id];
 }
 
 /** Ask to write one gated record on one of my names. */
@@ -112,9 +113,10 @@ function developer_request_record(int $userId, int $domainId, string $type, stri
             $type, $sub, $value, $reason === '' ? null : $reason,
         ]
     );
+    $id = (int)db()->lastInsertId();
     log_action('developer_record_requested', 'domain', $domainId, $type . ' ' . $sub . ' ' . (string)$domain['name']);
 
-    return ['ok' => true, 'error' => '', 'id' => (int)db()->lastInsertId()];
+    return ['ok' => true, 'error' => '', 'id' => $id];
 }
 
 /** @return array<int,array> */
