@@ -52,6 +52,8 @@ foreach ($liveRecords as $record) {
         'sub'   => (string)$record['sub'],
         'type'  => strtoupper((string)$record['type']),
         'value' => (string)$record['value'],
+        'ttl'   => (int)($record['ttl'] ?? default_ttl()),
+        'proxied' => (int)($record['proxied'] ?? 0),
     ];
 }
 if ($editorRows === []) {

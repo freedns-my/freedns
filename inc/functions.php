@@ -2555,7 +2555,14 @@ function validate_record_set(
         if ($type === 'CNAME') {
             $cnamePer[$sub] = ($cnamePer[$sub] ?? 0) + 1;
         }
-        $clean[] = ['sub' => $sub, 'type' => $type, 'value' => $value];
+        $row = ['sub' => $sub, 'type' => $type, 'value' => $value];
+        if (isset($record['ttl'])) {
+            $row['ttl'] = record_ttl_normalize((int)$record['ttl']);
+        }
+        if (isset($record['proxied'])) {
+            $row['proxied'] = empty($record['proxied']) ? 0 : 1;
+        }
+        $clean[] = $row;
     }
 
     // A name can hold only one CNAME, and a CNAME must be the only record of its name.
@@ -2633,16 +2640,25 @@ function raw_records_from_post(): array
     $rowSub   = isset($_POST['row_sub']) && is_array($_POST['row_sub']) ? $_POST['row_sub'] : [];
     $rowType  = isset($_POST['row_type']) && is_array($_POST['row_type']) ? $_POST['row_type'] : [];
     $rowValue = isset($_POST['row_value']) && is_array($_POST['row_value']) ? $_POST['row_value'] : [];
+    $rowTtl   = isset($_POST['row_ttl']) && is_array($_POST['row_ttl']) ? $_POST['row_ttl'] : [];
+    $rowProxy = isset($_POST['row_proxied']) && is_array($_POST['row_proxied']) ? $_POST['row_proxied'] : [];
 
     foreach ($rowSub as $index => $sub) {
         if (isset($deleted[(int)$index])) {
             continue;
         }
-        $records[] = [
+        $row = [
             'sub'   => normalize_record_sub(post_scalar($sub)),
             'type'  => strtoupper(trim(post_scalar($rowType[$index] ?? 'A'))),
             'value' => trim(post_scalar($rowValue[$index] ?? '')),
         ];
+        if (array_key_exists($index, $rowTtl)) {
+            $row['ttl'] = trim(post_scalar($rowTtl[$index]));
+        }
+        if (array_key_exists($index, $rowProxy)) {
+            $row['proxied'] = (int)post_scalar($rowProxy[$index]);
+        }
+        $records[] = $row;
     }
 
     $newSub   = isset($_POST['new_sub']) && is_array($_POST['new_sub']) ? $_POST['new_sub'] : [];

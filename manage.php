@@ -283,6 +283,8 @@ if ($mode === 'editor') {
             'sub'   => (string)($record['sub'] ?? ''),
             'type'  => strtoupper((string)($record['type'] ?? 'A')),
             'value' => (string)($record['value'] ?? ''),
+            'ttl'   => (int)($record['ttl'] ?? default_ttl()),
+            'proxied' => (int)($record['proxied'] ?? 0),
         ];
     }
 }
