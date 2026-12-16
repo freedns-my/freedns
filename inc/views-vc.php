@@ -472,36 +472,23 @@ function vcs_site_header(string $siteTitle): string
  * ------------------------------------------------------------------ */
 
 /**
- * A small "A simple service.（AI）" pill on the home page that opens nun.loc.cc.
+ * The "Onboard your agent to nun.loc.cc" pill on the home page.
  *
- * It is a plain external link (no script, no tracking): a white capsule, the label, four small
- * monochrome AI-tool marks and the destination. On hover/focus a tooltip says where the link goes,
+ * It is a plain external link (no script, no tracking): a white capsule with the advertising line,
+ * the nun.loc.cc coin logo and the domain. On hover/focus a tooltip says where the link goes,
  * matching the onboarding-pill look the operator asked for.
  */
 function vcs_ai_service_badge(): string
 {
     $zh  = vcs_zh();
+    $lead = $zh ? '把你的 Agent 接入' : 'Onboard your agent to';
     $tip = $zh
-        ? '打开 A simple service.（AI） · nun.loc.cc'
-        : 'Open A simple service.（AI） at nun.loc.cc';
+        ? 'A simple service.（AI） — 在新标签页打开 nun.loc.cc'
+        : 'A simple service.（AI） — open nun.loc.cc in a new tab';
 
-    $svg = static function (string $class, string $inner): string {
-        return '<svg class="' . h($class) . '" viewBox="0 0 24 24" fill="none" aria-hidden="true"'
-            . ' focusable="false">' . $inner . '</svg>';
-    };
-
-    $icons = $svg('ai-ico ai-spark',
-            '<path d="M12 2v4M12 18v4M2 12h4M18 12h4M4.9 4.9l2.9 2.9M16.2 16.2l2.9 2.9M19.1 4.9l-2.9 2.9M7.8 16.2l-2.9 2.9"'
-            . ' stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>')
-        . $svg('ai-ico ai-ink',
-            '<circle cx="12" cy="12" r="10" fill="currentColor"/>'
-            . '<path class="ai-cut" d="m8 9 3 3-3 3M13.5 15H17" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>')
-        . $svg('ai-ico ai-ink',
-            '<path d="M12 2.6 20.6 7v10L12 21.4 3.4 17V7z" fill="currentColor"/>'
-            . '<path class="ai-cut" d="M3.8 7.2 12 11.7l8.2-4.5M12 11.7V21" stroke-width="1.3" opacity=".75"/>')
-        . $svg('ai-ico ai-ink',
-            '<rect x="4" y="4" width="16" height="16" rx="2.2" fill="currentColor"/>'
-            . '<rect class="ai-cut-fill" x="8.4" y="8.4" width="7.2" height="7.2" rx=".8"/>');
+    $logoPath = (defined('FD_ROOT') ? FD_ROOT : dirname(__DIR__)) . '/assets/nun-loc-cc-logo.svg';
+    $logoSrc  = (function_exists('app_base_url') ? app_base_url() : '') . '/assets/nun-loc-cc-logo.svg'
+        . (is_file($logoPath) ? '?v=' . (int)filemtime($logoPath) : '');
 
     $arrow = '<svg class="ai-pill-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor"'
         . ' stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"'
@@ -509,9 +496,12 @@ function vcs_ai_service_badge(): string
 
     return '<a class="ai-pill" href="https://nun.loc.cc/" target="_blank" rel="noopener noreferrer"'
         . ' data-tip="' . h($tip) . '" aria-label="' . h($tip) . '">'
-        . '<span class="ai-pill-label">A simple service.（AI）</span>'
-        . '<span class="ai-pill-icons" aria-hidden="true">' . $icons . '</span>'
+        . '<span class="ai-pill-lead">' . h($lead) . '</span>'
+        . '<span class="ai-pill-brand">'
+        . '<img class="ai-pill-logo" src="' . h($logoSrc) . '" width="24" height="24" alt=""'
+        . ' aria-hidden="true" loading="lazy" decoding="async">'
         . '<span class="ai-pill-domain">nun.loc.cc</span>'
+        . '</span>'
         . $arrow
         . '</a>';
 }
