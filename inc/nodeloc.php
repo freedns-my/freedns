@@ -425,13 +425,24 @@ function nodeloc_login(array $identity): array
     }
     $email = $identity['email'] !== '' ? $identity['email'] : ($username . '@nodeloc.local');
 
-    db_query(
-        'INSERT INTO users (username, username_lower, email, email_lower, password_hash, status,
-            verify_token, verify_expires, verify_sent_at, language, created_at)
-         VALUES (?, ?, ?, ?, ?, \'active\', NULL, NULL, NULL, ?, NOW())',
-        [$username, strtolower($username), $email, strtolower($email),
-            password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT), lang()]
-    );
+    /* OAuth-created accounts have no usable local password; do not make the profile ask for one. */
+    if (function_exists('users_has_password_column') && users_has_password_column()) {
+        db_query(
+            'INSERT INTO users (username, username_lower, email, email_lower, password_hash, has_password, status,
+                verify_token, verify_expires, verify_sent_at, language, created_at)
+             VALUES (?, ?, ?, ?, ?, 0, \'active\', NULL, NULL, NULL, ?, NOW())',
+            [$username, strtolower($username), $email, strtolower($email),
+                password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT), lang()]
+        );
+    } else {
+        db_query(
+            'INSERT INTO users (username, username_lower, email, email_lower, password_hash, status,
+                verify_token, verify_expires, verify_sent_at, language, created_at)
+             VALUES (?, ?, ?, ?, ?, \'active\', NULL, NULL, NULL, ?, NOW())',
+            [$username, strtolower($username), $email, strtolower($email),
+                password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT), lang()]
+        );
+    }
     $id = (int)db()->lastInsertId();
     nodeloc_bind($id, $identity);
     log_action('user_created_nodeloc', 'user', $id, $username . ' ' . $email);

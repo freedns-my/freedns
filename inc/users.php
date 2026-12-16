@@ -584,6 +584,22 @@ function user_reset_apply(array $user, string $token, string $password): string
 }
 
 /** The names of one account, with the number of records and queued changes. */
+/** Does the users table carry the has_password flag (added by upgrade-github.sql)? */
+function users_has_password_column(): bool
+{
+    static $ready = null;
+    if ($ready !== null) {
+        return $ready;
+    }
+    try {
+        $ready = db_one("SHOW COLUMNS FROM users LIKE 'has_password'") !== null;
+    } catch (Throwable $e) {
+        $ready = false;
+    }
+
+    return $ready;
+}
+
 /**
  * Change the address of an account and keep every row that uses the address as its owner key.
  *
@@ -638,10 +654,23 @@ function user_email_change(int $userId, string $newEmail): array
         db_query('UPDATE users SET email = ?, email_lower = ? WHERE id = ?', [$newEmail, strtolower($newEmail), $userId]);
 
         foreach ($targets as [$table, $column]) {
-            if (db_one('SHOW TABLES LIKE ?', [$table]) === null) {
+            /*
+             * SHOW TABLES LIKE ? / SHOW COLUMNS ... LIKE ? cannot take a placeholder on MariaDB
+             * (SQLSTATE 42000 "syntax error near ?"), which made every e-mail change fail here.
+             * information_schema works with normal prepared parameters.
+             */
+            if (db_one(
+                'SELECT 1 FROM information_schema.tables
+                  WHERE table_schema = DATABASE() AND table_name = ? LIMIT 1',
+                [$table]
+            ) === null) {
                 continue;
             }
-            if (db_one('SHOW COLUMNS FROM `' . $table . '` LIKE ?', [$column]) === null) {
+            if (db_one(
+                'SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ? LIMIT 1',
+                [$table, $column]
+            ) === null) {
                 continue;
             }
             $stmt = db_query(
