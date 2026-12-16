@@ -1040,8 +1040,8 @@ body.theme-vc .fd-voucher-step{display:inline-grid;place-items:center;width:20px
 
 /* AI partner pill on the home page: "A simple service.（AI）" -> nun.loc.cc */
 body.theme-vc .hero-ai{display:flex;justify-content:center;margin:20px auto 0}
-body.theme-vc .ai-pill{position:relative;display:inline-flex;align-items:center;gap:10px;min-height:42px;padding:0 12px 0 16px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font-size:14px;font-weight:600;line-height:1;box-shadow:var(--shadow-xs);transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}
-body.theme-vc .ai-pill:hover{color:var(--ink);border-color:#c7d2e4;box-shadow:var(--shadow-md);transform:translateY(-1px)}
+body.theme-vc .ai-pill{position:relative;display:inline-flex;align-items:center;gap:10px;min-height:42px;padding:0 12px 0 16px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font-size:14px;font-weight:600;line-height:1;text-decoration:none;box-shadow:var(--shadow-xs);transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}
+body.theme-vc .ai-pill:hover{color:var(--ink);border-color:#c7d2e4;text-decoration:none;box-shadow:var(--shadow-md);transform:translateY(-1px)}
 body.theme-vc .ai-pill-label{white-space:nowrap;letter-spacing:.005em}
 body.theme-vc .ai-pill-icons{display:inline-flex;align-items:center;gap:3px}
 body.theme-vc .ai-pill-icons .ai-ico{display:block;width:20px;height:20px;flex:none}
