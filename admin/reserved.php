@@ -187,7 +187,7 @@ be put on this list, but a request for it is still refused - the table marks the
 
 ALTER TABLE domains ADD COLUMN reserved TINYINT(1) NOT NULL DEFAULT 0 AFTER language;</pre>
   <p class="small">
-  Reload this page afterwards. <a href="selftest.php">Self test</a> also reports the missing table.
+  Reload this page afterwards. <a href="<?= h(url('selftest.php')) ?>">Self test</a> also reports the missing table.
   </p>
 </div>
 <?php endif; ?>

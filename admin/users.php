@@ -331,7 +331,7 @@ with the same address appears on the account even if it was requested long befor
 <?php if (!users_table_ready()): ?>
 <div class="msg error">
   The <code>users</code> table does not exist yet; import <code>upgrade-users.sql</code>
-  (the <a href="selftest.php">self test</a> prints the SQL).
+  (the <a href="<?= h(url('selftest.php')) ?>">self test</a> prints the SQL).
 </div>
 <?php endif; ?>
 

@@ -133,7 +133,7 @@ static files and the cron entry point are never counted, and a signed-in adminis
 <?php if (!flood_table_ready()): ?>
 <div class="msg error">
   The <code>rate_limits</code> table does not exist yet; import <code>upgrade-flood.sql</code>
-  (the <a href="selftest.php">self test</a> prints the SQL).
+  (the <a href="<?= h(url('selftest.php')) ?>">self test</a> prints the SQL).
 </div>
 <?php endif; ?>
 
