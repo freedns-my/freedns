@@ -281,7 +281,7 @@ zones can override it)</label>
 <p class="hint">
   Applies to every API account, including merchants: a fixed one-minute window per account, counted on
   <code>/api.php</code> and the open platform API (<code>/open/v1/*</code>). The default is 5000 requests per
-  minute. A single merchant account can override this on <a href="<?= h(url('admin/merchants.php')) ?>">Merchant
+  minute. A single merchant account can override this on <a href="merchants.php">Merchant
   accounts</a>. API routes are excluded from the visitor flood bucket so this limit is the effective ceiling.
 </p>
 <label for="api_rate_limit">API requests per account per minute (default 5000)</label>

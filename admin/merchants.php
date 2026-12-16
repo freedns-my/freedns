@@ -72,7 +72,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                         'id' => $id, 'username' => $username, 'email' => $email, 'password' => $password,
                     ];
                 }
-                redirect(url('admin/merchants.php?created=1'));
+                redirect('merchants.php?created=1');
             } catch (Throwable $e) {
                 $error = $zh ? '创建失败：' . $e->getMessage() : 'Could not create the account: ' . $e->getMessage();
             }
@@ -115,7 +115,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             log_action('merchant_updated', 'user', $id, $merchant['username'] . ': status=' . $status
                 . ', api_rate_limit=' . ($limit === null ? 'default' : (string)$limit) . ' by ' . $who);
             flash($zh ? '商户账号已更新。' : 'Merchant account updated.', 'ok');
-            redirect(url('admin/merchants.php'));
+            redirect('merchants.php');
         }
     } elseif ($action === 'send_reset') {
         $id = (int)($_POST['id'] ?? 0);
@@ -128,7 +128,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             user_reset_send_now($merchant);
             log_action('merchant_reset_mail', 'user', $id, (string)$merchant['email'] . ' by ' . $who);
             flash($zh ? '如果邮件配置正常，重置链接已发送到 ' . $merchant['email'] . '。' : 'A reset link has been sent to ' . $merchant['email'] . ' if mail is configured.', 'ok');
-            redirect(url('admin/merchants.php'));
+            redirect('merchants.php');
         }
     } elseif ($action === 'promote') {
         $login = trim((string)($_POST['promote_login'] ?? ''));
@@ -141,7 +141,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             merchant_grant((int)$user['id']);
             log_action('merchant_promoted', 'user', (int)$user['id'], (string)$user['username'] . ' / ' . (string)$user['email'] . ' by ' . $who);
             flash($zh ? '已将该账号升级为商户：无限域名、永久有效。' : 'Promoted to merchant: unlimited domains, permanent validity.', 'ok');
-            redirect(url('admin/merchants.php'));
+            redirect('merchants.php');
         }
     }
 }
@@ -182,7 +182,7 @@ page_header($zh ? '商户账号' : 'Merchant accounts');
 <p class="small">
   <?= h($zh ? '商户入口：' : 'Merchant console: ') ?><a href="<?= h(fd_merchant_url()) ?>" target="_blank" rel="noopener"><?= h(fd_merchant_url()) ?></a>
   &middot; <?= h($zh ? '全局 API 限额：' : 'Global API limit: ') ?><strong><?= (int)$globalLimit ?></strong>/min
-  (<a href="<?= h(url('admin/settings.php')) ?>"><?= h($zh ? '在设置中修改' : 'change in Settings') ?></a>)
+  (<a href="settings.php"><?= h($zh ? '在设置中修改' : 'change in Settings') ?></a>)
 </p>
 <hr>
 
@@ -207,7 +207,7 @@ page_header($zh ? '商户账号' : 'Merchant accounts');
 <?php if ($ready): ?>
 <h2><?= h($edit !== null ? ($zh ? '编辑商户：' : 'Edit merchant: ') . (string)$edit['username'] : ($zh ? '添加商户账号' : 'Add a merchant account')) ?></h2>
 <?php if ($edit !== null): ?>
-<form method="post" action="<?= h(url('admin/merchants.php')) ?>">
+<form method="post" action="merchants.php">
   <?= csrf_field() ?>
   <input type="hidden" name="action" value="update">
   <input type="hidden" name="id" value="<?= (int)$edit['id'] ?>">
@@ -232,18 +232,18 @@ page_header($zh ? '商户账号' : 'Merchant accounts');
   </table>
   <p>
     <input type="submit" class="btn" value="<?= h($zh ? '保存' : 'Save') ?>">
-    <a class="btn" href="<?= h(url('admin/merchants.php')) ?>"><?= h($zh ? '取消' : 'Cancel') ?></a>
-    <a class="btn" href="<?= h(url('admin/users.php?edit=' . (int)$edit['id'])) ?>"><?= h($zh ? '在用户页编辑' : 'Edit on Users page') ?></a>
+    <a class="btn" href="merchants.php"><?= h($zh ? '取消' : 'Cancel') ?></a>
+    <a class="btn" href="users.php?edit=<?= (int)$edit['id'] ?>"><?= h($zh ? '在用户页编辑' : 'Edit on Users page') ?></a>
   </p>
 </form>
-<form method="post" action="<?= h(url('admin/merchants.php')) ?>" style="display:inline">
+<form method="post" action="merchants.php" style="display:inline">
   <?= csrf_field() ?>
   <input type="hidden" name="action" value="send_reset">
   <input type="hidden" name="id" value="<?= (int)$edit['id'] ?>">
   <input type="submit" class="btn" value="<?= h($zh ? '发送密码重置邮件' : 'Send password-reset mail') ?>">
 </form>
 <?php else: ?>
-<form method="post" action="<?= h(url('admin/merchants.php')) ?>">
+<form method="post" action="merchants.php">
   <?= csrf_field() ?>
   <input type="hidden" name="action" value="create">
   <table>
@@ -264,7 +264,7 @@ page_header($zh ? '商户账号' : 'Merchant accounts');
 <?php endif; ?>
 
 <h2><?= h($zh ? '把已有账号升级为商户' : 'Promote an existing account') ?></h2>
-<form method="post" action="<?= h(url('admin/merchants.php')) ?>">
+<form method="post" action="merchants.php">
   <?= csrf_field() ?>
   <input type="hidden" name="action" value="promote">
   <input type="text" name="promote_login" maxlength="190" required placeholder="<?= h($zh ? '用户名或邮箱' : 'user name or e-mail') ?>">
@@ -305,8 +305,8 @@ page_header($zh ? '商户账号' : 'Merchant accounts');
     <td class="small"><?= h((string)($m['merchant_since'] ?? '')) ?></td>
     <td class="small"><?= h((string)($m['last_login_at'] ?? '')) ?></td>
     <td>
-      <a href="<?= h(url('admin/merchants.php?edit=' . (int)$m['id'])) ?>"><?= h($zh ? '编辑' : 'Edit') ?></a>
-      &middot; <a href="<?= h(url('admin/users.php?edit=' . (int)$m['id'])) ?>"><?= h($zh ? '用户页' : 'User') ?></a>
+      <a href="merchants.php?edit=<?= (int)$m['id'] ?>"><?= h($zh ? '编辑' : 'Edit') ?></a>
+      &middot; <a href="users.php?edit=<?= (int)$m['id'] ?>"><?= h($zh ? '用户页' : 'User') ?></a>
     </td>
   </tr>
   <?php endforeach; ?>
