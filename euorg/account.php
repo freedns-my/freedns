@@ -71,7 +71,7 @@ euorg_new_domain_button();
   </tr>
   <?php foreach ($domains as $d): ?>
   <tr>
-    <td><a href="/euorg/manage.php?id=<?= (int)$d['id'] ?>"><?= euorg_escape((string)$d['name']) ?></a></td>
+    <td><a href="/account/manage.php?id=<?= (int)$d['id'] ?>"><?= euorg_escape((string)$d['name']) ?></a></td>
     <td><?= euorg_escape(substr((string)$d['created_at'], 0, 10)) ?></td>
     <td><?= euorg_escape(substr((string)($d['updated_at'] ?? $d['created_at']), 0, 10)) ?></td>
     <td><?= $dnssecReady && !empty($d['dnssec']) ? 'yes' : '-' ?></td>
