@@ -309,6 +309,10 @@ function github_link_user(int $userId, string $githubId, string $login): bool
     if (!github_columns_ready()) {
         return false;
     }
+    $target = db_one('SELECT status FROM users WHERE id = ?', [$userId]);
+    if ($target === null || (string)$target['status'] === 'suspended') {
+        return false;   // binding is frozen while the account is suspended
+    }
 
     try {
         db_query(

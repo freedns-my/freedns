@@ -133,6 +133,11 @@ $signedIn = current_user();
 
 if ($signedIn !== null) {
     $back = github_return_target();
+    if (user_is_suspended($signedIn)) {
+        log_action('github_failed', 'user', (int)$signedIn['id'], 'suspended account tried to link GitHub');
+        flash(t('account.suspended_denied'), 'error');
+        redirect($back);
+    }
     if ((string)($signedIn['github_id'] ?? '') === $githubId) {
         // Refresh the stored token: accounts linked before this release need it for the quota check.
         github_store_user_token((int)$signedIn['id'], $githubToken);
@@ -163,6 +168,11 @@ if ($user === null && $email !== '') {
     $candidate = db_one('SELECT * FROM users WHERE email_lower = ?', [strtolower($email)]);
     if ($candidate !== null && user_by_github($githubId) === null
         && trim((string)($candidate['github_id'] ?? '')) === '') {
+        if (user_is_suspended($candidate)) {
+            log_action('github_failed', 'user', (int)$candidate['id'], 'suspended account tried to link GitHub by e-mail');
+            flash(t('account.suspended_denied'), 'error');
+            redirect('login.php');
+        }
         if (github_link_user((int)$candidate['id'], $githubId, $login)) {
             github_store_user_token((int)$candidate['id'], $githubToken);
             $user = db_one('SELECT * FROM users WHERE id = ?', [(int)$candidate['id']]);
@@ -194,13 +204,9 @@ if ($user === null) {
     redirect(github_return_target());
 }
 
-if ((string)$user['status'] === 'suspended') {
-    log_action('github_failed', 'user', (int)$user['id'], 'suspended account tried to sign in with GitHub');
-    flash(t('val.user_suspended'), 'error');
-    redirect('login.php');
-}
-
-if ((string)$user['status'] !== 'active') {
+/* Suspended accounts may sign in to read the console and the red notice; their changes are frozen
+ * by the central guard. Pending accounts still cannot sign in. */
+if (!in_array((string)$user['status'], ['active', 'suspended'], true)) {
     log_action('github_failed', 'user', (int)$user['id'], 'unconfirmed account tried to sign in with GitHub');
     flash(t('val.user_pending'), 'error');
     redirect('login.php');

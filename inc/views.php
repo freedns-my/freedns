@@ -1182,6 +1182,15 @@ function vc_admin_close(): string
 
 function page_header(string $title): void
 {
+    /* Suspended holders keep read access, and every page carries the red notice with the reason. */
+    $fdSuspBanner = '';
+    if (!is_admin_area() && function_exists('suspension_banner_html') && function_exists('current_user')) {
+        $fdSuspUser = current_user();
+        if ($fdSuspUser !== null && function_exists('user_is_suspended') && user_is_suspended($fdSuspUser)) {
+            $fdSuspBanner = suspension_banner_html($fdSuspUser);
+        }
+    }
+
     // Resolved before the first byte of output: the navigation asks whether somebody is signed in
     // to the console, and starting a session after output would not work.
     $nav = render_nav();
@@ -1404,6 +1413,10 @@ function page_header(string $title): void
         }
 
         echo '<h2>' . h($title) . "</h2>\n";
+    }
+
+    if ($fdSuspBanner !== '') {
+        echo $fdSuspBanner;
     }
 
     foreach (take_flashes() as $flash) {

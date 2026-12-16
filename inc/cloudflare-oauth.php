@@ -336,6 +336,13 @@ function cfl_bind(int $userId, array $identity): array
             '数据库缺少 Cloudflare 字段：请先导入 upgrade-cloudflare-oauth.sql。'
         )];
     }
+    $target = db_one('SELECT status FROM users WHERE id = ?', [$userId]);
+    if ($target === null || (string)$target['status'] === 'suspended') {
+        return ['ok' => false, 'error' => cfl_t(
+            'This account is suspended: linking is frozen.',
+            '该账号已被停用：绑定操作已冻结。'
+        )];
+    }
     if ($identity['id'] === '') {
         return ['ok' => false, 'error' => cfl_t('Cloudflare did not send an account id.', 'Cloudflare 没有返回账号 ID。')];
     }
@@ -433,10 +440,7 @@ function cfl_login(array $identity): array
 
     $user = cfl_user_by_id($identity['id']);
     if ($user !== null) {
-        if ((string)$user['status'] === 'suspended') {
-            return ['ok' => false, 'error' => cfl_t('This account is suspended.', '该账号已被停用。'), 'user' => null, 'created' => false];
-        }
-
+        /* Suspended accounts may sign in to read the console; changes are frozen by the global guard. */
         return ['ok' => true, 'error' => '', 'user' => $user, 'created' => false];
     }
 

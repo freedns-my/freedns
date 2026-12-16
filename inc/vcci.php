@@ -333,6 +333,10 @@ function vcci_bind(int $userId, array $identity): array
     if (!vcci_columns_ready()) {
         return ['ok' => false, 'error' => 'The vc.ci columns are missing: import upgrade-vcci.sql first.'];
     }
+    $target = db_one('SELECT status FROM users WHERE id = ?', [$userId]);
+    if ($target === null || (string)$target['status'] === 'suspended') {
+        return ['ok' => false, 'error' => 'This account is suspended: linking is frozen.'];
+    }
     if ($identity['sub'] === '') {
         return ['ok' => false, 'error' => 'vc.ci did not send an account id.'];
     }
@@ -374,10 +378,7 @@ function vcci_login(array $identity): array
 
     $user = vcci_user_by_sub($identity['sub']);
     if ($user !== null) {
-        if ((string)$user['status'] === 'suspended') {
-            return ['ok' => false, 'error' => 'This account is suspended.', 'user' => null, 'created' => false];
-        }
-
+        /* Suspended accounts may sign in to read the console; changes are frozen by the global guard. */
         return ['ok' => true, 'error' => '', 'user' => $user, 'created' => false];
     }
 

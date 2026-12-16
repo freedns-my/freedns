@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS users (
   email_lower    VARCHAR(190) NOT NULL,
   password_hash  VARCHAR(255) NOT NULL,
   status         ENUM('pending','active','suspended') NOT NULL DEFAULT 'pending',
+  ban_reason     VARCHAR(500) DEFAULT NULL,
   language       VARCHAR(16)  NOT NULL DEFAULT 'en',
   verify_token   VARCHAR(64)  DEFAULT NULL,
   verify_expires DATETIME     DEFAULT NULL,

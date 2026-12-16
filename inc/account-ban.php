@@ -21,6 +21,9 @@ function account_ban_user(int $userId, string $reason, string $actor = 'robot'):
         return $out;
     }
     if ((string)$user['status'] === 'suspended') {
+        if (trim($reason) !== '' && function_exists('users_ban_reason_column') && users_ban_reason_column()) {
+            db_query('UPDATE users SET ban_reason = ? WHERE id = ?', [mb_substr($reason, 0, 500), $userId]);
+        }
         $out['already'] = true;
         $out['ok'] = true;
         return $out;
@@ -94,7 +97,12 @@ function account_ban_user(int $userId, string $reason, string $actor = 'robot'):
         }
     }
 
-    db_query("UPDATE users SET status = 'suspended' WHERE id = ?", [$userId]);
+    if (function_exists('users_ban_reason_column') && users_ban_reason_column()) {
+        db_query("UPDATE users SET status = 'suspended', ban_reason = ? WHERE id = ?",
+            [mb_substr($reason, 0, 500), $userId]);
+    } else {
+        db_query("UPDATE users SET status = 'suspended' WHERE id = ?", [$userId]);
+    }
     log_action('account_auto_banned', 'user', $userId,
         (string)$user['username'] . ' <' . $email . '>: ' . $reason);
 

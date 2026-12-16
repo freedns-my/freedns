@@ -92,6 +92,7 @@ require FD_INC . '/security-shield.php';
 require FD_INC . '/whois.php';
 require FD_INC . '/views.php';
 require_once FD_INC . '/views-vc.php';
+require_once FD_INC . '/suspension.php';
 
 /*
  * The colour theme of the public pages: ?theme=dark|light|auto stores the visitor's choice in a
@@ -189,3 +190,9 @@ if (isset($_SERVER['SCRIPT_NAME'])
 require_once FD_INC . '/account-ban.php';
 require_once FD_INC . '/abuse-robot.php';
 require_once FD_INC . '/welcome-vouchers.php';
+
+/*
+ * Suspended accounts keep read access to the console (and see the red notice), but every account
+ * or domain change is frozen. This runs after every include and before any page code.
+ */
+fd_suspended_guard();

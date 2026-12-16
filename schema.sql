@@ -344,6 +344,7 @@ CREATE TABLE IF NOT EXISTS users (
   invite_code     VARCHAR(32)  DEFAULT NULL,
   referred_by     VARCHAR(32)  DEFAULT NULL,
   status         ENUM('pending','active','suspended') NOT NULL DEFAULT 'pending',
+  ban_reason     VARCHAR(500) DEFAULT NULL,
   language       VARCHAR(16)  NOT NULL DEFAULT 'en',
   verify_token   VARCHAR(64)  DEFAULT NULL,
   verify_expires DATETIME     DEFAULT NULL,

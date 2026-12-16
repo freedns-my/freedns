@@ -69,7 +69,7 @@ function current_user(): ?array
     }
 
     $row = db_one('SELECT * FROM users WHERE id = ?', [$id]);
-    if ($row !== null && (string)$row['status'] !== 'suspended') {
+    if ($row !== null) {
         $GLOBALS['FD_CURRENT_USER'] = $row;
     }
 
@@ -446,10 +446,9 @@ function user_login(string $login, string $password): array
 
         return ['ok' => false, 'error' => 'val.user_credentials', 'user' => $user];
     }
-    if ((string)$user['status'] === 'suspended') {
-        return ['ok' => false, 'error' => 'val.user_suspended', 'user' => $user];
-    }
-    if ((string)$user['status'] !== 'active') {
+    /* Suspended accounts may sign in so they can read the console and the red notice; a separate
+     * guard freezes every account and domain change. Pending accounts still cannot sign in. */
+    if (!in_array((string)$user['status'], ['active', 'suspended'], true)) {
         return ['ok' => false, 'error' => 'val.user_pending', 'user' => $user];
     }
 

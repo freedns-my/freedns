@@ -109,6 +109,18 @@ function blocklist_guard_site(): void
     if (str_contains($path, '/admin/') || str_contains($path, '/inc/')) {
         return;   // the operator must always be able to reach the back office
     }
+    /* A suspended holder must be able to sign in, read the red notice and sign out. A suspended
+     * session is let through (the separate suspension guard still freezes every mutation). A
+     * visitor without a session may reach the sign-in / recovery / OAuth start pages; an active
+     * session from a blocklisted address may only sign out. */
+    $signedIn = function_exists('current_user') ? current_user() : null;
+    if ($signedIn !== null && function_exists('user_is_suspended') && user_is_suspended($signedIn)) {
+        return;
+    }
+    if (function_exists('fd_auth_request_path') && fd_auth_request_path()
+        && ($signedIn === null || fd_relative_request_path() === '/account/logout.php')) {
+        return;
+    }
     if (!function_exists('client_ip')) {
         return;
     }
@@ -128,6 +140,9 @@ function blocklist_guard_console(array $user): void
 {
     if (!blocklist_ready()) {
         return;
+    }
+    if (function_exists('user_is_suspended') && user_is_suspended($user)) {
+        return;   // suspended holders can still read the console and the reason
     }
     $email = (string)($user['email'] ?? '');
     $row   = blocklist_lookup('email', $email);

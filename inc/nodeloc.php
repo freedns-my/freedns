@@ -325,6 +325,10 @@ function nodeloc_bind(int $userId, array $identity): array
     if (!nodeloc_columns_ready()) {
         return ['ok' => false, 'error' => 'The NodeLoc columns are missing: import upgrade-nodeloc.sql first.'];
     }
+    $target = db_one('SELECT status FROM users WHERE id = ?', [$userId]);
+    if ($target === null || (string)$target['status'] === 'suspended') {
+        return ['ok' => false, 'error' => 'This account is suspended: linking is frozen.'];
+    }
     if ($identity['sub'] === '') {
         return ['ok' => false, 'error' => 'NodeLoc did not send an account id.'];
     }
@@ -366,10 +370,7 @@ function nodeloc_login(array $identity): array
 
     $user = nodeloc_user_by_sub($identity['sub']);
     if ($user !== null) {
-        if ((string)$user['status'] === 'suspended') {
-            return ['ok' => false, 'error' => 'This account is suspended.', 'user' => null, 'created' => false];
-        }
-
+        /* Suspended accounts may sign in to read the console; changes are frozen by the global guard. */
         return ['ok' => true, 'error' => '', 'user' => $user, 'created' => false];
     }
 

@@ -49,6 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $email    = trim((string)($_POST['email'] ?? ''));
             $status   = (string)($_POST['status'] ?? 'active');
             $language = (string)($_POST['language'] ?? 'en');
+            $banReason = mb_substr(trim((string)($_POST['ban_reason'] ?? '')), 0, 500);
 
             $problem = username_problem($username, $id);
             if ($problem !== '') {
@@ -81,11 +82,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
                 if ($errors === []) {
-                    db_query(
-                        'UPDATE users SET username = ?, username_lower = ?, email = ?, email_lower = ?,
-                            status = ?, language = ? WHERE id = ?',
-                        [$username, strtolower($username), $email, strtolower($email), $status, $language, $id]
-                    );
+                    $currentBanReason = trim((string)($user['ban_reason'] ?? ''));
+                    if ($status === 'suspended') {
+                        $storedBanReason = $banReason !== ''
+                            ? $banReason
+                            : ($currentBanReason !== '' ? $currentBanReason : 'Suspended by an administrator.');
+                    } else {
+                        $storedBanReason = null;
+                    }
+                    if (users_ban_reason_column()) {
+                        db_query(
+                            'UPDATE users SET username = ?, username_lower = ?, email = ?, email_lower = ?,
+                                status = ?, language = ?, ban_reason = ? WHERE id = ?',
+                            [$username, strtolower($username), $email, strtolower($email), $status, $language, $storedBanReason, $id]
+                        );
+                    } else {
+                        db_query(
+                            'UPDATE users SET username = ?, username_lower = ?, email = ?, email_lower = ?,
+                                status = ?, language = ? WHERE id = ?',
+                            [$username, strtolower($username), $email, strtolower($email), $status, $language, $id]
+                        );
+                    }
 
                     $fresh = db_one('SELECT * FROM users WHERE id = ?', [$id]);
                     $note  = '';
@@ -178,6 +195,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'suspend' || $action === 'activate' || $action === 'delete') {
         $targets = $ids !== [] ? $ids : ($id > 0 ? [$id] : []);
+        $banReason = mb_substr(trim((string)($_POST['ban_reason'] ?? '')), 0, 500);
         if ($targets === []) {
             $errors[] = 'No account was selected.';
         } elseif ($action === 'delete' && !isset($_POST['confirm'])) {
@@ -194,10 +212,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($action === 'delete') {
                     db_query('DELETE FROM users WHERE id = ?', [$target]);
                     log_action('user_deleted', 'user', $target, $name . ' <' . (string)$row['email'] . '>');
+                } elseif ($action === 'suspend') {
+                    $stored = $banReason !== ''
+                        ? $banReason
+                        : (trim((string)($row['ban_reason'] ?? '')) ?: 'Suspended by an administrator.');
+                    if (users_ban_reason_column()) {
+                        db_query("UPDATE users SET status = 'suspended', ban_reason = ? WHERE id = ?", [$stored, $target]);
+                    } else {
+                        db_query("UPDATE users SET status = 'suspended' WHERE id = ?", [$target]);
+                    }
+                    log_action('user_suspend', 'user', $target, $name . ' -> suspended: ' . $stored);
                 } else {
-                    $newStatus = $action === 'suspend' ? 'suspended' : 'active';
-                    db_query('UPDATE users SET status = ? WHERE id = ?', [$newStatus, $target]);
-                    log_action('user_' . $action, 'user', $target, $name . ' -> ' . $newStatus);
+                    if (users_ban_reason_column()) {
+                        db_query("UPDATE users SET status = 'active', ban_reason = NULL WHERE id = ?", [$target]);
+                    } else {
+                        db_query("UPDATE users SET status = 'active' WHERE id = ?", [$target]);
+                    }
+                    log_action('user_activate', 'user', $target, $name . ' -> active');
                 }
                 $done++;
             }
@@ -362,8 +393,16 @@ old address stay registered and can still be managed with the request code.
   <?php endforeach; ?>
 </select>
 <p class="hint">
-PENDING cannot sign in until the address is confirmed, ACTIVE can, SUSPENDED is refused at sign-in.
+PENDING cannot sign in until the address is confirmed, ACTIVE can. SUSPENDED can still sign in and
+read the console, but all account/domain changes are frozen and the red notice shows the reason below.
 Saving an account as ACTIVE also clears any pending confirmation.
+</p>
+
+<label for="ban_reason">Reason shown to the account holder when suspended</label>
+<input type="text" id="ban_reason" name="ban_reason" maxlength="500" value="<?= h((string)($edit['ban_reason'] ?? '')) ?>">
+<p class="hint">
+Shown in the red notice on the console. Leave it empty to keep the current reason; saving the account as
+ACTIVE or PENDING clears it.
 </p>
 
 <label for="language">Language of the mails</label>
@@ -518,6 +557,10 @@ console, but only after setting a password - otherwise the account could no long
 <?= csrf_field() ?>
 <input type="hidden" name="action" value="suspend">
 <input type="hidden" name="id" value="<?= (int)$edit['id'] ?>">
+<label for="ban_reason_single">Reason shown to the account holder</label>
+<input type="text" id="ban_reason_single" name="ban_reason" maxlength="500"
+       value="<?= h((string)($edit['ban_reason'] ?? '')) ?>"
+       placeholder="e.g. Terms of service violation">
 <input type="submit" value="Suspend the account">
 </form>
 <form method="post" action="users.php">
@@ -589,6 +632,10 @@ console, but only after setting a password - otherwise the account could no long
   <input type="submit" name="action" value="suspend">
   <input type="submit" name="action" value="activate">
 </p>
+<label for="ban_reason_bulk">Reason for suspending the selected accounts (shown to their holders)</label>
+<input type="text" id="ban_reason_bulk" name="ban_reason" maxlength="500"
+       placeholder="e.g. Terms of service violation">
+<p class="small">The same reason is stored for every selected account; leave it empty to use a generic reason.</p>
 <p>
   <input type="checkbox" id="confirm_bulk" name="confirm" value="1">
   <label class="inline" for="confirm_bulk">Confirm deleting the selected accounts (their names stay

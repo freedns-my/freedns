@@ -90,7 +90,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
                     }
                     /* The migration hook lives in inc/vcci-migrate.php; if it is not deployed yet the
                      * sign-in still works. */
-                    if (function_exists('vcci_migrate_user')) {
+                    if (function_exists('vcci_migrate_user') && !user_is_suspended($login['user'])) {
                         try {
                             $summary = vcci_migrate_user((int)$login['user']['id']);
                             if ($summary !== null && empty($summary['ok'])) {
