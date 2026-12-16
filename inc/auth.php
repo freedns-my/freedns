@@ -154,11 +154,11 @@ function admin_scope_sql(string $column): array
     return [' AND ' . $column . ' IN (' . implode(', ', array_fill(0, count($zones), '?')) . ')', $zones];
 }
 
-/** The 403 page: used for pages a reviewer may not open at all. */
-function require_owner(string $what = 'This page'): void
+/** The 403 page: used for pages a reviewer may not open at all. Returns the signed-in admin. */
+function require_owner(string $what = 'This page'): array
 {
     if (is_owner()) {
-        return;
+        return current_admin() ?? [];
     }
 
     http_response_code(403);
