@@ -11,7 +11,7 @@ declare(strict_types=1);
  *   1. which browser this is (family, version, and which rendering engine);
  *   2. which interface it should be given by DEFAULT:
  *        Internet Explorer  -> the classic interface (the only one it can render properly)
- *        everything modern  -> UI 2.0
+ *        everything modern  -> the Modern UI (vc)
  *   3. whether to show the "your browser is too old" notice (IE9 and below).
  *
  * Two rules this file obeys, because breaking either one annoys real people:
@@ -194,9 +194,8 @@ function fd_browser_label(): string
 /**
  * Which interface this visitor should get when they have NOT chosen one.
  *
- *   classic  the old interface: the only one IE can render, and the safe answer for anything unknown
- *   modern   UI 1.0
- *   modern2  UI 2.0  (the default for every modern engine, as asked: Chrome gets 2.0)
+ *   classic  the original interface: the only one IE can render, and the safe answer for anything unknown
+ *   vc       the Modern UI (the default for every modern engine)
  *
  * Unknown browsers get the classic interface on purpose: a browser nobody recognises is far more likely to be
  * something ancient or a script than a modern engine that forgot to say who it is.
@@ -210,7 +209,7 @@ function fd_ui_default(): string
     }
     if (($b['engine'] ?? '') === 'edgehtml') {
         // Edge Legacy (EdgeHTML, up to version 18) has no CSS variables, no :is()/:has() and no flex gap, so
-        // UI 2.0 would come out half-dressed. The operator asked for the classic interface here, and it is the
+        // the Modern UI would come out half-dressed. The operator asked for the classic interface here, and it is the
         // honest answer: Edge Legacy is a dead engine that will never get those features.
         return 'classic';
     }
@@ -219,7 +218,7 @@ function fd_ui_default(): string
         return 'classic';
     }
     if (in_array((string)$b['engine'], ['blink', 'gecko', 'webkit'], true)) {
-        return 'modern2';
+        return 'vc';
     }
 
     return 'classic';

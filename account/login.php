@@ -66,11 +66,10 @@ $zh       = function_exists('is_zh') && is_zh();
 $vcSkin   = function_exists('theme_active') && theme_active() === 'vc';
 
 /* Which alternate ways in are configured right now. */
-$hasGithub = github_available() && !(function_exists('theme_is_euorg') && theme_is_euorg());
+$hasGithub = github_available();
 $hasVcci   = vcci_configured() && vcci_columns_ready();
-$hasNodeloc = nodeloc_configured() && nodeloc_columns_ready()
-    && !(function_exists('theme_is_euorg') && theme_is_euorg());
-$hasCloudflare = cfl_available() && !(function_exists('theme_is_euorg') && theme_is_euorg());
+$hasNodeloc = nodeloc_configured() && nodeloc_columns_ready();
+$hasCloudflare = cfl_available();
 
 page_header(t('account.login_heading'));
 ?>
@@ -209,9 +208,6 @@ page_header(t('account.login_heading'));
   </p>
   <?php endif; ?>
 
-  <?php if (function_exists('theme_is_euorg') && theme_is_euorg()): ?>
-  <p class="hint"><?= h($zh ? '这个界面只支持邮箱 + 密码登录。' : 'This interface only offers e-mail and password sign-in.') ?></p>
-  <?php endif; ?>
   <a href="<?= h(url('account/register.php')) ?>"><?= h(t('account.no_account')) ?></a> &middot;
   <a href="<?= h(url('account/forgot.php')) ?>"><?= h(t('account.forgot_link')) ?></a>
   </p>

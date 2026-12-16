@@ -32,7 +32,7 @@
 | `inc/views.php:535` ✓ | `<meta http-equiv="X-UA-Compatible" content="IE=edge">` —— 阻止 IE 掉进"兼容性视图"（IE7 模式）✗ |
 | `inc/views.php:537` ✓ | `<!--[if lte IE 8]><link …legacy-ie.css><![endif]-->` —— **只有 IE8 及以下**才加载补丁 ✓ |
 | `assets/legacy-ie.css` ✓ 4,263 B | IE8 及以下的补丁：`text-align` 居中术（无 `max-width`）✓ `inline-block` 的 `zoom:1` ✓ 无 `@media` 时隐藏边栏 ✓ 选择器降级 ✓ |
-| `inc/theme.php` ✓ | `theme_is_modern()` → **IE 自动用 classic 主题** ✓✓（classic = 纯 `<table>`/`<hr>` 布局 ✓ IE 最友好 ✓） |
+| `inc/theme.php` ✓ | `fd_ui_default()` → **IE 自动用 classic 主题** ✓✓（classic = 纯 `<table>`/`<hr>` 布局 ✓ IE 最友好 ✓） |
 | `inc/browser.php` ✓ | UA 识别 IE 6–11 ✓（含 IE11 的 Trident ✓、兼容模式的 IE7 ✓） |
 | `admin/ui-browser.php` ✓ | 已经有一张**支持矩阵**告诉你每种引擎看到什么 ✓ |
 

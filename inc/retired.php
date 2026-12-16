@@ -28,7 +28,6 @@ function retired_paths(): array
         'account/bonus.php',            // 我的奖励
         'account/rewards.php',          // 我的奖励（旧名）
         'account/servers.php',          // 我的云服务器
-        'account/theme.php',            // 新版界面（1.0）
         'advertise.php',                // 广告投放
         'reviews.php',                  // 评价本站
         'experimental.php',             // 新版界面（1.0）

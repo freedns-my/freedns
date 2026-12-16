@@ -9,7 +9,7 @@ declare(strict_types=1);
  * with their answers visible when <details> is not supported.
  *
  * The vc skin gets one 900px column (the same width as the landing FAQ), GitHub-issue-like category
- * chips and card entries; the classic / UI2 / plain skins keep the plain document markup.
+ * chips and card entries; the classic skin keeps the plain document markup.
  */
 
 require __DIR__ . '/inc/bootstrap.php';

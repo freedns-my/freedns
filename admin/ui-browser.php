@@ -46,20 +46,20 @@ $uiNow  = function_exists('fd_ui_default') ? fd_ui_default() : 'classic';
 $warn   = function_exists('fd_browser_outdated') && fd_browser_outdated();
 $noRail = function_exists('fd_ie_no_media') && fd_ie_no_media();
 
-$uiNames = ['classic' => 'Classic (the old interface)', 'modern' => 'UI 1.0', 'modern2' => 'UI 2.0'];
+$uiNames = ['classic' => 'Classic (the original interface)', 'vc' => 'Modern UI'];
 
 /** The table of families, written out rather than derived, so it can be read and argued with. */
 $rows = [
     ['Internet Explorer 6, 7, 8', 'trident', 'classic', 'Yes - and no advertising rails (@media is unsupported)'],
     ['Internet Explorer 9', 'trident', 'classic', 'Yes'],
     ['Internet Explorer 10, 11', 'trident', 'classic', 'No'],
-    ['Edge Legacy (EdgeHTML, up to 18)', 'edgehtml', 'classic', 'No - it is a dead engine, UI 2.0 would be half-dressed'],
-    ['Edge (Chromium)', 'blink', 'modern2', 'No'],
-    ['Chrome, Chromium, Opera, Brave, Vivaldi', 'blink', 'modern2', 'No'],
-    ['360, QQ, Sogou, UC in speed mode', 'blink', 'modern2', 'No'],
+    ['Edge Legacy (EdgeHTML, up to 18)', 'edgehtml', 'classic', 'No - it is a dead engine; the Modern UI would be half-dressed'],
+    ['Edge (Chromium)', 'blink', 'vc', 'No'],
+    ['Chrome, Chromium, Opera, Brave, Vivaldi', 'blink', 'vc', 'No'],
+    ['360, QQ, Sogou, UC in speed mode', 'blink', 'vc', 'No'],
     ['360, QQ, Sogou in compatibility mode', 'trident (reports as IE 7)', 'classic', 'Yes'],
-    ['Firefox', 'gecko', 'modern2', 'No'],
-    ['Safari, all iOS browsers', 'webkit', 'modern2', 'No'],
+    ['Firefox', 'gecko', 'vc', 'No'],
+    ['Safari, all iOS browsers', 'webkit', 'vc', 'No'],
     ['Android WebView (inside an app)', 'blink, years behind', 'classic', 'No'],
     ['Anything unknown, a script, or no User-Agent at all', 'unknown', 'classic', 'No - the safe answer'],
 ];
@@ -80,7 +80,7 @@ page_header('Interface and browsers');
 <input type="hidden" name="action" value="save">
 <label class="small">
   <input type="checkbox" name="ui_auto_pick" value="1" <?= $auto ? 'checked' : '' ?>>
-  Let the browser choose the interface (Chrome and friends get UI 2.0, Internet Explorer gets the classic one)
+  Let the browser choose the interface (Chrome and friends get the Modern UI, Internet Explorer gets the classic one)
 </label>
 <p class="hint">
   Off: every visitor gets the classic interface, exactly as before this feature existed - and only a signed-in

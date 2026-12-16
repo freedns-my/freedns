@@ -19,7 +19,6 @@ retired_page('
 
 $zh     = function_exists('lang') && is_zh();
 $user   = function_exists('current_user') ? current_user() : null;
-$modern = function_exists('theme_is_modern') && theme_is_modern();
 
 $items = [
     [

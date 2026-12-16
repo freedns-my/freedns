@@ -50,8 +50,8 @@ body.theme-vc .vc-logo-mark {
 body.theme-vc .vc-logo-text { font-size: 14.5px; font-weight: 650; letter-spacing: -.01em; }
 
 body.theme-vc .vc-rail { padding: 10px 10px 4px; flex: 1; }
-body.theme-vc .vc-rail .ui2-rail { display: block; }
-body.theme-vc .vc-rail .ui2-rail-h {
+body.theme-vc .vc-rail .vc-rail-list { display: block; }
+body.theme-vc .vc-rail .vc-rail-h {
     font-size: 10.5px;
     letter-spacing: .11em;
     text-transform: uppercase;

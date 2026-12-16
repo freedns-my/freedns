@@ -10,24 +10,9 @@ declare(strict_types=1);
 
 require __DIR__ . '/inc/bootstrap.php';
 
-/* The plain interface has a home page of its own: the old registry shape, written from scratch. */
-if (function_exists('theme_active') && theme_active() === 'plain' && function_exists('plain_home_page')) {
-    page_header(t('index.heading'));
-    echo plain_home_page();
-    page_footer();
-    exit;
-}
-
-/* The dark interface has a landing page of its own: a full-bleed hero with an availability check. It is
- * chosen by the interface, so nothing else on the site has to know about it. */
-if (function_exists('theme_active') && theme_active() === 'yunamo') {
-    require __DIR__ . '/landing-yunamo.php';
-    exit;
-}
-
-/* The vc interface has a landing page of its own, too: the full marketing page (hero with the availability
+/* The Modern UI has a landing page of its own: the full marketing page (hero with the availability
  * check, features, steps, DNS band, suffix directory, FAQ and the closing call to action). The ordinary home
- * page below is what classic and UI2 print, and stays untouched. */
+ * page below is what the classic interface prints, and stays untouched. */
 if (function_exists('theme_active') && theme_active() === 'vc' && function_exists('vcs_landing')) {
     page_header(t('index.heading'));
     $fdVcTitle = setting_lang('site_title');
