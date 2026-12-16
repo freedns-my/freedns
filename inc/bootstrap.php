@@ -92,7 +92,6 @@ require FD_INC . '/security-shield.php';
 require FD_INC . '/whois.php';
 require FD_INC . '/views.php';
 require_once FD_INC . '/views-vc.php';
-require_once FD_INC . '/views-plain.php';
 
 /*
  * The colour theme of the public pages: ?theme=dark|light|auto stores the visitor's choice in a

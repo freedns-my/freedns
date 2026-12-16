@@ -55,9 +55,7 @@ declare(strict_types=1);
  *   - all wording is original bilingual copy, chosen with is_zh(); other languages fall back to English
  *     and no inc/lang key is added or required in this round.
  *
- * One integration note belongs to the footer: the third interface link is ?ui=plain as specified, but
- * inc/theme.php currently registers the plain interface as "classic". Until "plain" is aliased to it
- * (theme.php, integrator task), that link lands on the page without changing the skin.
+ * The footer offers the two interfaces that remain: the Modern UI and the classic interface.
  */
 
 /* ------------------------------------------------------------------ *
@@ -287,11 +285,8 @@ function vcs_theme_links(bool $withSeparators = true): string
 }
 
 /**
- * The three interfaces as footer links: Modern UI (?ui=vc), UI2-old (?ui=modern2) and the plain one
- * (?ui=plain). All three stay clickable and the interface in force carries the "(current)" marker.
- *
- * NB: inc/theme.php currently knows the plain interface under the key "classic"; the integrator has
- * to alias "plain" to it (or the link changes the address but not the skin).
+ * The two interfaces as footer links: Modern UI (?ui=vc) and classic (?ui=classic). Both stay
+ * clickable and the interface in force carries the "(current)" marker.
  */
 function vcs_interface_links(): string
 {
@@ -306,17 +301,14 @@ function vcs_interface_links(): string
 
     $items = [
         ['key' => 'vc',      'href' => '?ui=vc',      'zh' => '现代界面', 'en' => 'Modern UI'],
-        ['key' => 'modern2', 'href' => '?ui=modern2', 'zh' => '旧版 UI2', 'en' => 'UI2-old'],
-        ['key' => 'plain',   'href' => '?ui=plain',   'zh' => '简洁界面', 'en' => 'Plain'],
+        ['key' => 'classic', 'href' => '?ui=classic', 'zh' => '经典界面', 'en' => 'Classic'],
     ];
 
     $zh    = vcs_zh();
     $parts = [];
     foreach ($items as $item) {
         $label    = h($zh ? $item['zh'] : $item['en']);
-        $isActive = $item['key'] === 'plain'
-            ? in_array($active, ['plain', 'classic'], true)
-            : $active === $item['key'];
+        $isActive = $active === $item['key'];
         if ($isActive) {
             $parts[] = '<a href="' . h($item['href']) . '" class="is-current" aria-current="true">'
                 . $label . h($zh ? '（当前）' : ' (current)') . '</a>';
@@ -760,7 +752,7 @@ function vcs_psl_notice(): string
             ['同一后缀，多个开放入口',
              '这些后缀并不仅在 FreeDns 一个平台开放，也通过其他合作渠道接受注册。判断实际开放规模时，应把各入口在同一时间窗口内的注册量合并计算；单看一个页面或一张截图，样本并不完整。'],
             ['新站上线与数据迁移存在时间差',
-             '2026 年 12 月 7 日新站升级上线，旧站数据向新站同步需要时间；短期内页面显示的数量可能低于实际值。您可以在页脚切换到 UI 2.0 查看旧站数据；新旧视图应放在同一个时间窗口内一起看。'],
+             '2026 年 12 月 7 日新站升级上线，旧站数据向新站同步需要时间；短期内页面显示的数量可能低于实际值。请把数据迁移时间差纳入判断。'],
             ['PSL 关注的是可注册性与治理',
              'PSL 的收录评估通常关注后缀是否真实开放注册、规则是否稳定、社区能否复核等，而不是单一页面上的瞬时数字。我们愿意提供各平台入口、注册规则和统计口径，配合逐项核对。'],
             ['请把具体依据告诉我们',
@@ -772,7 +764,7 @@ function vcs_psl_notice(): string
             ['One suffix, several open channels',
              'These suffixes are not open on FreeDns alone: registrations are also accepted through partner channels. To judge the real scale, the volumes from every channel in the same time window have to be combined. A single page or a screenshot is not a complete sample.'],
             ['The new site and data migration are not instant',
-             'The new console went live on 7 December 2026. Migrating the old data takes time, so for a short period the page counts can be lower than the actual figure. You can switch to UI 2.0 in the footer to view the old-site data; the new and old views should be read together in the same time window.'],
+             'The new console went live on 7 December 2026. Migrating the old data takes time, so for a short period the page counts can be lower than the actual figure. Please take that migration window into account when reading the numbers.'],
             ['PSL is about registrability and governance',
              'PSL review generally looks at whether a suffix is genuinely open for registration, whether its rules are stable and whether the community can verify it - not at a single transient number on one page. We are ready to provide the channel list, registration rules and counting method for a point-by-point check.'],
             ['Please tell us the specific basis',

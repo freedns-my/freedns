@@ -61,6 +61,7 @@ $map = [
         ['Account', '账号'],
         [
             ['account/index.php', 'My console', '控制台首页', 'Everything about your account in one place.', '账号相关的入口汇总。'],
+            ['account/theme.php', 'Interface', '界面', 'Choose between the Modern UI and the original classic interface.', '在现代界面与经典界面之间切换。'],
             ['account/security.php', 'Two-step sign-in', '两步验证', 'Optional authenticator code on top of your password.', '可选的动态验证码二次验证。'],
             ['account/api.php', 'API keys', '接口密钥', 'Manage DNS from your own scripts.', '用自己的脚本管理解析。'],
             ['account/shop.php', 'Shop and rewards', '配额商店', 'Quota, invitations and rewards.', '配额、邀请与奖励。'],
@@ -119,9 +120,6 @@ $map = [
             ['experimental.php', 'Experimental features', '实验性功能',
              'What is still rough, and the rules that come with it: unstable, reported problems wanted, not guaranteed to stay.',
              '还在打磨的功能与相应规则：不稳定、欢迎上报问题、不保证长期保留。'],
-            ['account/theme.php', 'New interface 1.0 (experimental)', '新版界面 1.0（实验）',
-             'The control-panel look. Development has stopped (2.0 is being built) - try it with care, and one click goes back.',
-             '控制台风格界面。已停止进一步开发（2.0 正在开发中），请谨慎体验，随时可一键回到旧版。'],
             ['account/api.php', 'API keys', 'API 密钥',
              'Manage DNS from your own scripts; the interface is still moving.',
              '用脚本管理解析；接口仍在调整中。'],

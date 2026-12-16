@@ -441,21 +441,3 @@ body.theme-vc .vc-home-controls {
 body.theme-vc .vc-home-controls > span { display: inline-flex; align-items: center; gap: 6px; }
 body.theme-vc .vc-home-controls a { color: var(--slate-500); }
 body.theme-vc .vc-home-controls a:hover { color: var(--blue-700); }
-
-
-/* the one-line way back, above everything in UI2-old */
-body.theme-modern2 .ui2-backbar,
-.ui2-backbar {
-    background: #0f172a;
-    text-align: center;
-    padding: 7px 12px;
-    font-size: 13px;
-}
-
-.ui2-backbar a {
-    color: #e2e8f0 !important;
-    text-decoration: none;
-    font-weight: 600;
-}
-
-.ui2-backbar a:hover { color: #ffffff !important; text-decoration: underline; }
