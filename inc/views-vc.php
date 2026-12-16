@@ -397,6 +397,8 @@ function vcs_site_header(string $siteTitle): string
 {
     $zh   = vcs_zh();
     $here = basename((string)($_SERVER['SCRIPT_NAME'] ?? 'index.php'));
+    $user = function_exists('current_user') ? current_user() : null;
+    $merchantUser = $user !== null && function_exists('user_is_merchant') && user_is_merchant($user);
 
     $items = [
         ['href' => vcs_url('index.php'),   'label' => $zh ? '首页' : 'Home',     'match' => ['index.php', 'home.php']],
@@ -405,6 +407,13 @@ function vcs_site_header(string $siteTitle): string
         ['href' => vcs_url('doc.php'),     'label' => $zh ? '说明' : 'Docs',     'match' => ['doc.php']],
         ['href' => vcs_url('whois.php'),   'label' => 'WHOIS',                   'match' => ['whois.php']],
     ];
+    if (function_exists('fd_merchant_url')) {
+        $items[] = [
+            'href' => fd_merchant_url($merchantUser ? 'account/index.php' : ''),
+            'label' => $zh ? ($merchantUser ? '商户中心' : '商户登录') : ($merchantUser ? 'Merchant console' : 'Merchant sign-in'),
+            'match' => [],
+        ];
+    }
 
     $desktop = '';
     $mobile  = '';
@@ -415,9 +424,11 @@ function vcs_site_header(string $siteTitle): string
         $mobile  .= $link;
     }
 
-    $user = function_exists('current_user') ? current_user() : null;
     if ($user !== null) {
-        $account = '<a class="btn btn-outline btn-sm" href="' . h(vcs_url('account/index.php')) . '">'
+        $accountHref = ($merchantUser && function_exists('fd_merchant_url'))
+            ? fd_merchant_url('account/index.php')
+            : vcs_url('account/index.php');
+        $account = '<a class="btn btn-outline btn-sm" href="' . h($accountHref) . '">'
             . vcs_t('控制台', 'Console') . '</a>';
     } else {
         $account = '<a class="btn btn-ghost btn-sm" href="' . h(vcs_url('account/login.php')) . '">'
@@ -1235,6 +1246,9 @@ function vcs_footer(string $siteTitle): string
         ['href' => vcs_url('account/new-domain.php'),'zh' => '新域名',   'en' => 'Get a name'],
         ['href' => vcs_url('domains.php'),          'zh' => '已注册域名', 'en' => 'Browse names'],
     ];
+    if (function_exists('fd_merchant_url')) {
+        $product[] = ['href' => fd_merchant_url(), 'zh' => '商户登录', 'en' => 'Merchant sign-in'];
+    }
     $registry = [
         ['href' => vcs_url('whois.php'),            'zh' => 'WHOIS',    'en' => 'WHOIS'],
         ['href' => vcs_url('doc.php'),              'zh' => '说明文件', 'en' => 'Docs'],
@@ -1317,29 +1331,40 @@ function vcs_auth_open(string $title, string $subtitle = '', string $kicker = ''
     $zh     = vcs_zh();
     $year   = date('Y');
     $titleS = vcs_site_title();
+    $merchantHost = function_exists('fd_merchant_host') && fd_merchant_host();
 
     $point = static function (string $text): string {
         return '<li>' . vcs_icon('check') . '<span>' . h($text) . '</span></li>';
     };
-    $points = $zh
-        ? $point('免费注册，续期免费') . $point('开通即生效，解析自己改') . $point('API、DDNS 同一个控制台')
-        : $point('Free to register, free to renew') . $point('Live at once, records you control') . $point('API and DDNS in one console');
+    $points = $merchantHost
+        ? ($zh
+            ? $point('无限域名，无限配额') . $point('域名永久有效') . $point('开放平台应用自动通过') . $point('API 5000 次/分钟，可调')
+            : $point('Unlimited domains and quota') . $point('Permanent names') . $point('Open-platform apps approved automatically') . $point('5,000 API requests/minute, configurable'))
+        : ($zh
+            ? $point('免费注册，续期免费') . $point('开通即生效，解析自己改') . $point('API、DDNS 同一个控制台')
+            : $point('Free to register, free to renew') . $point('Live at once, records you control') . $point('API and DDNS in one console'));
 
     $out = '<div class="auth-split">'
         . '<aside class="auth-visual">'
         . '<div class="auth-visual-top">' . vcs_logo($titleS) . '</div>'
         . '<div class="auth-visual-body">'
-        . '<span class="auth-eyebrow">' . h($zh ? '免费二级域名 · 注册局' : 'Free subdomains · a registry') . '</span>'
+        . '<span class="auth-eyebrow">' . h($merchantHost
+            ? ($zh ? 'freedns.my · 商户中心' : 'freedns.my · merchant console')
+            : ($zh ? '免费二级域名 · 注册局' : 'Free subdomains · a registry')) . '</span>'
         . '<h2 class="auth-slogan">'
-        . ($zh ? '给你的项目，<br>一个真正属于它的名字。' : 'A name of your own,<br>for everything you build.')
+        . ($merchantHost
+            ? ($zh ? '商户专用，<br>一个更简单的控制台。' : 'A console of its own,<br>built for your business.')
+            : ($zh ? '给你的项目，<br>一个真正属于它的名字。' : 'A name of your own,<br>for everything you build.'))
         . '</h2>'
-        . '<p class="auth-slogan-sub">' . h($zh
-            ? '免费域名、自己的解析面板和云服务器，全在一个账号里。'
-            : 'Free names, a DNS panel you control, and cloud servers - all in one account.') . '</p>'
+        . '<p class="auth-slogan-sub">' . h($merchantHost
+            ? ($zh ? '无限域名、永久有效、开放平台应用自动通过，API 限速按账号设置。' : 'Unlimited domains, permanent names, auto-approved open-platform apps and a per-account API allowance.')
+            : ($zh ? '免费域名、自己的解析面板和云服务器，全在一个账号里。' : 'Free names, a DNS panel you control, and cloud servers - all in one account.')) . '</p>'
         . '<ul class="auth-points">' . $points . '</ul>'
         . '</div>'
         . '<div class="auth-visual-foot">&copy; ' . h($year) . ' ' . h($titleS)
-        . ' &middot; ' . h($zh ? '独立运营的免费二级域名注册局' : 'an independent free subdomain registry') . '</div>'
+        . ' &middot; ' . h($merchantHost
+            ? ($zh ? 'dash.freedns.my 商户中心' : 'dash.freedns.my merchant console')
+            : ($zh ? '独立运营的免费二级域名注册局' : 'an independent free subdomain registry')) . '</div>'
         . '</aside>'
         . '<main class="auth-panel"><div class="auth-panel-inner"><div class="auth-card">'
         . '<div class="auth-brand-mobile">' . vcs_logo($titleS) . '</div>';
@@ -1361,6 +1386,14 @@ function vcs_auth_open(string $title, string $subtitle = '', string $kicker = ''
  */
 function vcs_auth_close(): string
 {
+    if (function_exists('fd_merchant_host') && fd_merchant_host()) {
+        return '</div>'
+            . '<p class="auth-foot">'
+            . '<a href="' . h(fd_main_site_url()) . '">' . vcs_t('返回 freedns.my 主站', 'Back to freedns.my') . '</a>'
+            . ' &middot; <a href="' . h(fd_main_site_url('account/login.php')) . '">' . vcs_t('普通用户登录', 'Normal sign-in') . '</a>'
+            . '</p></div></main></div>';
+    }
+
     return '</div>'
         . '<p class="auth-foot">'
         . '<a href="' . h(vcs_url('index.php')) . '">' . vcs_t('返回首页', 'Back to the home page') . '</a>'

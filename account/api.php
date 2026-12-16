@@ -44,16 +44,20 @@ if (($_SESSION['fd_api_fresh'] ?? '') !== '') {
 $tokens = api_tokens_of((int)$user['id']);
 
 $apiBase = rtrim(app_base_url(), '/') . '/api.php';
+$fdApiLimit = function_exists('fd_api_rate_limit_for') ? fd_api_rate_limit_for($user) : 5000;
 
 page_header(t('api.heading'));
 ?>
 <div class="msg error">
   <?= $fdApiNote ?>
-      ? '实验性功能的完整声明' : 'the full statement about experimental features' ?></a>
+  <a href="<?= h(url('experimental.php')) ?>"><?= h($fdApiZh ? '实验性功能的完整声明' : 'the full statement about experimental features') ?></a>
 </div>
 <?php
 ?>
 <p><?= h(t('api.intro')) ?></p>
+<p class="hint"><?= h($fdApiZh
+    ? '当前 API 限额：每个账号每分钟 ' . number_format((int)$fdApiLimit) . ' 次（/api.php 与开放平台 API 共用；超限返回 HTTP 429，并附带 X-RateLimit-Limit / X-RateLimit-Remaining / X-RateLimit-Reset 响应头）。'
+    : 'Current API limit: ' . number_format((int)$fdApiLimit) . ' requests per account per minute (shared by /api.php and the open platform API; over the limit answers HTTP 429 with X-RateLimit-Limit / X-RateLimit-Remaining / X-RateLimit-Reset headers).') ?></p>
 <?= error_list($errors) ?>
 
 <?php if (!api_table_ready()): ?>

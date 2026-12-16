@@ -239,37 +239,43 @@ function instant_validate_new(array $post, array $user, array $zones, array &$er
     // ---- quotas and limits ----
     if ($errors === []) {
         $email = (string)($user['email'] ?? '');
-        $maxPerEmail = function_exists('zone_max_domains_per_email')
-            ? zone_max_domains_per_email($zone)
-            : 5;
-        if ($email !== '' && $maxPerEmail > 0
-            && function_exists('count_domains_for_email')
-            && count_domains_for_email($email, $zoneName) >= $maxPerEmail) {
-            $errors[] = t('val.limit_email', $maxPerEmail, $zoneName);
-        }
+        $fdMerchant = function_exists('user_is_merchant') && user_is_merchant($user);
 
-        if ($email !== '' && function_exists('quota_for_email')) {
-            $quota = quota_for_email($email);
-            if (empty($quota['unlimited']) && ((int)$quota['used'] + 1) > (int)$quota['limit']) {
-                $errors[] = t('val.quota_exceeded', (string)$quota['limit'], (string)$quota['used']);
+        /* Merchants are exempt from every registration count limit: unlimited names, no daily/hourly
+         * or per-address cap. Ordinary accounts keep all of the checks below exactly as they were. */
+        if (!$fdMerchant) {
+            $maxPerEmail = function_exists('zone_max_domains_per_email')
+                ? zone_max_domains_per_email($zone)
+                : 5;
+            if ($email !== '' && $maxPerEmail > 0
+                && function_exists('count_domains_for_email')
+                && count_domains_for_email($email, $zoneName) >= $maxPerEmail) {
+                $errors[] = t('val.limit_email', $maxPerEmail, $zoneName);
             }
-        }
 
-        $perUserDay = function_exists('max_domains_per_user_per_day') ? max_domains_per_user_per_day() : 0;
-        if ($email !== '' && $perUserDay > 0 && function_exists('count_domains_for_user_today')
-            && count_domains_for_user_today($user) >= $perUserDay) {
-            $errors[] = t('val.limit_user_daily', (string)$perUserDay);
-        }
+            if ($email !== '' && function_exists('quota_for_email')) {
+                $quota = quota_for_email($email);
+                if (empty($quota['unlimited']) && ((int)$quota['used'] + 1) > (int)$quota['limit']) {
+                    $errors[] = t('val.quota_exceeded', (string)$quota['limit'], (string)$quota['used']);
+                }
+            }
 
-        $perUserHour = function_exists('max_domains_per_user_per_hour') ? max_domains_per_user_per_hour() : 0;
-        if ($email !== '' && $perUserHour > 0 && function_exists('count_domains_for_user_last_hour')
-            && count_domains_for_user_last_hour($user) >= $perUserHour) {
-            $errors[] = t('val.limit_user_hourly', (string)$perUserHour);
-        }
+            $perUserDay = function_exists('max_domains_per_user_per_day') ? max_domains_per_user_per_day() : 0;
+            if ($email !== '' && $perUserDay > 0 && function_exists('count_domains_for_user_today')
+                && count_domains_for_user_today($user) >= $perUserDay) {
+                $errors[] = t('val.limit_user_daily', (string)$perUserDay);
+            }
 
-        $maxPerIp = max(1, (int)(function_exists('setting') ? setting('max_requests_per_ip_per_day', '5') : 5));
-        if (function_exists('count_requests_from_ip') && count_requests_from_ip(client_ip()) >= $maxPerIp) {
-            $errors[] = t('val.limit_ip');
+            $perUserHour = function_exists('max_domains_per_user_per_hour') ? max_domains_per_user_per_hour() : 0;
+            if ($email !== '' && $perUserHour > 0 && function_exists('count_domains_for_user_last_hour')
+                && count_domains_for_user_last_hour($user) >= $perUserHour) {
+                $errors[] = t('val.limit_user_hourly', (string)$perUserHour);
+            }
+
+            $maxPerIp = max(1, (int)(function_exists('setting') ? setting('max_requests_per_ip_per_day', '5') : 5));
+            if (function_exists('count_requests_from_ip') && count_requests_from_ip(client_ip()) >= $maxPerIp) {
+                $errors[] = t('val.limit_ip');
+            }
         }
     }
 

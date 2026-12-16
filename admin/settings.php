@@ -12,6 +12,7 @@ require_owner('Settings, the announcement and the policy texts');
 
 $textKeys = ['site_title', 'site_subtitle', 'contact_email', 'instant_zones', 'min_label_length',
     'max_domains_per_email', 'max_domains_per_user_per_day', 'max_domains_per_user_per_hour', 'max_requests_per_ip_per_day', 'max_records_per_domain', 'default_ttl',
+    'api_rate_limit',
     'listing_page_size', 'max_user_registrations_per_ip_per_day', 'register_daily_limit', 'invite_github_url', 'admin_gate_slug',
     'whois_external_per_hour', 'whois_cache_minutes', 'github_client_id', 'quota_per_email', 'github_min_age_years',
     'star_repo', 'star_bonus_amount', 'star_cache_minutes',
@@ -80,6 +81,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $fdUserHourly = trim((string)($_POST['max_domains_per_user_per_hour'] ?? '20'));
     if ($fdUserHourly === '' || !ctype_digit($fdUserHourly) || (int)$fdUserHourly > 100000) {
         $errors[] = 'The per-user hourly domain limit must be 0 (no limit) or a number up to 100000.';
+    }
+
+    $fdApiLimit = trim((string)($_POST['api_rate_limit'] ?? '5000'));
+    if ($fdApiLimit === '' || !ctype_digit($fdApiLimit) || (int)$fdApiLimit < 1 || (int)$fdApiLimit > 1000000) {
+        $errors[] = 'The API rate limit must be a number from 1 to 1000000 requests per account per minute.';
     }
 
     $fdDaily = trim((string)($_POST['register_daily_limit'] ?? '45'));
@@ -270,6 +276,16 @@ zones can override it)</label>
 
 <label for="max_requests_per_ip_per_day">Maximum requests per visitor address per day</label>
 <input type="text" id="max_requests_per_ip_per_day" name="max_requests_per_ip_per_day" value="<?= h((string)setting('max_requests_per_ip_per_day', '5')) ?>" maxlength="6">
+
+<h2>API rate limit</h2>
+<p class="hint">
+  Applies to every API account, including merchants: a fixed one-minute window per account, counted on
+  <code>/api.php</code> and the open platform API (<code>/open/v1/*</code>). The default is 5000 requests per
+  minute. A single merchant account can override this on <a href="<?= h(url('admin/merchants.php')) ?>">Merchant
+  accounts</a>. API routes are excluded from the visitor flood bucket so this limit is the effective ceiling.
+</p>
+<label for="api_rate_limit">API requests per account per minute (default 5000)</label>
+<input type="text" id="api_rate_limit" name="api_rate_limit" value="<?= h((string)setting('api_rate_limit', '5000')) ?>" maxlength="7">
 
 <label for="max_records_per_domain">Maximum DNS records per name</label>
 <input type="text" id="max_records_per_domain" name="max_records_per_domain" value="<?= h((string)setting('max_records_per_domain', '20')) ?>" maxlength="4">

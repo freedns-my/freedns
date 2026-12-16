@@ -60,6 +60,11 @@ if (quota_columns_ready()) {
     }
 }
 
+/* Per-account API allowance (default 5000 requests/minute; a merchant can have its own limit). */
+if (function_exists('fd_api_rate_gate')) {
+    fd_api_rate_gate($user);
+}
+
 $action = strtolower(trim((string)($_REQUEST['action'] ?? 'domains')));
 $input  = api_input();
 

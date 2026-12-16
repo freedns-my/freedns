@@ -96,6 +96,11 @@ function theme_active(): string
         return 'vc';
     }
 
+    /* The merchant console is a dedicated Modern UI host; a classic choice does not apply there. */
+    if (function_exists('fd_merchant_host') && fd_merchant_host()) {
+        return 'vc';
+    }
+
     /* ?ui= wins over whatever was stored earlier, so the buttons in the headers
      * always do what they say. */
     $guest = strtolower(trim((string)($_GET['ui'] ?? '')));

@@ -69,6 +69,7 @@ function nav_admin(): array
         'limits.php'           => 'Rate limits',
 
         'users.php'            => 'Users',
+        'merchants.php'        => 'Merchant accounts',
         'invites.php'          => 'Invite codes',
         'invite-send.php'      => 'Send an invitation',
         'verify-users.php'     => 'Unverified users',
@@ -132,7 +133,7 @@ function nav_admin_groups(): array
         'Overview' => ['index.php', 'health.php', 'maintenance.php', 'api-maintenance.php', 'cron-key.php'],
         'Domains'  => ['domains.php', 'safety.php', 'request-alerts.php', 'email-names.php', 'names-import.php', 'batch-requests.php', 'dnshe-bind.php', 'stats.php', 'home-stats.php', 'demo-data.php', 'zones.php', 'reserved.php', 'nameservers.php', 'dns.php',
                        'bulk.php', 'verify.php', 'limits.php'],
-        'People'   => ['users.php', 'verify-users.php', 'emails.php', 'invites.php', 'invite-send.php', 'blocklist.php', 'abuse-scan.php', 'admins.php', 'tickets.php', 'abuse.php', 'chat.php'],
+        'People'   => ['users.php', 'merchants.php', 'verify-users.php', 'emails.php', 'invites.php', 'invite-send.php', 'blocklist.php', 'abuse-scan.php', 'admins.php', 'tickets.php', 'abuse.php', 'chat.php'],
         'Mail'     => ['mail.php', 'mail-accounts.php', 'email.php', 'vault.php', 'legacy-mail.php', 'forward-requests.php'],
         'Servers'  => ['servers.php', 'holds.php'],
         'Money'    => ['finance.php', 'ads.php', 'shop.php', 'redeem-codes.php', 'market.php', 'partners.php', 'reviews.php'],
@@ -272,6 +273,12 @@ function render_nav(): string
         // The user console. The back office has no link on purpose: it is opened by typing its
         // secret address (Settings -> Admin entry) and answers 404 otherwise.
         $user = current_user();
+        if (function_exists('fd_merchant_url') && !fd_merchant_host()) {
+            $fdMUser = $user !== null && function_exists('user_is_merchant') && user_is_merchant($user);
+            $fdMZh   = function_exists('lang') && is_zh();
+            $links[] = '<a href="' . h(fd_merchant_url($fdMUser ? 'account/index.php' : '')) . '">'
+                . h($fdMUser ? ($fdMZh ? '商户中心' : 'Merchant console') : ($fdMZh ? '商户登录' : 'Merchant sign-in')) . '</a>';
+        }
         if ($user === null) {
             $links[] = '<a href="' . h(url('account/login.php')) . '">' . h(t('nav.signin')) . '</a>';
             $links[] = '<a href="' . h(url('account/register.php')) . '">' . h(t('nav.register')) . '</a>';
@@ -525,7 +532,30 @@ function favicon_links(): string
 function vc_console_rail(): string
 {
     $zh = function_exists('lang') && is_zh();
-    $groups = [
+    $merchant = function_exists('fd_merchant_host') && fd_merchant_host();
+    $groups = $merchant ? [
+        [$zh ? '商户' : 'Merchant', [
+            ['index', $zh ? '商户概览' : 'Overview'],
+        ]],
+        [$zh ? '域名与解析' : 'Names & DNS', [
+            ['domains', $zh ? '我的域名' : 'Domains'],
+            ['nameservers', $zh ? '自有域名服务器' : 'Name servers'],
+            ['ddns', $zh ? '动态解析' : 'Dynamic DNS'],
+            ['transfers', $zh ? '域名转移' : 'Transfers'],
+        ]],
+        [$zh ? 'API 与开放平台' : 'API & open platform', [
+            ['api', $zh ? 'API 密钥' : 'API tokens'],
+            ['apps', $zh ? '开放平台' : 'Open platform'],
+            ['developer', $zh ? '开发者记录' : 'Developer records'],
+        ]],
+        [$zh ? '账号' : 'Account', [
+            ['profile', $zh ? '账号资料' : 'Details'],
+            ['password', $zh ? '密码' : 'Password'],
+            ['security', $zh ? '两步验证' : 'Two-factor'],
+            ['messages', $zh ? '站内消息' : 'Messages'],
+            ['connections', $zh ? '关联账户' : 'Linked accounts'],
+        ]],
+    ] : [
         [$zh ? '域名与解析' : 'Names & DNS', [
             ['index', $zh ? '概览' : 'Overview'],
             ['nameservers', $zh ? '自有域名服务器' : 'Name servers'],
@@ -711,6 +741,7 @@ function vc_rail_icon(string $page): string
         'servers'     => '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
         'market'      => '<path d="M4 7h16l-1.5 13H5.5z"/><path d="M8 7V5a4 4 0 0 1 8 0v2"/>',
         'connections' => '<path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.5-1.5"/>',
+        'developer'   => '<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>',
         'upgrade'     => '<path d="M12 3l2.6 5.6L21 9.4l-4.5 4.3 1.1 6.3L12 17l-5.6 3 1.1-6.3L3 9.4l6.4-.8z"/>',
     ];
 
@@ -733,13 +764,16 @@ function vc_app_open(string $siteTitle, string $title): string
     $zh   = function_exists('lang') && is_zh();
     $user = function_exists('current_user') ? current_user() : null;
     $name = $user !== null ? (string)($user['username'] ?? '') : '';
+    $merchant = function_exists('fd_merchant_host') && fd_merchant_host();
 
     $out = '<div class="vc-app">';
     $out .= '<input type="checkbox" id="vc-nav-state" class="vc-nav-state" aria-hidden="true">';
     $out .= '<aside class="vc-side">';
     $out .= '<a class="vc-logo" href="' . h(url('account/index.php')) . '">'
         . '<span class="vc-logo-mark"><img class="vc-logo-img" src="' . h(app_base_url() . '/assets/logo.png' . (is_file(FD_ROOT . '/assets/logo.png') ? '?v=' . (int)filemtime(FD_ROOT . '/assets/logo.png') : '')) . '" width="26" height="26" alt="" decoding="async"></span>'
-        . '<span class="vc-logo-text">' . h($siteTitle) . '</span></a>';
+        . '<span class="vc-logo-text">' . h($siteTitle)
+        . ($merchant ? '<span class="fd-merchant-mark">' . h($zh ? '商户' : 'MERCHANT') . '</span>' : '')
+        . '</span></a>';
     $rail = vc_console_rail();
     // put an icon in front of every link, keyed by the page it points at
     $rail = (string)preg_replace_callback(
@@ -800,16 +834,22 @@ function vc_app_open(string $siteTitle, string $title): string
         . '<span class="vc-topbar-title">' . h($title) . '</span>'
         . '<span class="vc-topbar-right">'
         . (function_exists('site_message_bell_html') ? site_message_bell_html() : '')
-        . '<a href="' . h(url('index.php')) . '">' . h($zh ? '注册局首页' : 'Registry home') . '</a>'
-        . '<a href="' . h(url('doc.php')) . '">' . h($zh ? '文档' : 'Docs') . '</a>'
+        . ($merchant
+            ? '<a href="' . h(fd_main_site_url()) . '">' . h($zh ? '返回主站' : 'Main site') . '</a>'
+            : '<a href="' . h(url('index.php')) . '">' . h($zh ? '注册局首页' : 'Registry home') . '</a>')
+        . ($merchant
+            ? '<a href="' . h(fd_main_site_url('doc.php')) . '">' . h($zh ? '文档' : 'Docs') . '</a>'
+            : '<a href="' . h(url('doc.php')) . '">' . h($zh ? '文档' : 'Docs') . '</a>')
         . '<details class="site-lang vc-topbar-lang"><summary aria-label="' . h($zh ? '语言' : 'Language') . '">'
         . (function_exists('vcs_icon') ? vcs_icon('globe', 'vc-topbar-lang-ico') : '')
         . '<span>' . h(function_exists('lang_label') ? lang_label(lang()) : strtoupper(lang())) . '</span></summary>'
         . '<div class="site-lang-menu">' . $fdLangMenu . '</div></details>'
         . '<a class="vc-topbar-theme" href="' . h(theme_switch_url(theme() === 'dark' ? 'light' : 'dark')) . '">'
         . h(theme() === 'dark' ? ($zh ? '浅色' : 'Light') : ($zh ? '深色' : 'Dark')) . '</a>'
-        . '<a class="vc-topbar-back" href="' . h(url('account/theme.php')) . '">'
-        . h($zh ? '切换界面' : 'Interface') . '</a>'
+        . ($merchant
+            ? ''
+            : '<a class="vc-topbar-back" href="' . h(url('account/theme.php')) . '">'
+                . h($zh ? '切换界面' : 'Interface') . '</a>')
         . ($name !== '' ? '<span class="vc-avatar">' . h(mb_strtoupper(mb_substr($name, 0, 1))) . '</span>' : '')
         . '</span></div>';
     $out .= '<div class="vc-body">';
@@ -1206,13 +1246,14 @@ function page_header(string $title): void
         $siteTitle = 'freedns.my';
     }
     $subtitle = setting_lang('site_subtitle');
+    $fdPrivate = is_admin_area() || (function_exists('fd_merchant_host') && fd_merchant_host());
 
     echo "<!DOCTYPE html>\n<html lang=\"" . h(lang()) . '"'
         . (is_admin_area() ? '' : ' class="theme-' . h(theme()) . '"') . ">\n<head>\n";
     echo "<meta charset=\"utf-8\">\n";
     echo "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n";
     echo favicon_links() . "\n";
-    echo '<meta name="robots" content="' . (is_admin_area() ? 'noindex,nofollow' : 'index,follow') . "\">\n";
+    echo '<meta name="robots" content="' . ($fdPrivate ? 'noindex,nofollow' : 'index,follow') . "\">\n";
 
     /*
      * A description for search engines. The back office and other private areas get none - they are noindex
@@ -1220,7 +1261,7 @@ function page_header(string $title): void
      * all carry exactly the same sentence; the site description itself is a setting, so it can be reworded
      * without touching code, and it follows the language of the page.
      */
-    if (!is_admin_area()) {
+    if (!$fdPrivate) {
         $fdDesc = trim((string)setting_lang('meta_description'));
         if ($fdDesc === '') {
             $fdDesc = function_exists('lang') && is_zh()

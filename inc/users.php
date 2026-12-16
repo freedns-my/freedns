@@ -92,6 +92,18 @@ function require_user(): array
         redirect(url('account/login.php'));
     }
 
+    if (function_exists('fd_merchant_host')) {
+        if (fd_merchant_host() && !user_is_merchant($user)) {
+            // Strict isolation: a normal account never opens the merchant console.
+            user_logout();
+            redirect(url('account/login.php?notmerchant=1'));
+        }
+        if (!fd_merchant_host() && user_is_merchant($user)) {
+            // A merchant account belongs on dash.freedns.my, not in the consumer console.
+            redirect(fd_merchant_url('account/index.php'));
+        }
+    }
+    
     // Optional second factor: when this account uses an authenticator app, the code is asked for once per
     // session before anything else in the console opens.
     if (totp_columns_ready() && totp_user_on($user) && !totp_session_passed('user', (int)$user['id'])) {
@@ -889,6 +901,14 @@ function quota_for_email(string $email): array
     $user = db_one('SELECT * FROM users WHERE email_lower = ?', [strtolower($email)]);
     if ($user === null) {
         return $global;
+    }
+
+    // A merchant always has an unlimited allowance, whatever the quota switches say.
+    if (function_exists('user_is_merchant') && user_is_merchant($user)) {
+        return [
+            'unlimited' => true, 'limit' => 0, 'used' => $used,
+            'source' => 'merchant', 'bonus' => (int)($user['quota_bonus'] ?? 0),
+        ];
     }
 
     // The bonus earned by starring the repository is added on top of whatever else applies.

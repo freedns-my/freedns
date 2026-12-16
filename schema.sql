@@ -149,6 +149,16 @@ CREATE TABLE IF NOT EXISTS dns_records (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Anti-flood counters: one row per visitor address, with the sliding window and a possible block.
+-- Per-account fixed one-minute window for the HTTP API limiter (api.php and the open platform).
+CREATE TABLE IF NOT EXISTS api_rate_limits (
+  user_id        INT UNSIGNED NOT NULL,
+  window_started DATETIME NOT NULL,
+  hits           INT UNSIGNED NOT NULL DEFAULT 0,
+  updated_at     DATETIME NOT NULL,
+  PRIMARY KEY (user_id),
+  KEY idx_api_rate_window (window_started)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS rate_limits (
   id             INT UNSIGNED NOT NULL AUTO_INCREMENT,
   ip             VARCHAR(45) NOT NULL,
@@ -341,6 +351,9 @@ CREATE TABLE IF NOT EXISTS users (
   quota_bonus     SMALLINT UNSIGNED NOT NULL DEFAULT 0,
   star_bonus_at   DATETIME    DEFAULT NULL,
   star_bonus_repo VARCHAR(190) DEFAULT NULL,
+  is_merchant     TINYINT(1)  NOT NULL DEFAULT 0,
+  merchant_since  DATETIME    DEFAULT NULL,
+  api_rate_limit  INT UNSIGNED DEFAULT NULL,
   invite_code     VARCHAR(32)  DEFAULT NULL,
   referred_by     VARCHAR(32)  DEFAULT NULL,
   status         ENUM('pending','active','suspended') NOT NULL DEFAULT 'pending',

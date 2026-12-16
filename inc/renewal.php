@@ -89,6 +89,9 @@ function renewal_notice_days(): array
  */
 function user_policy_permanent(array $user): bool
 {
+    if (function_exists('user_is_merchant') && user_is_merchant($user)) {
+        return true;
+    }
     if (array_key_exists('policy_permanent', $user) && (string)$user['policy_permanent'] !== '') {
         return (int)$user['policy_permanent'] === 1;
     }

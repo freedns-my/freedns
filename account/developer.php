@@ -29,7 +29,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     if ($action === 'apply') {
         $res = developer_apply($uid, trim((string)($_POST['reason'] ?? '')));
         if (!empty($res['ok'])) {
-            flash($zh ? '申请已提交，等管理员审核。' : 'Request submitted.', 'ok');
+            if (function_exists('user_is_merchant') && user_is_merchant($user) && function_exists('developer_approve')) {
+                $auto = developer_approve((int)$res['id'], 'merchant-auto', 'Auto-approved for merchant account');
+                flash(!empty($auto['ok'])
+                    ? ($zh ? '商户账号已自动通过开发者申请，立即生效。' : 'Developer status approved automatically for the merchant account.')
+                    : ($zh ? '申请已提交，但自动通过失败：' . (string)($auto['error'] ?? '') : 'Request submitted, but automatic approval failed: ' . (string)($auto['error'] ?? '')),
+                    !empty($auto['ok']) ? 'ok' : 'error');
+            } else {
+                flash($zh ? '申请已提交，等管理员审核。' : 'Request submitted.', 'ok');
+            }
             redirect(url('account/developer.php'));
         }
         $error = (string)($res['error'] ?? '');
@@ -41,7 +49,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $reason   = trim((string)($_POST['reason'] ?? ''));
         $res = developer_request_record($uid, $domainId, $type, $sub, $value, $reason);
         if (!empty($res['ok'])) {
-            flash($zh ? '记录申请已提交，批准后会自动写入并发布。' : 'Record request submitted.', 'ok');
+            if (function_exists('user_is_merchant') && user_is_merchant($user) && function_exists('developer_approve')) {
+                $auto = developer_approve((int)$res['id'], 'merchant-auto', 'Auto-approved for merchant account');
+                flash(!empty($auto['ok'])
+                    ? ($zh ? '商户账号的记录申请已自动通过、写入并发布。' : 'The merchant record request was approved, written and published automatically.')
+                    : ($zh ? '记录申请已提交，但自动通过失败：' . (string)($auto['error'] ?? '') : 'Record request submitted, but automatic approval failed: ' . (string)($auto['error'] ?? '')),
+                    !empty($auto['ok']) ? 'ok' : 'error');
+            } else {
+                flash($zh ? '记录申请已提交，批准后会自动写入并发布。' : 'Record request submitted.', 'ok');
+            }
             redirect(url('account/developer.php'));
         }
         $error = (string)($res['error'] ?? '');

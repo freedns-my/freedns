@@ -522,6 +522,8 @@ function default_settings(): array
         'ddns_enabled'                  => '1',
         // The HTTP API for console accounts.
         'api_enabled'                   => '1',
+        // Requests per account per minute for api.php and the open platform API. Merchants can override it.
+        'api_rate_limit'                => '5000',
         // Mail forwarding through Cloudflare Email Routing.
         'mailroute_enabled'             => '1',
         // The changelog page; editable in the back office like the announcement.
@@ -1170,8 +1172,72 @@ function detected_base_url(): string
     return ($https ? 'https' : 'http') . '://' . $host . $dir;
 }
 
+/** Base URL of the merchant console (dash.freedns.my unless config.php overrides it). */
+function fd_merchant_dash_base(): string
+{
+    $cfg = config('site', []);
+    $url = trim((string)($cfg['merchant_dash_url'] ?? ''));
+    if ($url === '') {
+        $url = 'https://dash.freedns.my';
+    }
+
+    return rtrim($url, '/');
+}
+
+/** The host name of the merchant console. */
+function fd_merchant_host_name(): string
+{
+    static $name = null;
+    if ($name === null) {
+        $name = strtolower((string)(parse_url(fd_merchant_dash_base(), PHP_URL_HOST) ?? 'dash.freedns.my'));
+    }
+
+    return $name;
+}
+
+/** Is this request being served from the merchant console host? */
+function fd_merchant_host(): bool
+{
+    $host = strtolower(trim((string)($_SERVER['HTTP_HOST'] ?? '')));
+    if (function_exists('setting_bool') && setting_bool('trust_proxy', false)) {
+        $forwarded = trim(explode(',', (string)($_SERVER['HTTP_X_FORWARDED_HOST'] ?? ''))[0]);
+        if ($forwarded !== '' && strcasecmp($forwarded, fd_merchant_host_name()) === 0) {
+            $host = $forwarded;
+        }
+    }
+    $host = (string)preg_replace('/:\d+$/', '', $host);
+
+    return $host !== '' && strcasecmp($host, fd_merchant_host_name()) === 0;
+}
+
+/** Absolute URL on the merchant console. */
+function fd_merchant_url(string $path = ''): string
+{
+    $path = ltrim($path, '/');
+
+    return fd_merchant_dash_base() . ($path === '' ? '/' : '/' . $path);
+}
+
+/** Absolute URL on the public registry (used for the "back to freedns.my" links). */
+function fd_main_site_url(string $path = ''): string
+{
+    $cfg  = config('site', []);
+    $base = trim((string)($cfg['base_url'] ?? ''));
+    if ($base === '') {
+        $base = 'https://freedns.my';
+    }
+    $path = ltrim($path, '/');
+
+    return rtrim($base, '/') . ($path === '' ? '/' : '/' . $path);
+}
+
 function app_base_url(): string
 {
+    // The merchant console is a separate host: every link and redirect it generates must stay there.
+    if (fd_merchant_host()) {
+        return fd_merchant_dash_base();
+    }
+
     $cfg  = config('site', []);
     $base = trim((string)($cfg['base_url'] ?? ''));
     if ($base === '') {

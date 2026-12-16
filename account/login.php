@@ -16,7 +16,21 @@ require dirname(__DIR__) . '/inc/bootstrap.php';
 
 fd_start_session();
 
+$merchantHost = function_exists('fd_merchant_host') && fd_merchant_host();
+
 if (current_user() !== null) {
+    if ($merchantHost) {
+        $fdCu = current_user();
+        if (function_exists('user_is_merchant') && user_is_merchant($fdCu)) {
+            redirect(url('account/index.php'));
+        }
+        // Strict isolation: a normal freedns.my session never opens the merchant console.
+        user_logout();
+        redirect(url('account/login.php?notmerchant=1'));
+    }
+    if (function_exists('user_is_merchant') && user_is_merchant(current_user())) {
+        redirect(fd_merchant_url('account/login.php?merchant=1'));
+    }
     redirect(url('account/index.php'));
 }
 
@@ -49,10 +63,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $result = user_login($login, $password);
         if (!empty($result['ok'])) {
-            $target = safe_relative_url((string)($_SESSION['after_user_login'] ?? ''), url('account/index.php'));
-            unset($_SESSION['after_user_login']);
-            flash(t('account.welcome_back'), 'ok');
-            redirect($target);
+            $fdLogged = current_user();
+            if ($merchantHost) {
+                if ($fdLogged === null || !function_exists('user_is_merchant') || !user_is_merchant($fdLogged)) {
+                    user_logout();
+                    $errors[] = (function_exists('is_zh') && is_zh())
+                        ? '这个账号不是商户账号，不能登录商户中心。普通账号请从 freedns.my 登录。'
+                        : 'That account is not a merchant account. Ordinary accounts sign in at freedns.my.';
+                } else {
+                    $target = safe_relative_url((string)($_SESSION['after_user_login'] ?? ''), url('account/index.php'));
+                    unset($_SESSION['after_user_login']);
+                    flash(t('account.welcome_back'), 'ok');
+                    redirect($target);
+                }
+            } elseif ($fdLogged !== null && function_exists('user_is_merchant') && user_is_merchant($fdLogged)) {
+                // Merchants belong on dash.freedns.my; the two consoles keep separate host-only sessions.
+                user_logout();
+                redirect(fd_merchant_url('account/login.php?merchant=1'));
+            } else {
+                $target = safe_relative_url((string)($_SESSION['after_user_login'] ?? ''), url('account/index.php'));
+                unset($_SESSION['after_user_login']);
+                flash(t('account.welcome_back'), 'ok');
+                redirect($target);
+            }
         }
 
         $errors[] = t((string)$result['error']);
@@ -60,6 +93,60 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $resendFor = (string)($result['user']['email'] ?? '');
         }
     }
+}
+
+/* ---- merchant sign-in (dash.freedns.my): a standalone card, no registration and no normal sign-up links ---- */
+if ($merchantHost) {
+    $zh = function_exists('is_zh') && is_zh();
+    $merchantNotice = '';
+    if (isset($_GET['merchant'])) {
+        $merchantNotice = $zh
+            ? '商户账号请在这里登录。普通账号请从 freedns.my 登录。'
+            : 'Merchant accounts sign in here. Ordinary accounts sign in at freedns.my.';
+    } elseif (isset($_GET['notmerchant'])) {
+        $merchantNotice = $zh
+            ? '当前登录的是普通账号，已退出；这个入口只接受商户账号。'
+            : 'That account is not a merchant account and has been signed out; this console is for merchants only.';
+    } elseif (isset($_GET['no_register'])) {
+        $merchantNotice = $zh
+            ? '商户账号由管理员创建，不支持自助注册。'
+            : 'Merchant accounts are created by the operator; self-registration is not available.';
+    }
+    page_header($zh ? '商户登录' : 'Merchant sign in');
+    ?>
+<p class="auth-sub"><?= h($zh
+    ? '登录 freedns.my 商户中心，管理域名、解析、API 密钥与开放平台应用。'
+    : 'Sign in to the freedns.my merchant console to manage domains, DNS, API tokens and open-platform applications.') ?></p>
+
+<div class="auth-merchant-callout">
+  <span><?= h($zh ? '只接受管理员开通的商户账号；普通用户请前往主站登录。' : 'Merchant accounts created by the operator only. Ordinary users sign in on the main site.') ?></span>
+  <a class="btn btn-outline btn-sm" href="<?= h(fd_main_site_url('account/login.php')) ?>"><?= h($zh ? '普通用户登录' : 'Normal sign-in') ?></a>
+</div>
+
+<?php if ($merchantNotice !== ''): ?><div class="msg info"><?= h($merchantNotice) ?></div><?php endif; ?>
+<?= error_list($errors) ?>
+
+<form method="post" action="<?= h(url('account/login.php')) ?>">
+<?= csrf_field() ?>
+<input type="hidden" name="action" value="login">
+
+<label for="login"><?= h($zh ? '商户用户名或邮箱' : 'Merchant user name or e-mail') ?></label>
+<input type="text" id="login" name="login" value="<?= h($login) ?>" maxlength="190" autocomplete="username" required>
+
+<label for="password"><?= h($zh ? '密码' : 'Password') ?></label>
+<input type="password" id="password" name="password" maxlength="200" autocomplete="current-password" required>
+
+<p><input type="submit" class="btn btn-primary btn-block" value="<?= h($zh ? '进入商户中心' : 'Enter merchant console') ?>"></p>
+</form>
+
+<p class="auth-links">
+  <a href="<?= h(url('account/forgot.php')) ?>"><?= h($zh ? '忘记密码' : 'Forgot password') ?></a>
+  <span>·</span>
+  <a href="<?= h(fd_main_site_url()) ?>"><?= h($zh ? '返回 freedns.my 主站' : 'Back to freedns.my') ?></a>
+</p>
+<?php
+    page_footer();
+    exit;
 }
 
 $zh       = function_exists('is_zh') && is_zh();
@@ -74,6 +161,13 @@ $hasCloudflare = cfl_available();
 page_header(t('account.login_heading'));
 ?>
 <p class="auth-sub"><?= h(t('account.login_intro')) ?></p>
+
+<?php if (function_exists('fd_merchant_url') && !$merchantHost): ?>
+<div class="auth-merchant-callout">
+  <span><?= h($zh ? '商户账号请从商户中心登录；商户账号由管理员开通，不支持自助注册。' : 'Merchant accounts sign in at dash.freedns.my. Merchant accounts are created by the operator; self-registration is not available.') ?></span>
+  <a class="btn btn-outline btn-sm" href="<?= h(fd_merchant_url()) ?>"><?= h($zh ? '商户登录' : 'Merchant sign-in') ?> &rarr;</a>
+</div>
+<?php endif; ?>
 
 <?= error_list($errors) ?>
 
@@ -166,6 +260,8 @@ page_header(t('account.login_heading'));
     <a href="<?= h(url('account/forgot.php')) ?>"><?= h(t('account.forgot_link')) ?></a>
     <span>·</span>
     <a href="<?= h(url('manage.php')) ?>"><?= h($zh ? '申请编号通道' : 'Request-code channel') ?></a>
+    <span>·</span>
+    <a href="<?= h(fd_merchant_url()) ?>"><?= h($zh ? '商户登录' : 'Merchant sign-in') ?></a>
   </p>
 <?php else: ?>
   <?php if ($hasGithub): ?>
@@ -210,6 +306,7 @@ page_header(t('account.login_heading'));
 
   <a href="<?= h(url('account/register.php')) ?>"><?= h(t('account.no_account')) ?></a> &middot;
   <a href="<?= h(url('account/forgot.php')) ?>"><?= h(t('account.forgot_link')) ?></a>
+  &middot; <a href="<?= h(fd_merchant_url()) ?>"><?= h($zh ? '商户登录' : 'Merchant sign-in') ?></a>
   </p>
 
   <h3><?= h(t('account.old_channel_heading')) ?></h3>

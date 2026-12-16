@@ -1061,3 +1061,7 @@ body.theme-vc .ai-pill:hover::after,body.theme-vc .ai-pill:focus-visible::after{
  body.theme-vc .fd-voucher-codebox code{font-size:18px}
  body.theme-vc .fd-voucher-guide{flex-direction:column;gap:6px}
 }
+
+/* Merchant sign-in: a compact callout on the normal sign-in card, and the auth page links. */
+body.theme-vc .auth-merchant-callout{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 14px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--slate-600);font-size:12.5px;line-height:1.45}
+body.theme-vc .auth-merchant-callout .btn{flex:none}

@@ -332,6 +332,11 @@ function op_token_verify(string $plain, string $neededScope = ''): ?array
         return null;   // suspended or unconfirmed accounts stop working immediately
     }
 
+    /* Same per-account API allowance as /api.php (default 5000/minute; merchant override supported). */
+    if (function_exists('fd_api_rate_gate_open')) {
+        fd_api_rate_gate_open($user);
+    }
+    
     try {
         db_query('UPDATE oauth_tokens SET last_used_at = NOW(), ip = ? WHERE id = ?', [client_ip(), (int)$row['id']]);
     } catch (Throwable $e) {

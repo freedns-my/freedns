@@ -28,6 +28,7 @@ $fresh  = null;
 $done   = '';
 $userId = (int)$user['id'];
 $ready  = function_exists('op_table_ready') && op_table_ready();
+$merchantApp = function_exists('user_is_merchant') && user_is_merchant($user);
 
 if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verify();
@@ -71,17 +72,30 @@ if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($errors === []) {
             $client = op_new_client();
+            $status = $merchantApp ? 'approved' : 'pending';
+            $decidedBy = $merchantApp ? 'merchant-auto' : null;
+            $decidedAt = $merchantApp ? date('Y-m-d H:i:s') : null;
+            $reviewNote = $merchantApp ? 'Auto-approved for merchant account' : null;
             db_query(
                 'INSERT INTO oauth_apps (name, owner_user_id, contact_email, homepage, description, redirect_uris,
-                    scopes, status, is_public, client_id, client_secret_hash, secret_hint, created_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, \'pending\', ?, ?, ?, ?, NOW())',
+                    scopes, status, is_public, client_id, client_secret_hash, secret_hint, review_note,
+                    decided_by, decided_at, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())',
                 [$name, $userId, $contact, $home !== '' ? $home : null, $about !== '' ? $about : null,
-                 implode("\n", $clean), $scopes, $public, $client['client_id'],
-                 $public === 1 ? null : $client['secret_hash'], $public === 1 ? null : $client['secret_hint']]
+                 implode("\n", $clean), $scopes, $status, $public, $client['client_id'],
+                 $public === 1 ? null : $client['secret_hash'], $public === 1 ? null : $client['secret_hint'],
+                 $reviewNote, $decidedBy, $decidedAt]
             );
-            log_action('open_app_request', 'user', $userId, $name . ' submitted for review');
+            log_action(
+                $merchantApp ? 'open_app_auto_approved' : 'open_app_request',
+                'user', $userId,
+                $name . ($merchantApp ? ' auto-approved for merchant' : ' submitted for review')
+            );
             if ($public === 0) {
-                $fresh = ['name' => $name, 'client_id' => $client['client_id'], 'secret' => $client['secret']];
+                $fresh = ['name' => $name, 'client_id' => $client['client_id'], 'secret' => $client['secret'],
+                          'auto' => $merchantApp];
+            } elseif ($merchantApp) {
+                $done = $zh ? '应用已自动通过（商户账号），可以立即使用。' : 'Approved automatically for merchant accounts; ready to use.';
             } else {
                 $done = $zh ? '已提交，等待站长审核。' : 'Submitted; the operator reviews it by hand.';
             }
@@ -141,9 +155,12 @@ page_header($zh ? '开放平台' : 'Open platform');
 
 <?php if ($fresh !== null): ?>
 <div class="vc-card">
-  <div class="vc-card-head"><h2><?= h($zh ? '应用已提交' : 'Application submitted') ?></h2>
-    <span class="vc-pill vc-pill-warn"><?= h($zh ? '只显示一次' : 'shown once') ?></span></div>
+  <div class="vc-card-head"><h2><?= h(!empty($fresh['auto']) ? ($zh ? '应用已自动通过' : 'Application approved') : ($zh ? '应用已提交' : 'Application submitted')) ?></h2>
+    <span class="vc-pill <?= !empty($fresh['auto']) ? 'vc-pill-ok' : 'vc-pill-warn' ?>"><?= h(!empty($fresh['auto']) ? ($zh ? '自动通过' : 'auto-approved') : ($zh ? '只显示一次' : 'shown once')) ?></span></div>
   <div class="vc-card-body">
+    <?php if (!empty($fresh['auto'])): ?>
+    <p><?= h($zh ? '这是商户账号，应用已自动通过审核，可以立即使用。' : 'This is a merchant account, so the application was approved automatically and can be used right away.') ?></p>
+    <?php endif; ?>
     <p><strong><?= h($zh ? '请立刻复制 client_secret，关闭页面后就看不到了。' : 'Copy the client_secret now; it is not shown again after you leave this page.') ?></strong></p>
     <p><?= h($zh ? '应用' : 'Application') ?>: <strong><?= h($fresh['name']) ?></strong></p>
     <table class="data fd-secret-table">
@@ -201,7 +218,7 @@ page_header($zh ? '开放平台' : 'Open platform');
 
 <div class="vc-card">
   <div class="vc-card-head"><h2><?= h($zh ? '我的应用' : 'My applications') ?></h2>
-    <span class="small"><?= $zh ? '提交后由站长审核' : 'reviewed by the operator' ?></span></div>
+    <span class="small"><?= $merchantApp ? ($zh ? '商户账号自动通过' : 'auto-approved for merchants') : ($zh ? '提交后由站长审核' : 'reviewed by the operator') ?></span></div>
   <div class="vc-card-body">
     <?php if ($mine === []): ?>
       <p class="vc-note"><?= h($zh ? '你还没有提交过应用。' : 'You have not submitted an application yet.') ?></p>
@@ -227,8 +244,12 @@ page_header($zh ? '开放平台' : 'Open platform');
     <a class="btn btn-outline btn-sm" href="<?= h(url('developers.php')) ?>"><?= h($zh ? '先读开发者文档' : 'Read the docs first') ?></a></div>
   <div class="vc-card-body">
     <p class="vc-note"><?= $zh
-      ? '提交后由站长人工审核（通常几天）。条件很简单：说明清楚用途、回调地址用 https、不索取不需要的权限。'
-      : 'A human reviews it (usually within days). The conditions are short: say what it does, use https for the redirect address, and do not ask for scopes you do not need.' ?></p>
+      ? ($merchantApp
+          ? '商户账号提交后自动通过，立即生效；普通账号提交后由站长人工审核。条件不变：说明清楚用途、回调地址用 https、不索取不需要的权限。'
+          : '提交后由站长人工审核（通常几天）。条件很简单：说明清楚用途、回调地址用 https、不索取不需要的权限。')
+      : ($merchantApp
+          ? 'Merchant applications are approved automatically and work immediately; ordinary accounts are reviewed by a human. The conditions are unchanged: say what it does, use https for the redirect address, and do not ask for scopes you do not need.'
+          : 'A human reviews it (usually within days). The conditions are short: say what it does, use https for the redirect address, and do not ask for scopes you do not need.') ?></p>
     <?php if ($ready): ?>
     <form method="post" action="<?= h(url('account/apps.php')) ?>" class="fd-app-form">
       <?= csrf_field() ?>

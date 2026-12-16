@@ -41,6 +41,7 @@ foreach ($domains as $domain) {
 $pendingVerification = trim((string)($user['verify_token'] ?? '')) !== '';
 
 $fdIsVc = function_exists('theme_active') && theme_active() === 'vc';
+$fdMerchant = function_exists('user_is_merchant') && user_is_merchant($user);
 
 if ($fdIsVc) {
     /* The card dashboard from the vc.ci screenshots: greeting, three counters, the names, the account
@@ -52,17 +53,74 @@ if ($fdIsVc) {
     foreach ($fdMine as $fdD) { $fdRecs += (int)($fdD['record_count'] ?? 0); }
     $fdQuota  = function_exists('quota_for_email') ? quota_for_email((string)$user['email']) : ['unlimited' => true, 'limit' => 0, 'used' => 0, 'bonus' => 0];
     $fdLegacy = function_exists('user_policy_permanent') && user_policy_permanent($user);
+    $fdApiUsage = $fdMerchant && function_exists('fd_api_rate_usage')
+        ? fd_api_rate_usage($user)
+        : ['limit' => 0, 'hits' => 0, 'remaining' => 0, 'retry_after' => 60, 'enabled' => false];
 
     page_header(t('account.console_heading'));
     ?>
 <div class="vc-dashboard">
   <div class="vc-page-head">
     <div>
+      <?php if ($fdMerchant): ?>
+      <h1><?= h(($fdZhV ? '商户中心 · ' : 'Merchant console · ') . (string)$user['username']) ?></h1>
+      <p class="sub"><?= h($fdZhV ? '无限域名、永久有效，API、开放平台和解析都在这里。' : 'Unlimited domains, permanent names, API and open platform in one place.') ?></p>
+      <?php else: ?>
       <h1><?= h($fdZhV ? '欢迎回来，' : 'Welcome back, ') . h((string)$user['username']) ?>.</h1>
       <p class="sub"><?= h($fdZhV ? '这是你名下域名的情况。' : 'Here is what is happening with your names.') ?></p>
+      <?php endif; ?>
     </div>
     <a class="btn" href="<?= h(url('account/new-domain.php')) ?>"><?= h($fdZhV ? '+ 新域名' : '+ New domain') ?></a>
   </div>
+
+  <?php if ($fdMerchant): ?>
+  <div class="vc-card fd-merchant-overview">
+    <div class="vc-card-body">
+      <div class="fd-merchant-head">
+        <div>
+          <span class="fd-merchant-tag"><?= h($fdZhV ? '商户账号 · MERCHANT' : 'MERCHANT ACCOUNT') ?></span>
+          <h2><?= h($fdZhV ? '无限额度，永久有效，API 与开放平台一站管理。' : 'Unlimited names, permanent validity, API and open platform in one console.') ?></h2>
+          <p class="vc-note"><?= h($fdZhV
+              ? '你是管理员开通的商户账号：不限制域名数量和配额，不限每日/每小时注册次数，域名永久有效；开放平台应用提交后自动通过。'
+              : 'This merchant account has no domain or quota limit and no daily/hourly registration cap; names are permanent and open-platform applications are approved automatically.') ?></p>
+        </div>
+        <div class="fd-merchant-chips">
+          <span class="vc-pill vc-pill-ok"><?= h($fdZhV ? '无限域名' : 'Unlimited domains') ?></span>
+          <span class="vc-pill vc-pill-ok"><?= h($fdZhV ? '永久有效' : 'Permanent') ?></span>
+          <span class="vc-pill vc-pill-ok"><?= h($fdZhV ? '开放平台自动通过' : 'Auto-approved apps') ?></span>
+        </div>
+      </div>
+      <div class="fd-merchant-grid">
+        <div class="fd-merchant-cell">
+          <span class="fd-merchant-label"><?= h($fdZhV ? 'API 限额' : 'API limit') ?></span>
+          <strong><?= number_format((int)$fdApiUsage['limit']) ?><small>/min</small></strong>
+          <span class="fd-merchant-note"><?= h($fdZhV ? '按账号计算；管理员可单独调整' : 'per account; the operator can override it') ?></span>
+        </div>
+        <div class="fd-merchant-cell">
+          <span class="fd-merchant-label"><?= h($fdZhV ? '本分钟已用' : 'Used this minute') ?></span>
+          <strong><?= number_format((int)$fdApiUsage['hits']) ?><small>/<?= number_format((int)$fdApiUsage['limit']) ?></small></strong>
+          <span class="fd-merchant-note"><?= h($fdZhV ? '剩余 ' . number_format((int)$fdApiUsage['remaining']) . ' 次' : number_format((int)$fdApiUsage['remaining']) . ' remaining') ?></span>
+        </div>
+        <div class="fd-merchant-cell">
+          <span class="fd-merchant-label"><?= h($fdZhV ? '域名' : 'Domains') ?></span>
+          <strong><?= (int)$counts['all'] ?></strong>
+          <span class="fd-merchant-note"><?= h($fdZhV ? '不限数量，不限配额' : 'no count or quota limit') ?></span>
+        </div>
+        <div class="fd-merchant-cell">
+          <span class="fd-merchant-label"><?= h($fdZhV ? '有效期' : 'Validity') ?></span>
+          <strong><?= h($fdZhV ? '永久' : 'Permanent') ?></strong>
+          <span class="fd-merchant-note"><?= h($fdZhV ? '新域名无需续期' : 'new names never expire') ?></span>
+        </div>
+      </div>
+      <div class="fd-merchant-actions">
+        <a class="btn btn-primary btn-sm" href="<?= h(url('account/new-domain.php')) ?>"><?= h($fdZhV ? '+ 注册新域名' : '+ New domain') ?></a>
+        <a class="btn btn-outline btn-sm" href="<?= h(url('account/api.php')) ?>"><?= h($fdZhV ? 'API 密钥' : 'API tokens') ?></a>
+        <a class="btn btn-outline btn-sm" href="<?= h(url('account/apps.php')) ?>"><?= h($fdZhV ? '开放平台' : 'Open platform') ?></a>
+        <a class="btn btn-outline btn-sm" href="<?= h(url('account/developer.php')) ?>"><?= h($fdZhV ? '开发者记录' : 'Developer records') ?></a>
+      </div>
+    </div>
+  </div>
+  <?php endif; ?>
 
   <?php if ($pendingVerification): ?>
   <div class="msg info">
@@ -147,7 +205,8 @@ if ($fdIsVc) {
         <td><?= (int)$fdD['change_count'] > 0 ? '<span class="vc-pill vc-pill-warn">' . (int)$fdD['change_count'] . '</span>' : '<span class="vc-pill vc-pill-muted">0</span>' ?></td>
         <td class="small">
           <?= h(function_exists('renewal_state_text') ? renewal_state_text($fdD, $fdZhV) : '') ?>
-          <?php if (in_array($fdSt, ['active', 'suspended'], true)): ?>
+          <?php if (in_array($fdSt, ['active', 'suspended'], true)
+              && !($fdRenewGate['ok'] === false && $fdRenewGate['reason'] === 'permanent')): ?>
           <form method="post" action="<?= h(url('account/domains.php')) ?>" style="display:inline;margin-left:4px">
             <?= csrf_field() ?>
             <input type="hidden" name="action" value="renew">

@@ -45,6 +45,7 @@ if (!empty($FD_CONFIG['site']['debug'])) {
 
 require FD_INC . '/db.php';
 require FD_INC . '/functions.php';
+require FD_INC . '/merchant.php';
 require FD_INC . '/mail.php';
 require FD_INC . '/auth.php';
 require FD_INC . '/admin_gate.php';
@@ -190,6 +191,12 @@ if (isset($_SERVER['SCRIPT_NAME'])
 require_once FD_INC . '/account-ban.php';
 require_once FD_INC . '/abuse-robot.php';
 require_once FD_INC . '/welcome-vouchers.php';
+
+/*
+ * Merchant console host rules (dash.freedns.my): merchant-only accounts, no registration, and a merchant
+ * signed in on the main site is sent to the merchant console. Runs after every include and before page code.
+ */
+merchant_guard_request();
 
 /*
  * Suspended accounts keep read access to the console (and see the red notice), but every account
