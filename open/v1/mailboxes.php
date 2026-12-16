@@ -38,7 +38,11 @@ $email  = strtolower((string)$user['email']);
 /** Is there a table with this name? (Nothing here may explode on an installation without the mail feature.) */
 $has = static function (string $table): bool {
     try {
-        return db_one('SHOW TABLES LIKE ?', [$table]) !== null;
+        return db_one(
+            'SELECT 1 FROM information_schema.tables
+              WHERE table_schema = DATABASE() AND table_name = ? LIMIT 1',
+            [$table]
+        ) !== null;
     } catch (Throwable $e) {
         return false;
     }

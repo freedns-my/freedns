@@ -30,7 +30,11 @@ echo "1) tables\n";
 foreach (['hold_events', 'rate_limits'] as $table) {
     $exists = false;
     try {
-        $exists = db_one('SHOW TABLES LIKE ?', [$table]) !== null;
+        $exists = db_one(
+            'SELECT 1 FROM information_schema.tables
+              WHERE table_schema = DATABASE() AND table_name = ? LIMIT 1',
+            [$table]
+        ) !== null;
     } catch (Throwable $e) {
         $exists = false;
     }
