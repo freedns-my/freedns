@@ -771,9 +771,7 @@ function vc_app_open(string $siteTitle, string $title): string
     $out .= '<aside class="vc-side">';
     $out .= '<a class="vc-logo" href="' . h(url('account/index.php')) . '">'
         . '<span class="vc-logo-mark"><img class="vc-logo-img" src="' . h(app_base_url() . '/assets/logo.png' . (is_file(FD_ROOT . '/assets/logo.png') ? '?v=' . (int)filemtime(FD_ROOT . '/assets/logo.png') : '')) . '" width="26" height="26" alt="" decoding="async"></span>'
-        . '<span class="vc-logo-text">' . h($siteTitle)
-        . ($merchant ? '<span class="fd-merchant-mark">' . h($zh ? '商户' : 'MERCHANT') . '</span>' : '')
-        . '</span></a>';
+        . '<span class="vc-logo-text">' . h($siteTitle) . '</span></a>';
     $rail = vc_console_rail();
     // put an icon in front of every link, keyed by the page it points at
     $rail = (string)preg_replace_callback(

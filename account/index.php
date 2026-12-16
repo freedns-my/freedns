@@ -14,7 +14,7 @@ shop_attribute_user($user);
 $user = current_user() ?? $user;
 
 if (!users_table_ready()) {
-    page_header(t('account.console_heading'));
+    page_header($fdMerchant ? ($fdZhV ? '商户中心' : 'Merchant console') : t('account.console_heading'));
 
     echo '<div class="msg error">' . h(t('val.user_no_table')) . '</div>';
     page_footer();
