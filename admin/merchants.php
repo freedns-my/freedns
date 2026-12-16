@@ -96,12 +96,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $limit = $rawLimit === '' ? null : (int)$rawLimit;
             if ($status === 'suspended') {
                 db_query(
-                    "UPDATE users SET api_rate_limit = ?, status = 'suspended', ban_reason = ?, updated_at = NOW() WHERE id = ?",
+                    "UPDATE users SET api_rate_limit = ?, status = 'suspended', ban_reason = ? WHERE id = ?",
                     [$limit, $zh ? '商户账号已被管理员暂停' : 'Merchant account suspended by the operator', $id]
                 );
             } else {
                 db_query(
-                    "UPDATE users SET api_rate_limit = ?, status = 'active', ban_reason = NULL, updated_at = NOW() WHERE id = ?",
+                    "UPDATE users SET api_rate_limit = ?, status = 'active', ban_reason = NULL WHERE id = ?",
                     [$limit, $id]
                 );
             }
