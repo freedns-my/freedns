@@ -472,6 +472,51 @@ function vcs_site_header(string $siteTitle): string
  * ------------------------------------------------------------------ */
 
 /**
+ * A small "A simple service.（AI）" pill on the home page that opens nun.loc.cc.
+ *
+ * It is a plain external link (no script, no tracking): a white capsule, the label, four small
+ * monochrome AI-tool marks and the destination. On hover/focus a tooltip says where the link goes,
+ * matching the onboarding-pill look the operator asked for.
+ */
+function vcs_ai_service_badge(): string
+{
+    $zh  = vcs_zh();
+    $tip = $zh
+        ? '打开 A simple service.（AI） · nun.loc.cc'
+        : 'Open A simple service.（AI） at nun.loc.cc';
+
+    $svg = static function (string $class, string $inner): string {
+        return '<svg class="' . h($class) . '" viewBox="0 0 24 24" fill="none" aria-hidden="true"'
+            . ' focusable="false">' . $inner . '</svg>';
+    };
+
+    $icons = $svg('ai-ico ai-spark',
+            '<path d="M12 2v4M12 18v4M2 12h4M18 12h4M4.9 4.9l2.9 2.9M16.2 16.2l2.9 2.9M19.1 4.9l-2.9 2.9M7.8 16.2l-2.9 2.9"'
+            . ' stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>')
+        . $svg('ai-ico ai-ink',
+            '<circle cx="12" cy="12" r="10" fill="currentColor"/>'
+            . '<path class="ai-cut" d="m8 9 3 3-3 3M13.5 15H17" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>')
+        . $svg('ai-ico ai-ink',
+            '<path d="M12 2.6 20.6 7v10L12 21.4 3.4 17V7z" fill="currentColor"/>'
+            . '<path class="ai-cut" d="M3.8 7.2 12 11.7l8.2-4.5M12 11.7V21" stroke-width="1.3" opacity=".75"/>')
+        . $svg('ai-ico ai-ink',
+            '<rect x="4" y="4" width="16" height="16" rx="2.2" fill="currentColor"/>'
+            . '<rect class="ai-cut-fill" x="8.4" y="8.4" width="7.2" height="7.2" rx=".8"/>');
+
+    $arrow = '<svg class="ai-pill-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor"'
+        . ' stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"'
+        . ' focusable="false"><path d="M7 17 17 7M9 7h8v8"/></svg>';
+
+    return '<a class="ai-pill" href="https://nun.loc.cc/" target="_blank" rel="noopener noreferrer"'
+        . ' data-tip="' . h($tip) . '" aria-label="' . h($tip) . '">'
+        . '<span class="ai-pill-label">A simple service.（AI）</span>'
+        . '<span class="ai-pill-icons" aria-hidden="true">' . $icons . '</span>'
+        . '<span class="ai-pill-domain">nun.loc.cc</span>'
+        . $arrow
+        . '</a>';
+}
+
+/**
  * The home page hero in the register.vc.ci rhythm: eyebrow, two-line H1 with the second line in .grad,
  * a lead paragraph, the availability form (name + suffix + button), the number of registered names,
  * three checkmarks and the four-stat strip.
@@ -616,6 +661,7 @@ function vcs_hero(string $siteTitle, int $domainCount, array $zones): string
         . '<div class="hero-count"><b class="mono">' . h(number_format($domainCount))
         . '</b> ' . h($zh ? '个名字已注册' : 'names registered so far') . '</div>'
         . '<div class="hero-meta">' . $metaHtml . '</div>'
+        . '<div class="hero-ai">' . vcs_ai_service_badge() . '</div>'
         . '<div class="stats">' . $statsHtml . '</div>'
         . $checkScript
         . '</div></section>' . "\n";

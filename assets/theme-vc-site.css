@@ -1037,6 +1037,30 @@ body.theme-vc .fd-voucher-guide strong{font-size:12.5px;color:#19558c}
 body.theme-vc .fd-voucher-guide p{margin:4px 0 0;font-size:11.5px;line-height:1.55;color:#4e6d8b}
 body.theme-vc .fd-voucher-guide-tag{flex:none;padding:3px 9px;border-radius:99px;background:#fff;border:1px solid #cfe4f7;color:#4e7ca8;font-size:10.5px;font-weight:700}
 body.theme-vc .fd-voucher-step{display:inline-grid;place-items:center;width:20px;height:20px;margin-right:6px;border-radius:50%;background:var(--primary);color:#fff;font-size:11px;font-weight:700;vertical-align:1px}
+
+/* AI partner pill on the home page: "A simple service.（AI）" -> nun.loc.cc */
+body.theme-vc .hero-ai{display:flex;justify-content:center;margin:20px auto 0}
+body.theme-vc .ai-pill{position:relative;display:inline-flex;align-items:center;gap:10px;min-height:42px;padding:0 12px 0 16px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font-size:14px;font-weight:600;line-height:1;box-shadow:var(--shadow-xs);transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}
+body.theme-vc .ai-pill:hover{color:var(--ink);border-color:#c7d2e4;box-shadow:var(--shadow-md);transform:translateY(-1px)}
+body.theme-vc .ai-pill-label{white-space:nowrap;letter-spacing:.005em}
+body.theme-vc .ai-pill-icons{display:inline-flex;align-items:center;gap:3px}
+body.theme-vc .ai-pill-icons .ai-ico{display:block;width:20px;height:20px;flex:none}
+body.theme-vc .ai-pill-icons .ai-spark{color:#d97757}
+body.theme-vc .ai-pill-icons .ai-ink{color:var(--ink)}
+body.theme-vc .ai-pill-icons .ai-cut{stroke:var(--card);fill:none}
+body.theme-vc .ai-pill-icons .ai-cut-fill{fill:var(--card)}
+body.theme-vc .ai-pill-domain{white-space:nowrap;padding-left:9px;border-left:1px solid var(--line);color:var(--slate-500);font-size:12px;font-weight:500}
+body.theme-vc .ai-pill-arrow{width:14px;height:14px;flex:none;color:var(--slate-400);margin-left:-2px;transition:color .16s ease,transform .16s ease}
+body.theme-vc .ai-pill:hover .ai-pill-arrow{color:var(--primary);transform:translate(1px,-1px)}
+body.theme-vc .ai-pill::after{content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 10px);z-index:30;width:max-content;max-width:min(320px,calc(100vw - 32px));padding:7px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-size:12px;font-weight:600;line-height:1.35;white-space:normal;text-align:center;box-shadow:var(--shadow-md);opacity:0;visibility:hidden;pointer-events:none;transform:translate(-50%,4px);transition:opacity .14s ease,transform .14s ease,visibility .14s ease}
+body.theme-vc .ai-pill:hover::after,body.theme-vc .ai-pill:focus-visible::after{opacity:1;visibility:visible;transform:translate(-50%,0)}
+@media (max-width:640px){
+ body.theme-vc .hero-ai{margin-top:16px}
+ body.theme-vc .ai-pill{min-height:38px;padding:0 10px 0 13px;gap:7px;font-size:12.5px}
+ body.theme-vc .ai-pill-icons .ai-ico{width:17px;height:17px}
+ body.theme-vc .ai-pill-domain{display:none}
+ body.theme-vc .ai-pill::after{display:none}
+}
 @media (max-width:640px){
  body.theme-vc .fd-voucher-codebox code{font-size:18px}
  body.theme-vc .fd-voucher-guide{flex-direction:column;gap:6px}
