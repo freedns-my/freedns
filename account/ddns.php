@@ -64,6 +64,9 @@ if ($id > 0) {
 }
 
 page_header(t('ddns.heading'));
+if (function_exists('fd_console_preview_active') && fd_console_preview_active()) {
+    echo fd_console_preview_page_head(t('ddns.heading'));
+}
 ?>
 <p><?= h(t('ddns.intro')) ?></p>
 <p class="hint"><?= h($ddnsZh

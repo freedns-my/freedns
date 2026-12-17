@@ -114,6 +114,9 @@ foreach (user_domains($user) as $candidate) {
 }
 
 page_header(t('transfer.heading'));
+if (function_exists('fd_console_preview_active') && fd_console_preview_active()) {
+    echo fd_console_preview_page_head(t('transfer.heading'));
+}
 ?>
 <p><?= h(t('transfer.intro')) ?></p>
 <?= error_list($errors) ?>

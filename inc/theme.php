@@ -49,7 +49,7 @@ function themes(): array
             'en' => 'Modern UI',
             'zh' => '现代界面',
             'file' => 'assets/theme-vc.css',
-            'extra' => ['assets/theme-vc-shell.css', 'assets/theme-vc-app.css', 'assets/theme-vc-site.css', 'assets/partner-ratings.css'],
+            'extra' => ['assets/theme-vc-shell.css', 'assets/theme-vc-app.css', 'assets/theme-vc-site.css', 'assets/partner-ratings.css', 'assets/theme-vc-preview.css'],
         ],
     ];
 }
@@ -98,6 +98,11 @@ function theme_active(): string
 
     /* The merchant console is a dedicated Modern UI host; a classic choice does not apply there. */
     if (function_exists('fd_merchant_host') && fd_merchant_host()) {
+        return 'vc';
+    }
+
+    /* The Preview console is a Modern UI shell; its pages always wear the vc skin. */
+    if (function_exists('fd_console_preview_active') && fd_console_preview_active()) {
         return 'vc';
     }
 

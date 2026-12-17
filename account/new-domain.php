@@ -61,6 +61,9 @@ if (!$verified) {
     }
 
     page_header($txt('先验证邮箱', 'Verify your e-mail first'));
+    if (function_exists('fd_console_preview_active') && fd_console_preview_active()) {
+        echo fd_console_preview_page_head($txt('先验证邮箱', 'Verify your e-mail first'));
+    }
     echo '<div class="vc-card"><div class="vc-card-body">';
     echo '<p>' . h($txt('账号还差一步：打开注册时收到的验证邮件并点击链接。验证邮箱之后才能注册域名。', 'One step is missing: open the verification mail sent at registration and click the link. You can register a name only after the address is verified.')) . '</p>';
     echo '<form method="post" action="' . h(url('account/new-domain.php')) . '">' . csrf_field()

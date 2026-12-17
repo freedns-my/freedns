@@ -43,6 +43,16 @@ $pendingVerification = trim((string)($user['verify_token'] ?? '')) !== '';
 $fdIsVc = function_exists('theme_active') && theme_active() === 'vc';
 $fdMerchant = function_exists('user_is_merchant') && user_is_merchant($user);
 
+/* Preview console: a lighter dashboard with only registration, changes, name servers and the names. */
+if (function_exists('fd_console_preview_active') && fd_console_preview_active()
+    && function_exists('fd_console_preview_overview')) {
+    $fdZhPreview = function_exists('lang') && is_zh();
+    page_header($fdZhPreview ? '域名概览' : 'Overview');
+    echo fd_console_preview_overview($user, $domains, $counts);
+    page_footer();
+    exit;
+}
+
 if ($fdIsVc) {
     /* The card dashboard from the vc.ci screenshots: greeting, three counters, the names, the account
      * panel, then every other console page as one card of links. The flat list this page used to be is

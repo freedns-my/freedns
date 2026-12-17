@@ -157,7 +157,14 @@ $passwordRows = static function (string $id) use ($user): string {
         . '<input type="password" id="' . $id . '" name="current_password" maxlength="200" required>';
 };
 
+$fdPreview = function_exists('fd_console_preview_active') && fd_console_preview_active();
+$fdZhProfile = function_exists('is_zh') && is_zh();
+
 page_header(t('account.profile_heading'));
+if ($fdPreview) {
+    echo fd_console_preview_page_head(t('account.profile_heading'));
+    echo fd_console_preview_account_tabs('profile');
+}
 ?>
 <p><?= t('account.profile_intro', h((string)$user['username'])) ?></p>
 
@@ -189,9 +196,13 @@ page_header(t('account.profile_heading'));
 <h3><?= h(t('account.change_password')) ?></h3>
 <?php if (user_has_password($user)): ?>
 <p><?= h((function_exists('is_zh') && is_zh())
-    ? '更改密码需要通过注册邮箱确认。请到「密码与关联账户」页面发起修改，我们会发送确认链接。'
-    : 'Changing an existing password requires confirmation from your registered e-mail. Open Password and linked accounts to start the change; we will send a confirmation link.') ?></p>
-<p><a href="<?= h(url('account/password.php')) ?>"><?= h((function_exists('is_zh') && is_zh()) ? '更改密码（邮件确认）' : 'Change password (e-mail confirmation)') ?></a></p>
+    ? ($fdPreview
+        ? '更改密码需要通过注册邮箱确认。请到「密码更改」页面发起修改，我们会发送确认链接。'
+        : '更改密码需要通过注册邮箱确认。请到「密码与关联账户」页面发起修改，我们会发送确认链接。')
+    : ($fdPreview
+        ? 'Changing an existing password requires confirmation from your registered e-mail. Open Password to start the change; we will send a confirmation link.'
+        : 'Changing an existing password requires confirmation from your registered e-mail. Open Password and linked accounts to start the change; we will send a confirmation link.')) ?></p>
+<p><a href="<?= h(url('account/password.php')) ?>"><?= h($fdZhProfile ? '更改密码（邮件确认）' : 'Change password (e-mail confirmation)') ?></a></p>
 <?php else: ?>
 <p><?= h((function_exists('is_zh') && is_zh())
     ? '该账号还没有本站密码。设置密码立即生效，不需要邮件确认。'
@@ -210,6 +221,7 @@ page_header(t('account.profile_heading'));
 <p><input type="submit" value="<?= h(t('account.save')) ?>"></p>
 </form>
 
+<?php if (!$fdPreview): ?>
 <h3><?= h(t('account.github_heading')) ?></h3>
 <?php if (trim((string)($user['github_id'] ?? '')) !== ''): ?>
 <p><?= t('account.github_linked', h((string)($user['github_login'] ?? '')), h((string)($user['github_linked_at'] ?? ''))) ?></p>
@@ -241,6 +253,7 @@ page_header(t('account.profile_heading'));
     <p><input type="submit" value="<?= h(t('account.delete_submit')) ?>"></p>
   </form>
 </div>
+<?php endif; ?>
 
 <p>
 <a href="<?= h(url('account/index.php')) ?>"><?= h(t('account.console_heading')) ?></a> &middot;

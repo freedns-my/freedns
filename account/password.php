@@ -110,21 +110,35 @@ try {
 $githubOn = trim((string)($connections['github_id'] ?? '')) !== '';
 $nodelocOn = trim((string)($connections['nodeloc_id'] ?? '')) !== '';
 
-page_header($txt('Password and linked accounts', '密码与关联账户'));
+$fdPreview = function_exists('fd_console_preview_active') && fd_console_preview_active();
+$fdPwTitle = $fdPreview
+    ? $txt('Password', '密码更改')
+    : $txt('Password and linked accounts', '密码与关联账户');
+$fdPwSub = $fdPreview
+    ? $txt('Change it here: a confirmation link is sent to your registered e-mail.', '在这里更改密码，确认链接会发送到注册邮箱。')
+    : $txt('A password is one way in. You can also manage GitHub and NodeLoc links here.',
+        '密码是登录方式之一，你也可以在这里管理 GitHub / NodeLoc 绑定。');
+
+page_header($fdPwTitle);
 ?>
 <div class="vc-page-head">
   <div>
-    <h1><?= h($txt('Password and linked accounts', '密码与关联账户')) ?></h1>
-    <p class="sub"><?= h($txt('A password is one way in. You can also manage GitHub and NodeLoc links here.',
-        '密码是登录方式之一，你也可以在这里管理 GitHub / NodeLoc 绑定。')) ?></p>
+    <h1><?= h($fdPwTitle) ?></h1>
+    <p class="sub"><?= h($fdPwSub) ?></p>
   </div>
   <div class="vc-page-head-stats">
     <span class="vc-pill <?= $hasPassword ? 'vc-pill-ok' : 'vc-pill-warn' ?>">
       <?= h($hasPassword ? $txt('Password set', '已设置密码') : $txt('No password yet', '尚未设置密码')) ?>
     </span>
+    <?php if (!$fdPreview): ?>
     <a class="btn btn-outline btn-sm" href="<?= h(url('account/profile.php')) ?>"><?= h($txt('Profile', '账号资料')) ?></a>
+    <?php endif; ?>
   </div>
 </div>
+
+<?php if ($fdPreview): ?>
+<?= fd_console_preview_account_tabs('password') ?>
+<?php endif; ?>
 
 <?= error_list($errors) ?>
 
@@ -166,6 +180,7 @@ page_header($txt('Password and linked accounts', '密码与关联账户'));
 </div>
 <?php endif; ?>
 
+<?php if (!$fdPreview): ?>
 <div class="vc-card">
   <div class="vc-card-head"><h2><?= h($txt('Linked accounts', '关联账户')) ?></h2></div>
   <div class="vc-card-body">
@@ -182,6 +197,7 @@ page_header($txt('Password and linked accounts', '密码与关联账户'));
     <p><a class="btn btn-outline" href="<?= h(url('account/connections.php')) ?>"><?= h($txt('Manage linked accounts', '管理关联账户（绑定 / 解绑）')) ?></a></p>
   </div>
 </div>
+<?php endif; ?>
 
 <p><a href="<?= h(url('account/index.php')) ?>"><?= h($txt('Back to overview', '返回概览')) ?></a></p>
 <?php

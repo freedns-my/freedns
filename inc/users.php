@@ -115,6 +115,10 @@ function require_user(): array
         blocklist_guard_console($user);
     }
 
+    if (function_exists('fd_console_preview_guard')) {
+        fd_console_preview_guard($user);
+    }
+
     return $user;
 }
 

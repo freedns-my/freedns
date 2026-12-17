@@ -94,6 +94,7 @@ require FD_INC . '/whois.php';
 require FD_INC . '/views.php';
 require_once FD_INC . '/views-vc.php';
 require_once FD_INC . '/suspension.php';
+require_once FD_INC . '/console-preview.php';
 
 /*
  * The colour theme of the public pages: ?theme=dark|light|auto stores the visitor's choice in a
@@ -101,6 +102,7 @@ require_once FD_INC . '/suspension.php';
  * know about it. The back office ignores it and always stays light.
  */
 fd_apply_theme_switch();
+fd_apply_console_mode_switch();
 
 /*
  * Anti-flood protection, when it is switched on and the visitor address can be trusted: a visitor

@@ -761,6 +761,12 @@ function vc_rail_icon(string $page): string
  */
 function vc_app_open(string $siteTitle, string $title): string
 {
+    /* Preview mode swaps the dark sidebar shell for the light top-navigation shell. */
+    if (function_exists('fd_console_preview_active') && fd_console_preview_active()
+        && function_exists('fd_console_preview_open')) {
+        return fd_console_preview_open($siteTitle, $title);
+    }
+
     $zh   = function_exists('lang') && is_zh();
     $user = function_exists('current_user') ? current_user() : null;
     $name = $user !== null ? (string)($user['username'] ?? '') : '';
@@ -848,6 +854,7 @@ function vc_app_open(string $siteTitle, string $title): string
             ? ''
             : '<a class="vc-topbar-back" href="' . h(url('account/theme.php')) . '">'
                 . h($zh ? '切换界面' : 'Interface') . '</a>')
+        . (function_exists('fd_preview_switcher_html') ? fd_preview_switcher_html() : '')
         . ($name !== '' ? '<span class="vc-avatar">' . h(mb_strtoupper(mb_substr($name, 0, 1))) . '</span>' : '')
         . '</span></div>';
     $out .= '<div class="vc-body">';
@@ -857,6 +864,11 @@ function vc_app_open(string $siteTitle, string $title): string
 
 function vc_app_close(): string
 {
+    if (function_exists('fd_console_preview_active') && fd_console_preview_active()
+        && function_exists('fd_console_preview_close')) {
+        return fd_console_preview_close();
+    }
+
     return "</div></div></div>\n";
 }
 
