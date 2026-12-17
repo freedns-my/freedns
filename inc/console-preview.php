@@ -259,7 +259,8 @@ function fd_console_preview_close(): string
 
     return '</div>'
         . '<footer class="fd-preview-foot">'
-        . '<span>' . h($zh ? 'Preview 简洁版' : 'Preview console') . '</span>'
+        . '<span>' . h($zh ? 'Preview 简洁版' : 'Preview console') . ' &middot; '
+        . '<a href="' . h(url('account/logout.php')) . '">' . h($zh ? '退出登录' : 'Sign out') . '</a></span>'
         . '<span>' . h($zh ? '需要 API、开放平台、两步验证等更多功能？' : 'Need API tokens, the open platform, two-factor and more?')
         . ' <a href="' . h($full) . '">' . h($zh ? '返回完整版' : 'Back to full dashboard') . '</a></span>'
         . '</footer></main></div>' . "\n";
@@ -342,10 +343,10 @@ function fd_console_preview_overview(array $user, array $domains, array $counts 
         . '<div class="fd-preview-quick-actions">'
         . '<a class="btn btn-primary btn-sm" href="' . h(url('account/new-domain.php')) . '">'
         . h($zh ? '注册新域名' : 'Register a domain') . '</a>'
-        . (int)($counts['pending'] ?? 0) > 0
+        . (((int)($counts['pending'] ?? 0) > 0)
             ? '<a class="btn btn-outline btn-sm" href="' . h(url('account/domains.php')) . '">'
                 . h($zh ? '查看审核中' : 'View pending') . '</a>'
-            : ''
+            : '')
         . '</div></section>';
 
     $changeChips = '';
@@ -430,18 +431,18 @@ function fd_console_preview_overview(array $user, array $domains, array $counts 
             $out .= '<tr><td><div class="fd-preview-domain"><strong>' . h($name) . '</strong>'
                 . '<span class="vc-pill ' . $pillClass($status) . '">' . h(function_exists('status_text') ? status_text($status) : $status) . '</span></div>'
                 . '<div class="small">' . h($zh ? '注册于 ' : 'Registered ') . h(format_date((string)($d['created_at'] ?? ''))) . '</div></td>';
-            $out .= '<td>' . $rec . '</td>';
-            $out .= '<td>' . ($chg > 0
+            $out .= '<td data-label="' . h($zh ? '记录' : 'Records') . '">' . $rec . '</td>';
+            $out .= '<td data-label="' . h($zh ? '待处理更改' : 'Pending changes') . '">' . ($chg > 0
                 ? '<span class="vc-pill vc-pill-warn">' . $chg . '</span>'
                 : '<span class="fd-preview-dash">—</span>') . '</td>';
             if ($isActive && !empty($d['delegated'])) {
                 $firstNs = trim((string)strtok((string)($d['nameservers'] ?? ''), "\r\n"));
-                $out .= '<td><span class="vc-pill vc-pill-warn">' . h($zh ? '自定义' : 'Custom') . '</span>'
+                $out .= '<td data-label="' . h($zh ? '名称服务器' : 'Name servers') . '"><span class="vc-pill vc-pill-warn">' . h($zh ? '自定义' : 'Custom') . '</span>'
                     . ($firstNs !== '' ? '<div class="small fd-preview-ns">' . h($firstNs) . '</div>' : '') . '</td>';
             } elseif ($isActive) {
-                $out .= '<td><span class="vc-pill vc-pill-muted">' . h($zh ? '注册局默认' : 'Registry DNS') . '</span></td>';
+                $out .= '<td data-label="' . h($zh ? '名称服务器' : 'Name servers') . '"><span class="vc-pill vc-pill-muted">' . h($zh ? '注册局默认' : 'Registry DNS') . '</span></td>';
             } else {
-                $out .= '<td><span class="fd-preview-dash">—</span></td>';
+                $out .= '<td data-label="' . h($zh ? '名称服务器' : 'Name servers') . '"><span class="fd-preview-dash">—</span></td>';
             }
             $actions = '';
             if ($isActive || $isPending) {

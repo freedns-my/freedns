@@ -159,10 +159,13 @@ $passwordRows = static function (string $id) use ($user): string {
 
 $fdPreview = function_exists('fd_console_preview_active') && fd_console_preview_active();
 $fdZhProfile = function_exists('is_zh') && is_zh();
+$fdProfileTitle = $fdPreview
+    ? ($fdZhProfile ? '账户详情' : 'Account details')
+    : t('account.profile_heading');
 
-page_header(t('account.profile_heading'));
+page_header($fdProfileTitle);
 if ($fdPreview) {
-    echo fd_console_preview_page_head(t('account.profile_heading'));
+    echo fd_console_preview_page_head($fdProfileTitle);
     echo fd_console_preview_account_tabs('profile');
 }
 ?>
