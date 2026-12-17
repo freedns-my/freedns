@@ -14,6 +14,12 @@ declare(strict_types=1);
  *            A/AAAA carry "address", CNAME carries "cname"; other types are sent as
  *            "value" first and retried with the type name as the key (see sp_payload()).
  *
+ * IMPORTANT: Spaceship's "name" is relative to the zone ("@" for the apex, "www" for
+ * www.example.com) - NOT the full host name. The API accepts a full name and stores it
+ * literally, which serves it at "www.example.com.example.com". Older builds sent the full
+ * name, so the zone can contain such legacy rows; sp_api_name()/sp_owner_fqdn() translate
+ * both forms, and spaceship_sync_domain() replaces legacy rows with relative ones.
+ *
  * Credentials are per suffix (zones.spaceship_key / zones.spaceship_secret), with an
  * optional global pair in the settings as a fallback, like DNSHE does.
  */
@@ -82,6 +88,79 @@ function spaceship_zone_ready(string $zoneName): bool
     return spaceship_enabled()
         && spaceship_zone_key($zoneName) !== ''
         && spaceship_zone_secret($zoneName) !== '';
+}
+
+/**
+ * The record name Spaceship's API expects: the part in front of the zone, or "@" for the apex.
+ * Accepts either a full host name or a relative one.
+ */
+function sp_api_name(string $fqdn, string $zoneName): string
+{
+    $fqdn = strtolower(rtrim(trim($fqdn), '.'));
+    $zone = strtolower(rtrim(trim($zoneName), '.'));
+    if ($fqdn === '' || $fqdn === '@') {
+        return '@';
+    }
+    if ($zone === '') {
+        return $fqdn;
+    }
+    if ($fqdn === $zone) {
+        return '@';
+    }
+    if (str_ends_with($fqdn, '.' . $zone)) {
+        $label = substr($fqdn, 0, -(strlen($zone) + 1));
+
+        return $label === '' ? '@' : $label;
+    }
+
+    return $fqdn;
+}
+
+/**
+ * The full owner name a Spaceship record belongs to. Both a relative API name ("echo") and a
+ * legacy full name ("echo.nl0.net") map to "echo.nl0.net"; "@" maps to the zone itself.
+ */
+function sp_owner_fqdn(string $apiName, string $zoneName): string
+{
+    $name = strtolower(rtrim(trim($apiName), '.'));
+    $zone = strtolower(rtrim(trim($zoneName), '.'));
+    if ($name === '' || $name === '@') {
+        return $zone;
+    }
+    if ($zone === '' || $name === $zone || str_ends_with($name, '.' . $zone)) {
+        return $name;
+    }
+
+    return $name . '.' . $zone;
+}
+
+/** Full owner of one of our record rows (which carry a "sub" relative to the domain name). */
+function sp_record_fqdn(string $domainName, string $sub, string $zoneName): string
+{
+    $name = strtolower(rtrim(trim($domainName), '.'));
+    $sub  = strtolower(trim($sub));
+    $zone = strtolower(rtrim(trim($zoneName), '.'));
+    if ($sub === '' || $sub === '@') {
+        return $name;
+    }
+    if ($sub === $name || str_ends_with($sub, '.' . $name)) {
+        return $sub;
+    }
+    $owner = $sub . '.' . $name;
+
+    return $owner;
+}
+
+/** Comparison signature for one record: relative API name, type and (case-sensitive for TXT) value. */
+function sp_record_sig(string $apiName, string $type, string $value): string
+{
+    $type = strtoupper(trim($type));
+    $val  = trim($value);
+    if ($type !== 'TXT') {
+        $val = strtolower($val);
+    }
+
+    return strtolower(trim($apiName)) . '|' . $type . '|' . $val;
 }
 
 /** One request; returns ['ok'=>bool,'status'=>int,'data'=>mixed,'error'=>string]. */
@@ -195,8 +274,11 @@ function sp_payload(array $rec): array
     $type = strtoupper((string)($rec['type'] ?? 'A'));
     $name = (string)($rec['name'] ?? '@');
     $ttl  = (int)($rec['ttl'] ?? 300);
-    if ($ttl < 60 || $ttl > 86400) {
-        $ttl = 300;
+    /* Spaceship accepts TTLs from 60 to 3600 seconds. */
+    if ($ttl < 60) {
+        $ttl = 60;
+    } elseif ($ttl > 3600) {
+        $ttl = 3600;
     }
     $value = trim((string)($rec['value'] ?? ''));
     $out = ['name' => $name, 'type' => $type, 'ttl' => $ttl];
@@ -253,8 +335,14 @@ function sp_payload(array $rec): array
 
     return $out;
 }
-/** Convert one Spaceship record back to our normal shape. */
-function sp_normalize(array $r): array
+/**
+ * Convert one Spaceship record back to our normal shape.
+ *
+ * "name" is the full owner name (e.g. echo.nl0.net), "api_name" is the raw name Spaceship uses
+ * ("echo" for a correct record, or "echo.nl0.net" for legacy full-name records). The raw name is
+ * kept so the sync can delete legacy rows with the exact name Spaceship stored.
+ */
+function sp_normalize(array $r, string $zoneName = ''): array
 {
     $type = strtoupper((string)($r['type'] ?? 'A'));
 
@@ -284,11 +372,17 @@ function sp_normalize(array $r): array
             $val = (string)($r['value'] ?? '');
     }
 
+    $rawName = strtolower(rtrim(trim((string)($r['name'] ?? '@')), '.'));
+    if ($rawName === '') {
+        $rawName = '@';
+    }
+
     return [
-        'name'  => (string)($r['name'] ?? '@'),
-        'type'  => $type,
-        'value' => trim($val),
-        'ttl'   => (int)($r['ttl'] ?? 300),
+        'name'     => $zoneName !== '' ? sp_owner_fqdn($rawName, $zoneName) : $rawName,
+        'api_name' => $rawName,
+        'type'     => $type,
+        'value'    => trim($val),
+        'ttl'      => (int)($r['ttl'] ?? 300),
     ];
 }
 /** All records of a zone (paginated: take is mandatory and capped at 500). */
@@ -308,7 +402,7 @@ function spaceship_list_records(string $zoneName): array
         }
         foreach ($items as $it) {
             if (is_array($it)) {
-                $all[] = sp_normalize($it);
+                $all[] = sp_normalize($it, $zoneName);
             }
         }
         $total = isset($r['data']['total']) ? (int)$r['data']['total'] : count($all);
@@ -329,9 +423,13 @@ function spaceship_put_records(string $zoneName, array $payloads): array
     }
     $path = '/api/v1/dns/records/' . rawurlencode($zoneName);
 
-    /* The working nl0/pvf implementations send {"force":false,"items":[…]}; the bare array is
-     * kept as a fallback for older builds of the API. */
-    $try  = [['force' => false, 'items' => array_values($payloads)], array_values($payloads)];
+    /* The API requires a "force" flag. Try the normal conflict-checked call first, then force=true,
+     * and keep the bare array as a fallback for older builds. */
+    $try  = [
+        ['force' => false, 'items' => array_values($payloads)],
+        ['force' => true, 'items' => array_values($payloads)],
+        array_values($payloads),
+    ];
     $last = '';
     foreach ($try as $body) {
         $r = spaceship_request('PUT', $path, [], $body, $zoneName);
@@ -354,8 +452,12 @@ function spaceship_delete_records(string $zoneName, array $payloads): array
     }
     $path = '/api/v1/dns/records/' . rawurlencode($zoneName);
 
-    /* DELETE takes a bare array of records (verified in nl0/pvf); the wrapped form is a fallback. */
-    $try  = [array_values($payloads), ['items' => array_values($payloads)]];
+    /* The API's documented body is {"force":true,"items":[…]}; keep the older shapes as fallbacks. */
+    $try  = [
+        ['force' => true, 'items' => array_values($payloads)],
+        array_values($payloads),
+        ['items' => array_values($payloads)],
+    ];
     $last = '';
     foreach ($try as $body) {
         $r = spaceship_request('DELETE', $path, [], $body, $zoneName);
@@ -378,61 +480,112 @@ function spaceship_delete_records(string $zoneName, array $payloads): array
  *
  * Returns ['ok'=>bool,'error'=>string,'changed'=>int].
  */
-function spaceship_sync_domain(int $domainId, string $name, string $zoneName, array $records, bool $proxied): array
+function spaceship_sync_domain(int $domainId, string $name, string $zoneName, array $records, bool $proxied, ?array $listOverride = null): array
 {
     if (!spaceship_zone_ready($zoneName)) {
         return ['ok' => false, 'error' => 'Spaceship is not configured for ' . $zoneName . '.', 'changed' => 0];
     }
 
+    $name     = strtolower(rtrim(trim($name), '.'));
+    $zoneName = strtolower(rtrim(trim($zoneName), '.'));
+    if ($name === '' || $zoneName === '') {
+        return ['ok' => false, 'error' => 'Empty name or zone.', 'changed' => 0];
+    }
+
+    /* What this name should hold: the apex records plus any sub-record rows (glue, _acme-challenge,
+     * etc.). Spaceship wants the name relative to the zone: "@" for echo.zone itself, "echo" for
+     * echo.zone, "_acme-challenge.echo" for _acme-challenge.echo.zone. */
     $want = [];
     foreach ($records as $rec) {
         if (!is_array($rec)) {
             continue;
         }
-        $p = sp_payload(['name' => $name, 'type' => $rec['type'] ?? 'A',
-            'value' => $rec['value'] ?? '', 'ttl' => $rec['ttl'] ?? 300]);
-        $want[] = $p;
+        $type  = strtoupper(trim((string)($rec['type'] ?? '')));
+        $value = trim((string)($rec['value'] ?? ''));
+        if ($type === '' || $value === '') {
+            continue;
+        }
+        $owner = sp_record_fqdn($name, (string)($rec['sub'] ?? ''), $zoneName);
+        $api   = sp_api_name($owner, $zoneName);
+        $payload = sp_payload([
+            'name'  => $api,
+            'type'  => $type,
+            'value' => $value,
+            'ttl'   => $rec['ttl'] ?? 300,
+        ]);
+        $want[] = [
+            'name'    => $api,
+            'payload' => $payload,
+            'sig'     => sp_record_sig($api, $type, $value),
+        ];
     }
 
-    $list = spaceship_list_records($zoneName);
+    $list = $listOverride ?? spaceship_list_records($zoneName);
     if (!$list['ok']) {
         return ['ok' => false, 'error' => 'Could not read the zone: ' . (string)$list['error'], 'changed' => 0];
     }
 
-    /* Existing records of this name only. */
+    /* Every record of this name and its sub-names. A legacy row like "echo.nl0.net" has the full
+     * name stored as its raw API name; sp_normalize() maps it back to the owner echo.nl0.net. */
     $mine = [];
     foreach ($list['records'] as $r) {
-        if (strcasecmp((string)$r['name'], $name) === 0) {
+        $owner = (string)$r['name'];
+        if ($owner === $name || str_ends_with($owner, '.' . $name)) {
             $mine[] = $r;
         }
     }
 
-    $sig = static function (array $r): string {
-        return strtolower((string)$r['name'] . '|' . $r['type'] . '|' . trim((string)$r['value']));
-    };
     $have = [];
     foreach ($mine as $r) {
-        $have[$sig($r)] = true;
+        $have[sp_record_sig((string)$r['api_name'], (string)$r['type'], (string)$r['value'])] = true;
     }
     $need = [];
-    foreach ($want as $p) {
-        $sigKey = strtolower($p['name'] . '|' . $p['type'] . '|' . trim((string)($p['value'] ?? $p['address'] ?? $p['cname'] ?? '')));
-        if (!isset($have[$sigKey])) {
-            $need[] = $p;
+    $needNames = [];
+    foreach ($want as $w) {
+        if (!isset($have[$w['sig']])) {
+            $need[] = $w['payload'];
+            $needNames[strtolower($w['name'])] = true;
         }
     }
-    $extra = [];
+
     $wantSig = [];
-    foreach ($want as $p) {
-        $wantSig[strtolower($p['name'] . '|' . $p['type'] . '|' . trim((string)($p['value'] ?? $p['address'] ?? $p['cname'] ?? '')))] = true;
+    foreach ($want as $w) {
+        $wantSig[$w['sig']] = true;
     }
+    $firstExtras = [];
+    $laterExtras = [];
     foreach ($mine as $r) {
-        if (!isset($wantSig[$sig($r)])) {
-            $extra[] = sp_payload($r);
+        $sig = sp_record_sig((string)$r['api_name'], (string)$r['type'], (string)$r['value']);
+        if (isset($wantSig[$sig])) {
+            continue;
+        }
+        $p = sp_payload([
+            'name'  => (string)$r['api_name'],
+            'type'  => (string)$r['type'],
+            'value' => (string)$r['value'],
+            'ttl'   => $r['ttl'] ?? 300,
+        ]);
+        /* A stale record with the same API name as an incoming one is deleted first, otherwise
+         * Spaceship's conflict checker refuses the save (e.g. changing an A record's address, or
+         * replacing a CNAME with another type). Legacy full-name rows use a different raw name,
+         * so they are cleaned up after the relative records have been added. */
+        if (isset($needNames[strtolower((string)$r['api_name'])])) {
+            $firstExtras[] = $p;
+        } else {
+            $laterExtras[] = $p;
         }
     }
 
     $changed = 0;
+    $deleted = 0;
+    if ($firstExtras !== []) {
+        $del = spaceship_delete_records($zoneName, $firstExtras);
+        if (!$del['ok']) {
+            return ['ok' => false, 'error' => 'Could not delete stale records: ' . (string)$del['error'], 'changed' => $changed];
+        }
+        $changed += count($firstExtras);
+        $deleted += count($firstExtras);
+    }
     if ($need !== []) {
         $put = spaceship_put_records($zoneName, $need);
         if (!$put['ok']) {
@@ -440,15 +593,19 @@ function spaceship_sync_domain(int $domainId, string $name, string $zoneName, ar
         }
         $changed += count($need);
     }
-    if ($extra !== []) {
-        $del = spaceship_delete_records($zoneName, $extra);
+    if ($laterExtras !== []) {
+        $del = spaceship_delete_records($zoneName, $laterExtras);
         if (!$del['ok']) {
             return ['ok' => false, 'error' => 'Could not delete stale records: ' . (string)$del['error'], 'changed' => $changed];
         }
-        $changed += count($extra);
+        $changed += count($laterExtras);
+        $deleted += count($laterExtras);
     }
 
-    return ['ok' => true, 'error' => '', 'changed' => $changed, 'rows' => []];
+    return [
+        'ok' => true, 'error' => '', 'changed' => $changed, 'rows' => [],
+        'created' => count($need), 'updated' => 0, 'deleted' => $deleted,
+    ];
 }
 
 /**
@@ -464,7 +621,7 @@ function spaceship_remove_domain(int $domainId, string $zoneName, bool $releaseN
     if ($domain === null) {
         return ['ok' => false, 'error' => 'Unknown domain.'];
     }
-    $name = (string)$domain['name'];
+    $name = strtolower(rtrim(trim((string)$domain['name']), '.'));
 
     $list = spaceship_list_records($zoneName);
     if (!$list['ok']) {
@@ -472,8 +629,14 @@ function spaceship_remove_domain(int $domainId, string $zoneName, bool $releaseN
     }
     $doomed = [];
     foreach ($list['records'] as $r) {
-        if (strcasecmp((string)$r['name'], $name) === 0) {
-            $doomed[] = sp_payload($r);
+        $owner = (string)$r['name'];
+        if ($owner === $name || str_ends_with($owner, '.' . $name)) {
+            $doomed[] = sp_payload([
+                'name'  => (string)$r['api_name'],
+                'type'  => (string)$r['type'],
+                'value' => (string)$r['value'],
+                'ttl'   => $r['ttl'] ?? 300,
+            ]);
         }
     }
     if ($doomed === []) {
@@ -500,6 +663,7 @@ function spaceship_name_records(string $zoneName, string $fqdn): array
     if (!$list['ok']) {
         return ['ok' => false, 'error' => (string)$list['error'], 'records' => [], 'taken' => false];
     }
+    $fqdn = strtolower(rtrim(trim($fqdn), '.'));
     $out = [];
     foreach ($list['records'] as $r) {
         if (strcasecmp((string)$r['name'], $fqdn) === 0) {
@@ -508,6 +672,47 @@ function spaceship_name_records(string $zoneName, string $fqdn): array
     }
 
     return ['ok' => true, 'error' => '', 'records' => $out, 'taken' => $out !== []];
+}
+
+/**
+ * The record set a delegated name should hold on Spaceship: its NS records plus any glue rows.
+ * The local "records" table still holds the old registry records while a name is delegated, so
+ * reconcile must not publish those over the delegation.
+ *
+ * @return array<int,array{sub:string,type:string,value:string,ttl:int}>|null null when no nameservers are stored
+ */
+function spaceship_delegation_records(array $domain): ?array
+{
+    $name = strtolower(rtrim(trim((string)($domain['name'] ?? '')), '.'));
+    $out  = [];
+    foreach (preg_split('/[\r\n]+/', (string)($domain['nameservers'] ?? '')) ?: [] as $host) {
+        $host = trim($host);
+        if ($host !== '') {
+            $out[] = ['sub' => '', 'type' => 'NS', 'value' => $host, 'ttl' => 300];
+        }
+    }
+    if ($out === []) {
+        return null;
+    }
+    foreach (preg_split('/[\r\n]+/', (string)($domain['glue'] ?? '')) ?: [] as $line) {
+        $line = trim($line);
+        if ($line === '' || !str_contains($line, '=')) {
+            continue;
+        }
+        [$host, $value] = explode('=', $line, 2);
+        $host = strtolower(trim($host, " \t."));
+        if ($host === '' || $name === '' || !str_ends_with($host, '.' . $name)) {
+            continue;
+        }
+        $out[] = [
+            'sub'   => substr($host, 0, -(strlen($name) + 1)),
+            'type'  => str_contains($value, ':') ? 'AAAA' : 'A',
+            'value' => trim($value),
+            'ttl'   => 300,
+        ];
+    }
+
+    return $out;
 }
 
 /** Reconcile every active name that lives on Spaceship. */
@@ -530,15 +735,36 @@ function spaceship_reconcile_all(): array
     }
     $in = implode(',', array_fill(0, count($zones), '?'));
     try {
-        $rows = db_all('SELECT id, name, zone FROM domains WHERE status = \'active\' AND zone IN (' . $in . ')', $zones);
+        $rows = db_all('SELECT id, name, zone, delegated, nameservers, glue FROM domains WHERE status = \'active\' AND zone IN (' . $in . ')', $zones);
     } catch (Throwable $e) {
         return $summary;
     }
+    $cache = [];
     foreach ($rows as $d) {
         $summary['checked']++;
-        $records = function_exists('publish_records_of') ? publish_records_of(db_all(
-            'SELECT type, value, ttl FROM records WHERE domain_id = ? ORDER BY id', [(int)$d['id']])) : [];
-        $res = spaceship_sync_domain((int)$d['id'], (string)$d['name'], (string)$d['zone'], $records, false);
+        $zone = (string)$d['zone'];
+        if (!array_key_exists($zone, $cache)) {
+            $cache[$zone] = spaceship_list_records($zone);
+        }
+        $list = $cache[$zone];
+        if (empty($list['ok'])) {
+            $summary['failed']++;
+            $summary['errors'][] = $zone . ': could not read the zone: ' . (string)($list['error'] ?? '');
+            continue;
+        }
+
+        if (!empty($d['delegated'])) {
+            $records = spaceship_delegation_records($d);
+            if ($records === null) {
+                $summary['failed']++;
+                $summary['errors'][] = (string)$d['name'] . ': delegated but no nameservers are stored';
+                continue;
+            }
+        } else {
+            $records = function_exists('publish_records_of') ? publish_records_of(db_all(
+                'SELECT sub, type, value, ttl FROM records WHERE domain_id = ? ORDER BY id', [(int)$d['id']])) : [];
+        }
+        $res = spaceship_sync_domain((int)$d['id'], (string)$d['name'], $zone, $records, false, $list);
         if (!empty($res['ok'])) {
             $summary['changed'] += (int)($res['changed'] ?? 0);
         } else {
