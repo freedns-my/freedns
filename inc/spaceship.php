@@ -163,6 +163,53 @@ function sp_record_sig(string $apiName, string $type, string $value): string
     return strtolower(trim($apiName)) . '|' . $type . '|' . $val;
 }
 
+/** Active domain names of one suffix (cached per request); used to keep nested domains apart. */
+function sp_zone_active_domains(string $zoneName): array
+{
+    static $cache = [];
+    $zone = strtolower(rtrim(trim($zoneName), '.'));
+    if (isset($cache[$zone])) {
+        return $cache[$zone];
+    }
+    try {
+        $rows = db_all("SELECT LOWER(name) AS n FROM domains WHERE zone = ? AND status = 'active'", [$zone]);
+        $cache[$zone] = array_values(array_unique(array_map(static fn(array $r): string => (string)$r['n'], $rows)));
+    } catch (Throwable $e) {
+        $cache[$zone] = [];
+    }
+
+    return $cache[$zone];
+}
+
+/**
+ * Does an owner name belong to this domain, and not to a nested registered domain?
+ *
+ * Without this, republishing bar.nl0.net would see the records of foo.bar.nl0.net as stale extras
+ * under it and delete them. The deepest active domain suffix owns an owner name.
+ */
+function sp_owner_belongs_to(string $owner, string $domain, string $zoneName): bool
+{
+    $owner  = strtolower(rtrim(trim($owner), '.'));
+    $domain = strtolower(rtrim(trim($domain), '.'));
+    $names  = sp_zone_active_domains($zoneName);
+    if (!in_array($domain, $names, true)) {
+        $names[] = $domain;
+    }
+    $best = '';
+    foreach ($names as $dn) {
+        if ($dn === '' || $dn === '.') {
+            continue;
+        }
+        if ($owner === $dn || str_ends_with($owner, '.' . $dn)) {
+            if (strlen($dn) > strlen($best)) {
+                $best = $dn;
+            }
+        }
+    }
+
+    return $best === $domain;
+}
+
 /** One request; returns ['ok'=>bool,'status'=>int,'data'=>mixed,'error'=>string]. */
 function spaceship_request(string $method, string $path, array $query = [], ?array $body = null, string $zoneName = ''): array
 {
@@ -530,7 +577,7 @@ function spaceship_sync_domain(int $domainId, string $name, string $zoneName, ar
     $mine = [];
     foreach ($list['records'] as $r) {
         $owner = (string)$r['name'];
-        if ($owner === $name || str_ends_with($owner, '.' . $name)) {
+        if (sp_owner_belongs_to($owner, $name, $zoneName)) {
             $mine[] = $r;
         }
     }
@@ -630,7 +677,7 @@ function spaceship_remove_domain(int $domainId, string $zoneName, bool $releaseN
     $doomed = [];
     foreach ($list['records'] as $r) {
         $owner = (string)$r['name'];
-        if ($owner === $name || str_ends_with($owner, '.' . $name)) {
+        if (sp_owner_belongs_to($owner, $name, $zoneName)) {
             $doomed[] = sp_payload([
                 'name'  => (string)$r['api_name'],
                 'type'  => (string)$r['type'],
