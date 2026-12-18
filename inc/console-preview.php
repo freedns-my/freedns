@@ -160,13 +160,14 @@ function fd_apply_console_mode_switch(): void
         unset($query['console']);
     }
     $target = (string)($parts['path'] ?? '/');
+    $pathOf = static fn(string $href): string => (string)(parse_url($href, PHP_URL_PATH) ?? '/');
     if ($value === 'new') {
-        $target = url('account/new-ui.php');
+        $target = $pathOf(url('account/new-ui.php'));
     }
     /* Leaving NEW UI for the full dashboard always goes to the console index; new-ui.php would
      * otherwise re-enter NEW UI mode on the next request. */
     if ($value === 'full' && basename($target) === 'new-ui.php') {
-        $target = url('account/index.php');
+        $target = $pathOf(url('account/index.php'));
     }
     if ($query !== []) {
         $target .= '?' . http_build_query($query);
