@@ -3,7 +3,8 @@ declare(strict_types=1);
 
 /**
  * freedns.my - the Preview console: a lighter shell that keeps only the everyday pages, plus the
- * standalone "NEW UI" visual prototype (a Cloudflare-style test interface).
+ * standalone "NEW UI" visual prototype (a Cloudflare-style test interface, currently hidden from
+ * Preview and limited to an internal allow-list).
  *
  * The full Modern UI console stays exactly as it is. A holder can switch to Preview from the
  * "Preview" pill in the top bar (and back again). The simple console keeps: the domain overview
@@ -11,8 +12,8 @@ declare(strict_types=1);
  * site messages and the AI partner link. Everything else remains in the full console.
  *
  * The choice is a browser cookie (`fd_console_mode=preview|new`) so one click persists across pages;
- * `?console=preview|new|full` stores it and redirects back to the same address. Only the console
- * (/account/) reads it. `new` is the Cloudflare-style test UI at /account/new-ui.php.
+ * `?console=preview|full` stores it and redirects back to the same address. Only the console
+ * (/account/) reads it. `new` is the hidden Cloudflare-style test UI at /account/new-ui.php.
  */
 
 const FD_CONSOLE_MODE_COOKIE = 'fd_console_mode';
@@ -23,11 +24,46 @@ function fd_console_preview_allowed_pages(): array
     return ['index', 'domains', 'new-domain', 'manage', 'nameservers', 'ddns', 'transfers', 'profile', 'password', 'messages', 'logout'];
 }
 
+/**
+ * Who may open the hidden NEW UI prototype?
+ *
+ * It is deliberately NOT in the Preview menu at the moment. Only administrators (admin session),
+ * the operator's current accounts, and any ids added to the `new_ui_users` setting (comma separated)
+ * may open /account/new-ui.php directly. Everybody else is sent back to the normal console.
+ */
+function fd_console_new_allowed(?array $user = null): bool
+{
+    if (function_exists('is_admin') && is_admin()) {
+        return true;
+    }
+    if ($user === null && function_exists('current_user')) {
+        $user = current_user();
+    }
+    if (!is_array($user) || (int)($user['id'] ?? 0) <= 0) {
+        return false;
+    }
+
+    /* 2 = peng, 15521 = user94, 16031 = alex913069. Keep this list in sync with the operator's accounts. */
+    $ids = [2, 15521, 16031];
+    if (function_exists('setting')) {
+        $extra = trim((string)setting('new_ui_users', ''));
+        if ($extra !== '') {
+            foreach (preg_split('/[\s,]+/', $extra) ?: [] as $one) {
+                if (ctype_digit($one)) {
+                    $ids[] = (int)$one;
+                }
+            }
+        }
+    }
+
+    return in_array((int)$user['id'], $ids, true);
+}
+
 /** The stored console mode: 'preview', 'new' (the Cloudflare-style test UI), or 'full'. */
 function fd_console_mode(): string
 {
     if (($GLOBALS['FD_CONSOLE_MODE_OVERRIDE'] ?? '') === 'new') {
-        return 'new';
+        return fd_console_new_allowed() ? 'new' : 'full';
     }
 
     $stored = strtolower(trim((string)($_COOKIE[FD_CONSOLE_MODE_COOKIE] ?? '')));
@@ -43,13 +79,17 @@ function fd_console_mode(): string
         return 'full';
     }
     $base = basename($script, '.php');
+    /* NEW UI is a standalone hidden page now: a stale `new` cookie must not hijack the normal console. */
+    if ($stored === 'new') {
+        return ($base === 'new-ui' && fd_console_new_allowed()) ? 'new' : 'full';
+    }
     /* Sign-in and callback pages belong to the public / auth shell, never to Preview or NEW UI. */
     if (in_array($base, ['login', 'register', 'forgot', 'reset', 'verify', 'logout',
         'vcci-callback', 'nodeloc-callback', 'github', 'cloudflare-callback'], true)) {
         return 'full';
     }
 
-    return $stored;
+    return $stored === 'preview' ? 'preview' : 'full';
 }
 
 /** True while the holder is viewing the simple Preview console. */
@@ -82,6 +122,9 @@ function fd_console_store_mode(string $mode): void
 /** Make this request (and subsequent ones) use NEW UI. Called before require_user() on new-ui.php. */
 function fd_console_force_new_mode(): void
 {
+    if (!fd_console_new_allowed()) {
+        return;
+    }
     $GLOBALS['FD_CONSOLE_MODE_OVERRIDE'] = 'new';
     fd_console_store_mode('new');
 }
@@ -103,6 +146,9 @@ function fd_apply_console_mode_switch(): void
     if (!str_contains($script, '/account/') || (function_exists('is_admin_area') && is_admin_area())) {
         return;
     }
+    if ($value === 'new' && !fd_console_new_allowed()) {
+        return;   // the prototype is hidden; ignore stale or hand-made ?console=new links
+    }
 
     fd_console_store_mode($value);
 
@@ -114,6 +160,9 @@ function fd_apply_console_mode_switch(): void
         unset($query['console']);
     }
     $target = (string)($parts['path'] ?? '/');
+    if ($value === 'new') {
+        $target = url('account/new-ui.php');
+    }
     /* Leaving NEW UI for the full dashboard always goes to the console index; new-ui.php would
      * otherwise re-enter NEW UI mode on the next request. */
     if ($value === 'full' && basename($target) === 'new-ui.php') {
@@ -129,19 +178,6 @@ function fd_apply_console_mode_switch(): void
 /** Keeps full-console pages out of the simple console, with a hint about the switch. */
 function fd_console_preview_guard(array $user): void
 {
-    if (fd_console_new_active()) {
-        $base = basename(str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '')), '.php');
-        if (in_array($base, ['new-ui', 'logout'], true)) {
-            return;
-        }
-        if (function_exists('flash')) {
-            flash(function_exists('is_zh') && is_zh()
-                ? 'NEW UI 试验界面只包含演示页面。点击右上角 NEW UI，选择「返回完整版」或「返回 Preview 简洁版」。'
-                : 'The NEW UI prototype only contains its demo pages. Open NEW UI in the top bar to return to the full dashboard or the Preview console.', 'info');
-        }
-        redirect(url('account/new-ui.php'));
-    }
-
     if (!fd_console_preview_active()) {
         return;
     }
@@ -185,7 +221,6 @@ function fd_preview_switcher_html(): string
     $isNew = $mode === 'new';
     $enterPreview = url('account/index.php?console=preview');
     $exitFull     = url('account/index.php?console=full');
-    $enterNew     = url('account/new-ui.php?console=new');
     $caret = function_exists('vcs_icon') ? vcs_icon('chevron', 'fd-preview-caret') : '<span class="fd-preview-caret" aria-hidden="true">▾</span>';
     $summary = $isNew ? 'NEW UI' : 'Preview';
 
@@ -197,8 +232,6 @@ function fd_preview_switcher_html(): string
     }
     if ($mode === 'new') {
         $items[] = [$enterPreview, $zh ? '返回 Preview 简洁版' : 'Back to the Preview console'];
-    } else {
-        $items[] = [$enterNew, 'NEW UI'];
     }
     $items[] = [fd_preview_feedback_url(), $zh ? '提供反馈' : 'Give feedback'];
 

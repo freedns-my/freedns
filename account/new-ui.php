@@ -12,6 +12,25 @@ declare(strict_types=1);
 
 require dirname(__DIR__) . '/inc/bootstrap.php';
 
+/*
+ * NEW UI is hidden from Preview for now. Only the operator's accounts and administrators may open
+ * this page directly; everybody else is sent back to the normal console without any mention of it.
+ * The allow-list lives in fd_console_new_allowed() (inc/console-preview.php).
+ */
+$preUser = function_exists('current_user') ? current_user() : null;
+$canNew  = $preUser !== null && function_exists('fd_console_new_allowed') && fd_console_new_allowed($preUser);
+if (!$canNew) {
+    if ($preUser === null) {
+        require_user();   // sign in first; the allow-list is checked again after signing in
+    }
+    if (function_exists('flash')) {
+        flash(function_exists('is_zh') && is_zh()
+            ? '这个页面目前不可用。'
+            : 'That page is not available right now.', 'info');
+    }
+    redirect(url('account/index.php?console=full'));
+}
+
 if (function_exists('fd_console_force_new_mode')) {
     fd_console_force_new_mode();
 }
