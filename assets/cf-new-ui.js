@@ -93,7 +93,8 @@
         });
         if (scrim) { scrim.addEventListener('click', function () { sidebarOpen(false); }); }
         try {
-            if (window.localStorage.getItem('cfui-nav') === 'open') { sidebarOpen(true); }
+            /* On phones the menu is an overlay: always start closed so it never covers the page. */
+            if (window.innerWidth > 980 && window.localStorage.getItem('cfui-nav') === 'open') { sidebarOpen(true); }
         } catch (err) {}
 
         $$('.cf-dnav-group-btn').forEach(function (btn) {
