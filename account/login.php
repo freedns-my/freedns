@@ -77,6 +77,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     redirect($target);
                 }
             } elseif ($fdLogged !== null && function_exists('user_is_merchant') && user_is_merchant($fdLogged)) {
+                /* An OAuth consent flow started on the main site needs the merchant's main-site session to
+                 * finish; the console itself still sends merchants to dash.freedns.my through require_user(). */
+                $oauthReturn = safe_relative_url((string)($_SESSION['after_user_login'] ?? ''), '');
+                if (preg_match('#^/(?:[a-z]{2}(?:-[a-z]{2,4})?/)?oauth/authorize\.php(?:\?|$)#', $oauthReturn) === 1) {
+                    unset($_SESSION['after_user_login']);
+                    flash(t('account.welcome_back'), 'ok');
+                    redirect($oauthReturn);
+                }
                 // Merchants belong on dash.freedns.my; the two consoles keep separate host-only sessions.
                 user_logout();
                 redirect(fd_merchant_url('account/login.php?merchant=1'));

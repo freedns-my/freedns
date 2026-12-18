@@ -581,7 +581,10 @@ function cf_records_of(array $records): array
 /** True when a name is published by the registry itself and therefore belongs in Cloudflare. */
 function cf_should_publish(array $domain): bool
 {
-    return in_array((string)($domain['status'] ?? ''), ['active'], true);
+    /* A pending name is being prepared for publication too (the instant pipeline and the pending-approval
+     * tools call publish_domain() before flipping it to active). Only suspended/deleted/rejected names are
+     * taken down. */
+    return in_array((string)($domain['status'] ?? ''), ['active', 'pending'], true);
 }
 
 /**

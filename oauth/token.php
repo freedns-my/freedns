@@ -45,12 +45,23 @@ $field = static function (string $name) use ($input): string {
 
 $grantType = $field('grant_type');
 $clientId  = $field('client_id');
+$secret    = $field('client_secret');
 
-// HTTP Basic is still the usual way for a server-to-server client.
-if ($clientId === '' && isset($_SERVER['PHP_AUTH_USER'])) {
-    $clientId = trim((string)$_SERVER['PHP_AUTH_USER']);
-    if ($field('client_secret') === '' && isset($_SERVER['PHP_AUTH_PW'])) {
-        $input['client_secret'] = (string)$_SERVER['PHP_AUTH_PW'];
+// HTTP Basic is still the usual way for a server-to-server client. Read it into explicit variables:
+// $field() captured $input before any mutation, so writing into $input here would never be seen.
+$basicUser = isset($_SERVER['PHP_AUTH_USER']) ? trim((string)$_SERVER['PHP_AUTH_USER']) : '';
+$basicPass = isset($_SERVER['PHP_AUTH_PW']) ? (string)$_SERVER['PHP_AUTH_PW'] : '';
+if ($basicUser !== '') {
+    if ($clientId === '') {
+        $clientId = $basicUser;
+    } elseif ($basicUser !== $clientId) {
+        op_error('invalid_client', 'HTTP Basic client_id and the body client_id differ.', 401);
+    }
+    if ($basicPass !== '') {
+        if ($secret !== '' && !hash_equals($secret, $basicPass)) {
+            op_error('invalid_client', 'HTTP Basic client_secret and the body client_secret differ.', 401);
+        }
+        $secret = $basicPass;
     }
 }
 
@@ -63,7 +74,6 @@ if (op_app_active($app) === false) {
 }
 
 // ---- client authentication -------------------------------------------------------------------------
-$secret = $field('client_secret');
 if ((int)$app['is_public'] === 1) {
     // A public client proves itself with PKCE instead of a secret; nothing to check here.
 } else {
@@ -110,12 +120,12 @@ if ($grantType === 'authorization_code') {
     if (op_pkce_ok($verifier, (string)($row['code_challenge'] ?? ''), (string)($row['code_challenge_method'] ?? '')) === false) {
         op_error('invalid_grant', 'The PKCE code_verifier does not match the code_challenge.', 400);
     }
+    if ((int)$app['is_public'] === 1 && trim((string)($row['code_challenge'] ?? '')) === '') {
+        op_error('invalid_grant', 'A public client must use PKCE (code_challenge at authorisation).', 400);
+    }
 
     // One code, one exchange - even if two requests arrive at the same moment.
-    $before = (string)($row['used_at'] ?? '');
-    op_code_consume((int)$row['id']);
-    $after = db_one('SELECT used_at FROM oauth_codes WHERE id = ?', [(int)$row['id']]);
-    if ($before !== '' || $after === null || (string)$after['used_at'] === '') {
+    if (!op_code_consume((int)$row['id'])) {
         op_error('invalid_grant', 'That code has just been used.', 400);
     }
 
@@ -128,8 +138,22 @@ if ($grantType === 'authorization_code') {
         op_error('access_denied', 'That account is not active.', 403);
     }
 
+    $consent = db_one('SELECT * FROM oauth_consents WHERE app_id = ? AND user_id = ? AND revoked_at IS NULL LIMIT 1',
+        [(int)$app['id'], (int)$row['user_id']]);
+    if ($consent === null) {
+        op_error('invalid_grant', 'The user has disconnected this application.', 400);
+    }
+    $effective = array_values(array_intersect(
+        op_scopes_list((string)$row['scopes']),
+        op_scopes_list((string)$app['scopes']),
+        op_scopes_list((string)$consent['scopes'])
+    ));
+    if ($effective === []) {
+        op_error('invalid_grant', 'No scope of this code is allowed any more.', 400);
+    }
+
     // The scopes that were actually granted are the ones the user allowed, never what the client asks for now.
-    $respond($app, (int)$row['user_id'], op_scopes_clean((string)$row['scopes']));
+    $respond($app, (int)$row['user_id'], implode(' ', $effective));
 }
 
 // ---- grant: refresh token --------------------------------------------------------------------------
@@ -160,10 +184,27 @@ if ($grantType === 'refresh_token') {
         op_error('access_denied', 'That account is not active.', 403);
     }
 
+    $consent = db_one('SELECT * FROM oauth_consents WHERE app_id = ? AND user_id = ? AND revoked_at IS NULL LIMIT 1',
+        [(int)$app['id'], (int)$row['user_id']]);
+    if ($consent === null) {
+        op_error('invalid_grant', 'The user has disconnected this application.', 400);
+    }
+    $effective = array_values(array_intersect(
+        op_scopes_list((string)$row['scopes']),
+        op_scopes_list((string)$app['scopes']),
+        op_scopes_list((string)$consent['scopes'])
+    ));
+    if ($effective === []) {
+        op_error('invalid_grant', 'No scope of this refresh token is allowed any more.', 400);
+    }
+
     // Rotation: the old refresh token dies here, so a copy that leaked cannot be replayed after the real client
     // has used its own.
-    db_query('UPDATE oauth_tokens SET revoked_at = NOW() WHERE id = ?', [(int)$row['id']]);
-    $respond($app, (int)$row['user_id'], op_scopes_clean((string)$row['scopes']));
+    $rotated = db_query('UPDATE oauth_tokens SET revoked_at = NOW() WHERE id = ? AND revoked_at IS NULL', [(int)$row['id']]);
+    if ($rotated->rowCount() !== 1) {
+        op_error('invalid_grant', 'That refresh token has just been used.', 400);
+    }
+    $respond($app, (int)$row['user_id'], implode(' ', $effective));
 }
 
 op_error('unsupported_grant_type', 'Use authorization_code or refresh_token.');

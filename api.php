@@ -62,6 +62,15 @@ if (quota_columns_ready()) {
     }
 }
 
+/* A blocklisted account stops working through the API too, not only in the console. */
+if (function_exists('blocklist_ready') && blocklist_ready() && function_exists('blocklist_lookup')
+    && !(function_exists('user_is_suspended') && user_is_suspended($user))) {
+    $fdBlocked = blocklist_lookup('email', (string)($user['email'] ?? ''));
+    if ($fdBlocked !== null) {
+        api_fail('account_blocked', 'This account is not covered by this service.', 403);
+    }
+}
+
 /* Per-account API allowance (default 5000 requests/minute; a merchant can have its own limit). */
 if (function_exists('fd_api_rate_gate')) {
     fd_api_rate_gate($user);
@@ -111,8 +120,38 @@ if (in_array($action, ['domain.create', 'domains.create', 'domain.add'], true)) 
     ]);
 }
 
+/* Retry publishing a reservation that is still pending after a provider failure. */
+if ($action === 'domain.retry') {
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+        api_fail('method', 'Retrying a name needs POST.', 405);
+    }
+    $retried = api_domain_retry($user, $input);
+    if (empty($retried['ok'])) {
+        $payload = [
+            'ok'      => false,
+            'error'   => (string)($retried['error'] ?? 'publish_failed'),
+            'message' => (string)($retried['message'] ?? 'The name could not be published.'),
+        ];
+        if (isset($retried['domain_id'])) {
+            $payload['domain_id'] = (int)$retried['domain_id'];
+        }
+        if (array_key_exists('domain', $retried)) {
+            $payload['domain'] = $retried['domain'];
+        }
+        api_send($payload, (int)($retried['status'] ?? 400));
+    }
+    api_send([
+        'ok'        => true,
+        'retried'   => true,
+        'message'   => (string)($retried['message'] ?? 'The name is published and active.'),
+        'domain_id' => (int)($retried['domain_id'] ?? 0),
+        'domain'    => $retried['domain'] ?? null,
+        'records'   => $retried['records'] ?? [],
+    ]);
+}
+
 if (!in_array($action, ['records', 'record.add', 'record.update', 'record.delete'], true)) {
-    api_fail('unknown_action', 'Known actions: me, domains, domain.create, records, record.add, record.update, record.delete.');
+    api_fail('unknown_action', 'Known actions: me, domains, domain.create, domain.retry, records, record.add, record.update, record.delete.');
 }
 
 $wanted = trim((string)($_REQUEST['domain'] ?? $input['domain'] ?? ''));
@@ -161,8 +200,14 @@ if ($action === 'record.add') {
 }
 
 if ($action === 'record.update' || $action === 'record.delete') {
-    $index = isset($input['index']) ? (int)$input['index']
-        : (isset($_REQUEST['index']) ? (int)$_REQUEST['index'] : -1);
+    $rawIndex = $input['index'] ?? ($_REQUEST['index'] ?? null);
+    if ($rawIndex === null || (is_scalar($rawIndex) && trim((string)$rawIndex) === '')) {
+        $index = -1;
+    } elseif (!is_scalar($rawIndex) || preg_match('/^\d+$/', trim((string)$rawIndex)) !== 1) {
+        api_fail('norow', 'index must be a non-negative integer (see action=records).', 400);
+    } else {
+        $index = (int)trim((string)$rawIndex);
+    }
     if ($index < 0 || !isset($rows[$index])) {
         api_fail('norow', 'Give the index of the record (see action=records).', 404);
     }

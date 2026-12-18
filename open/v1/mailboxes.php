@@ -39,6 +39,7 @@ if ($auth === null) {
 $user   = $auth['user'];
 $userId = (int)$user['id'];
 $email  = strtolower((string)$user['email']);
+$scopes = (string)($auth['token']['scopes'] ?? '');
 
 /** Is there a table with this name? (Nothing here may explode on an installation without the mail feature.) */
 $has = static function (string $table): bool {
@@ -59,14 +60,22 @@ $notes = [];
 // The mailboxes themselves. Column names differ between releases, so each row is shaped defensively.
 if ($has('mail_boxes')) {
     try {
-        $rows = db_all('SELECT * FROM mail_boxes WHERE user_id = ? ORDER BY address ASC', [$userId]);
+        $rows = db_all(
+            "SELECT b.*, d.name AS domain_name
+               FROM mail_boxes b
+               LEFT JOIN domains d ON d.id = b.domain_id
+              WHERE b.user_id = ? AND b.status <> 'deleted'
+              ORDER BY b.address ASC",
+            [$userId]
+        );
         foreach ($rows as $row) {
             $out[] = [
                 'address'    => (string)($row['address'] ?? $row['email'] ?? ''),
                 'local_part' => (string)($row['local_part'] ?? ''),
-                'domain'     => (string)($row['domain'] ?? ''),
+                'domain'     => (string)($row['domain_name'] ?? ($row['domain'] ?? '')),
                 'status'     => (string)($row['status'] ?? ''),
-                'quota_mb'   => isset($row['quota_mb']) ? (int)$row['quota_mb'] : null,
+                'quota_mb'   => isset($row['size_mb']) ? (int)$row['size_mb']
+                    : (isset($row['quota_mb']) ? (int)$row['quota_mb'] : null),
                 'used_mb'    => isset($row['used_mb']) ? (int)$row['used_mb'] : null,
                 'created_at' => (string)($row['created_at'] ?? ''),
             ];
@@ -82,11 +91,24 @@ if ($has('mail_boxes')) {
 $requests = [];
 if ($has('mail_box_requests')) {
     try {
-        foreach (db_all('SELECT * FROM mail_box_requests WHERE user_id = ? ORDER BY id DESC LIMIT 50', [$userId]) as $row) {
+        $rows = db_all(
+            "SELECT r.*, d.name AS domain_name
+               FROM mail_box_requests r
+               LEFT JOIN domains d ON d.id = r.domain_id
+              WHERE r.user_id = ? AND r.status = 'pending'
+              ORDER BY r.id DESC LIMIT 50",
+            [$userId]
+        );
+        foreach ($rows as $row) {
             $requests[] = [
                 'address'    => (string)($row['address'] ?? $row['email'] ?? ''),
+                'domain'     => (string)($row['domain_name'] ?? ''),
+                'wanted'     => (int)($row['wanted'] ?? 0),
+                'quota'      => (int)($row['quota'] ?? 0),
+                'size_mb'    => (int)($row['size_mb'] ?? 0),
                 'status'     => (string)($row['status'] ?? ''),
-                'note'       => (string)($row['note'] ?? ''),
+                'purpose'    => (string)($row['purpose'] ?? ''),
+                'note'       => (string)($row['reason'] ?? ($row['note'] ?? '')),
                 'created_at' => (string)($row['created_at'] ?? ''),
             ];
         }
@@ -120,12 +142,18 @@ foreach (user_domains($user) as $domain) {
     }
 }
 
-op_send([
+$payload = [
     'ok'         => true,
-    'email'      => $email,
     'mailboxes'  => $out,
     'requests'   => $requests,
     'forwarding' => $forwards,
-    'names'      => $addresses,
     'notes'      => $notes,
-]);
+];
+/* The account e-mail belongs to "profile" and the names to "domains"; a mailboxes-only token gets neither. */
+if (op_has($scopes, 'profile')) {
+    $payload['email'] = $email;
+}
+if (op_has($scopes, 'domains')) {
+    $payload['names'] = $addresses;
+}
+op_send($payload);

@@ -22,6 +22,9 @@ if ($user === null) {
     // language wrapper (/zh/account/apps.php) that turns into /zh/account/account/login.php.
     redirect(url('account/login.php'));
 }
+if (function_exists('console_session_guard')) {
+    console_session_guard($user, true);
+}
 
 $errors = [];
 $fresh  = null;
@@ -109,6 +112,8 @@ if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST') {
                       WHERE app_id = ? AND user_id = ? AND revoked_at IS NULL', [$appId, $userId]);
             db_query('UPDATE oauth_tokens SET revoked_at = NOW()
                       WHERE app_id = ? AND user_id = ? AND revoked_at IS NULL', [$appId, $userId]);
+            db_query('UPDATE oauth_codes SET used_at = NOW()
+                      WHERE app_id = ? AND user_id = ? AND used_at IS NULL', [$appId, $userId]);
             log_action('open_disconnect', 'user', $userId, 'disconnected application #' . $appId);
             flash($zh ? '已断开：它拿到的令牌立刻失效。' : 'Disconnected: every token it held for you is dead now.', 'ok');
             redirect(url('account/apps.php'));

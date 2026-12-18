@@ -10,6 +10,9 @@ declare(strict_types=1);
 
 require __DIR__ . '/inc/bootstrap.php';
 
+/* API endpoints live at the site root, never under a language wrapper: /zh/open/... does not exist. */
+$apiBase = rtrim(app_base_url(), '/');
+
 page_header('Open platform for developers');
 ?>
 <p>
@@ -29,7 +32,8 @@ page_header('Open platform for developers');
   <tr><td><code>GET  /open/v1/domains.php</code></td><td>The names this account holds. Scope: <code>domains</code>.</td></tr>
   <tr><td><code>POST /open/v1/domains.php</code></td><td>Register a new name. Scope: <code>domains.write</code>.<br>
       Body: <code>name=newhost.kz.ci</code> with <code>ip=1.2.3.4</code>, or
-      <code>{"name":"newhost.kz.ci","records":[{"type":"A","value":"1.2.3.4"}]}</code>.</td></tr>
+      <code>{"name":"newhost.kz.ci","records":[{"type":"A","value":"1.2.3.4"}]}</code>.<br>
+      Add <code>retry=1</code> to publish a reservation left <code>pending</code> by a temporary provider failure.</td></tr>
   <tr><td><code>GET  /open/v1/records.php?name=…</code></td><td>The DNS records of one name. Scope: <code>records</code>.</td></tr>
   <tr><td><code>POST /open/v1/records.php?name=…</code></td><td>Add a record. Scope: <code>records.write</code>.<br>
       <code>PUT</code> changes one by <code>index=</code>, <code>DELETE</code> removes one.</td></tr>
@@ -59,7 +63,7 @@ VERIFIER=$(openssl rand -hex 32)
 CHALLENGE=$(printf '%s' "$VERIFIER" | openssl dgst -binary -sha256 | openssl base64 | tr '+/' '-_' | tr -d '=')
 
 # 1) Send the user to the consent screen (in a browser, while they are signed in):
-#      <?= h(url('oauth/authorize.php')) ?>?response_type=code
+#      <?= h($apiBase . '/oauth/authorize.php') ?>?response_type=code
 #        &client_id=YOUR_CLIENT_ID
 #        &redirect_uri=https%3A%2F%2Fyour.app%2Fcallback
 #        &scope=profile%20domains%20records
@@ -69,7 +73,7 @@ CHALLENGE=$(printf '%s' "$VERIFIER" | openssl dgst -binary -sha256 | openssl bas
 #    They press Allow, and your callback receives: ?code=…&state=RANDOM
 
 # 2) Exchange the code for tokens (10 minutes, one use only):
-curl -s -X POST <?= h(url('oauth/token.php')) ?> \
+curl -s -X POST <?= h($apiBase . '/oauth/token.php') ?> \
   -d grant_type=authorization_code \
   -d client_id=YOUR_CLIENT_ID -d client_secret=YOUR_SECRET \
   -d redirect_uri=https://your.app/callback \
@@ -77,29 +81,29 @@ curl -s -X POST <?= h(url('oauth/token.php')) ?> \
 # => {"access_token":"…","token_type":"Bearer","expires_in":3600,"refresh_token":"…","scope":"profile domains records"}
 
 # 3) Use it:
-curl -s -H "Authorization: Bearer $ACCESS" <?= h(url('oauth/userinfo.php')) ?>
-curl -s -H "Authorization: Bearer $ACCESS" <?= h(url('open/v1/domains.php')) ?>
-curl -s -H "Authorization: Bearer $ACCESS" "<?= h(url('open/v1/records.php')) ?>?name=abc.us.ci"
+curl -s -H "Authorization: Bearer $ACCESS" <?= h($apiBase . '/oauth/userinfo.php') ?>
+curl -s -H "Authorization: Bearer $ACCESS" <?= h($apiBase . '/open/v1/domains.php') ?>
+curl -s -H "Authorization: Bearer $ACCESS" "<?= h($apiBase . '/open/v1/records.php') ?>?name=abc.us.ci"
 
 # 4) Change a record (needs records.write):
 curl -s -X POST -H "Authorization: Bearer $ACCESS" \
   -d "sub=www" -d "type=A" -d "value=1.2.3.4" \
-  "<?= h(url('open/v1/records.php')) ?>?name=abc.us.ci"
+  "<?= h($apiBase . '/open/v1/records.php') ?>?name=abc.us.ci"
 
 # 5) When the access token expires, refresh it. The old refresh token dies at this moment:
-curl -s -X POST <?= h(url('oauth/token.php')) ?> \
+curl -s -X POST <?= h($apiBase . '/oauth/token.php') ?> \
   -d grant_type=refresh_token -d client_id=YOUR_CLIENT_ID -d client_secret=YOUR_SECRET \
   -d refresh_token=$REFRESH
 
 # 6) Register a new name (needs the domains.write scope):
 curl -s -X POST -H "Authorization: Bearer $ACCESS" -H "Content-Type: application/json" \
   -d '{"name":"newhost.kz.ci","records":[{"type":"A","value":"1.2.3.4"}]}' \
-  "<?= h(url('open/v1/domains.php')) ?>"
+  "<?= h($apiBase . '/open/v1/domains.php') ?>"
 #    or the short form: -d "name=newhost.kz.ci&ip=1.2.3.4" (no JSON content type)
 #    The record block is required and must include an apex A, AAAA or CNAME; TXT is optional.</pre>
 
 <h2>PHP, without a library</h2>
-<pre style="white-space:pre-wrap">$ch = curl_init('<?= h(url('open/v1/domains.php')) ?>');
+<pre style="white-space:pre-wrap">$ch = curl_init('<?= h($apiBase . '/open/v1/domains.php') ?>');
 curl_setopt_array($ch, [
     CURLOPT_RETURNTRANSFER =&gt; true,
     CURLOPT_HTTPHEADER     =&gt; ['Authorization: Bearer ' . $accessToken],

@@ -384,10 +384,26 @@ function api_domain_create(array $user, array $input, string $source = 'API toke
         return array_merge(['ok' => false, 'status' => $status, 'error' => $error, 'message' => $message], $extra);
     };
 
+    /* Query parameters count too: a simple client can put everything in the URL, and GET/query values never
+     * win over fields sent in the body. */
+    if (is_array($_GET)) {
+        foreach ($_GET as $key => $value) {
+            if (!array_key_exists($key, $input)) {
+                $input[$key] = $value;
+            }
+        }
+    }
+
     if (!function_exists('instant_enabled') || !function_exists('instant_zones')
         || !function_exists('instant_validate_new') || !function_exists('instant_reserve')
         || !function_exists('instant_publish')) {
         return $fail('registration_unavailable', 'Instant registration is not available on this installation.', 503);
+    }
+    if (function_exists('maintenance_active') && maintenance_active()) {
+        return $fail('maintenance',
+            function_exists('maintenance_note') && maintenance_note() !== ''
+                ? maintenance_note()
+                : 'Registration is paused for maintenance. Try again later.', 503);
     }
     if (!instant_enabled()) {
         return $fail('registration_closed', 'Instant registration is switched off right now. Try again later.', 403);
@@ -434,6 +450,21 @@ function api_domain_create(array $user, array $input, string $source = 'API toke
     if ($label === '' || $name === $zone) {
         return $fail('invalid',
             'Give a label in front of ' . $zone . ', for example name=myhost.' . $zone . '.', 400);
+    }
+
+    /* A previous call may have reserved this name and then failed at the DNS provider. Retrying the same
+     * create (or action=domain.retry) publishes that pending reservation instead of reporting it as taken. */
+    $existing = db_one('SELECT * FROM domains WHERE name = ? LIMIT 1', [$name]);
+    if ($existing !== null && strcasecmp((string)$existing['registrant_email'], (string)($user['email'] ?? '')) === 0
+        && (string)$existing['status'] === 'pending') {
+        if (filter_var(api_request_field($input, 'retry'), FILTER_VALIDATE_BOOLEAN)) {
+            return api_domain_retry($user, ['name' => $name]);
+        }
+
+        return $fail('publish_pending',
+            'This name is already reserved for your account but is still pending publish. '
+            . 'Retry with action=domain.retry (or add retry=1 to this request).',
+            409, ['domain_id' => (int)$existing['id'], 'domain' => api_domain_shape($existing)]);
     }
 
     $parsed = api_create_records($input);
@@ -511,6 +542,67 @@ function api_domain_create(array $user, array $input, string $source = 'API toke
         'The name was reserved but publishing failed: ' . $short
         . ' It is pending; check the console or retry after the operator repairs the provider.',
         502, ['domain_id' => $domainId, 'domain' => $fresh === null ? null : api_domain_shape($fresh)]);
+}
+
+/**
+ * Retry publishing a reservation this account already holds and that is still pending.
+ *
+ * @return array{ok: bool, status: int, error: string, message: string, domain?: array|null, records?: array, domain_id?: int}
+ */
+function api_domain_retry(array $user, array $input): array
+{
+    $fail = static function (string $error, string $message, int $status = 400, array $extra = []): array {
+        return array_merge(['ok' => false, 'status' => $status, 'error' => $error, 'message' => $message], $extra);
+    };
+
+    $name = api_request_field($input, 'name');
+    if ($name === '') {
+        $name = api_request_field($input, 'domain');
+    }
+    $name = strtolower(rtrim(trim($name), '.'));
+    if ($name === '') {
+        return $fail('missing', 'Give the name: name=myhost.kz.ci.', 400);
+    }
+    $domain = api_domain_of_user($user, $name);
+    if ($domain === null) {
+        return $fail('nohost', 'That name does not belong to this account.', 404);
+    }
+    if ((string)($domain['status'] ?? '') !== 'pending') {
+        return $fail('not_pending', 'That name is not pending (status: ' . (string)($domain['status'] ?? '') . ').', 409);
+    }
+    if (!function_exists('instant_publish')) {
+        return $fail('registration_unavailable', 'Instant registration is not available on this installation.', 503);
+    }
+
+    $published = instant_publish((int)$domain['id']);
+    if (!empty($published['ok'])) {
+        $fresh = db_one('SELECT * FROM domains WHERE id = ?', [(int)$domain['id']]);
+        if (function_exists('log_action')) {
+            log_action('api_domain_retried', 'domain', (int)$domain['id'],
+                $name . ' published via API retry from ' . client_ip());
+        }
+
+        return [
+            'ok'        => true,
+            'status'    => 200,
+            'error'     => '',
+            'message'   => 'The name is published and active.',
+            'domain_id' => (int)$domain['id'],
+            'domain'    => $fresh === null ? null : api_domain_shape($fresh),
+            'records'   => $fresh === null ? [] : api_record_rows($fresh),
+        ];
+    }
+
+    $short = function_exists('instant_short_error')
+        ? instant_short_error((string)($published['error'] ?? ''))
+        : (string)($published['error'] ?? 'publishing failed');
+    $fresh = db_one('SELECT * FROM domains WHERE id = ?', [(int)$domain['id']]);
+    if ((string)($published['kind'] ?? 'temporary') === 'conflict') {
+        return $fail('publish_conflict', 'The DNS provider refused the name: ' . $short, 409);
+    }
+
+    return $fail('publish_failed', 'Publishing failed again: ' . $short, 502,
+        ['domain_id' => (int)$domain['id'], 'domain' => $fresh === null ? null : api_domain_shape($fresh)]);
 }
 
 /** Shorthand used by the examples and the console page. */

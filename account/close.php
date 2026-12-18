@@ -51,7 +51,7 @@ if (isset($_GET['export'])) {
         $lines[] = '  ' . (string)$domain['name'] . '  [' . (string)$domain['status'] . ']  zone '
             . (string)$domain['zone'] . '  ' . (string)($domain['created_at'] ?? '');
         foreach (domain_records((int)$domain['id']) as $record) {
-            $lines[] = '      ' . record_sub_display(normalize_record_sub((string)($record['name'] ?? ''),
+            $lines[] = '      ' . record_sub_display(normalize_record_sub((string)($record['sub'] ?? ($record['name'] ?? '')),
                 (string)$domain['name'])) . '  ' . (string)($record['type'] ?? '') . '  '
                 . (string)($record['value'] ?? '') . '  ttl ' . (string)($record['ttl'] ?? '');
         }

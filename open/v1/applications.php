@@ -38,6 +38,7 @@ if ($auth === null) {
 
 $user   = $auth['user'];
 $userId = (int)$user['id'];
+$scopes = (string)($auth['token']['scopes'] ?? '');
 $notes  = [];
 
 // ---- names, by state ------------------------------------------------------------------------------
@@ -64,23 +65,37 @@ foreach (user_domains($user) as $domain) {
 // ---- quota ---------------------------------------------------------------------------------------
 $unlimited = (int)($user['quota_unlimited'] ?? 0) === 1;
 $byZone    = [];
-try {
-    foreach (db_all('SELECT zone, COUNT(*) AS n FROM domains WHERE registrant_email = ? GROUP BY zone',
-        [(string)$user['email']]) as $row) {
-        $byZone[(string)$row['zone']] = (int)$row['n'];
+if (op_has($scopes, 'domains')) {
+    try {
+        foreach (db_all("SELECT zone, COUNT(*) AS n FROM domains
+                          WHERE registrant_email = ? AND status IN ('pending','active','suspended')
+                          GROUP BY zone", [(string)$user['email']]) as $row) {
+            $byZone[(string)$row['zone']] = (int)$row['n'];
+        }
+    } catch (Throwable $e) {
+        $notes[] = 'The per-suffix counts could not be read.';
     }
-} catch (Throwable $e) {
-    $notes[] = 'The per-suffix counts could not be read.';
 }
 
-$quota = [
-    'used'      => $total,
-    'unlimited' => $unlimited,
-    'limit'     => $unlimited ? null : (isset($user['quota_limit']) && $user['quota_limit'] !== null
-        ? (int)$user['quota_limit'] : null),
-    'bonus'     => isset($user['quota_bonus']) ? (int)$user['quota_bonus'] : 0,
-    'by_zone'   => $byZone,
-];
+/* Use the same quota calculation the console shows (policy, bonus, merchant exemption, quota switch). */
+$quotaInfo = function_exists('quota_for_email') ? quota_for_email((string)$user['email']) : null;
+if (is_array($quotaInfo)) {
+    $unlimited = !empty($quotaInfo['unlimited']);
+    $quota = [
+        'used'      => (int)($quotaInfo['used'] ?? $total),
+        'unlimited' => $unlimited,
+        'limit'     => $unlimited ? null : (int)($quotaInfo['limit'] ?? 0),
+        'bonus'     => (int)($quotaInfo['bonus'] ?? 0),
+    ];
+} else {
+    $quota = [
+        'used'      => $total,
+        'unlimited' => $unlimited,
+        'limit'     => $unlimited ? null : (isset($user['quota_limit']) && $user['quota_limit'] !== null
+            ? (int)$user['quota_limit'] : null),
+        'bonus'     => isset($user['quota_bonus']) ? (int)$user['quota_bonus'] : 0,
+    ];
+}
 
 // ---- change requests still waiting -----------------------------------------------------------------
 $waiting = [];
@@ -89,7 +104,7 @@ try {
         "SELECT c.id, c.status, c.submitted_at, d.name AS domain
            FROM change_requests c
            JOIN domains d ON d.id = c.domain_id
-          WHERE d.registrant_email = ?
+          WHERE d.registrant_email = ? AND c.status = 'pending'
           ORDER BY c.id DESC LIMIT 50",
         [(string)$user['email']]
     );
@@ -105,18 +120,18 @@ try {
     $notes[] = 'The change requests could not be read.';
 }
 
-$pendingCount = 0;
-foreach ($waiting as $one) {
-    if (strtolower($one['status']) === 'pending') {
-        $pendingCount++;
-    }
-}
+$pendingCount = count($waiting);
 
-op_send([
+$payload = [
     'ok'             => true,
     'quota'          => $quota,
     'counts'         => ['domains' => $total, 'by_state' => $byState, 'changes_pending' => $pendingCount],
-    'domains'        => $names,
     'change_requests' => $waiting,
     'notes'          => $notes,
-]);
+];
+/* The name list (and the per-suffix spread of it) belongs to the "domains" scope. */
+if (op_has($scopes, 'domains')) {
+    $payload['domains'] = $names;
+    $payload['quota']['by_zone'] = $byZone;
+}
+op_send($payload);

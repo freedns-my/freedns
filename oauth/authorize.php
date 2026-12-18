@@ -72,17 +72,35 @@ if ($responseType !== 'code') {
             : 'Only response_type=code is supported (authorisation code with PKCE).');
 }
 
-// The scopes asked for must be a subset of what the application is allowed to ask for.
-$wanted = op_scopes_list(op_scopes_clean($scopeRaw));
-if ($wanted === []) {
-    $wanted = ['profile'];   // an application that names no scope gets the least we can give
+/* PKCE: public clients have no secret, so a challenge is their only proof at the token endpoint. */
+if (strlen($challenge) > 128 || strlen($method) > 8) {
+    $refuse($zh ? 'PKCE 参数过长' : 'PKCE parameter too long',
+        $zh ? 'code_challenge 最多 128 个字符，code_challenge_method 最多 8 个。'
+            : 'code_challenge may be at most 128 characters and code_challenge_method at most 8.');
 }
-foreach ($wanted as $one) {
-    if (op_scope_valid($one) === false || op_has((string)$app['scopes'], $one) === false) {
-        $refuse($zh ? '权限范围不被允许' : 'A scope was refused',
-            $zh ? '该应用没有申请「' . $one . '」这一项，或本站不认识它。'
-                : 'The application is not allowed to ask for "' . $one . '", or the scope is unknown.');
+if ((int)($app['is_public'] ?? 0) === 1 && $challenge === '') {
+    $refuse($zh ? '缺少 PKCE' : 'PKCE is required',
+        $zh ? '公开客户端没有 client_secret，必须带 code_challenge（推荐 S256）。'
+            : 'A public client has no client_secret and must send a code_challenge (S256 recommended).');
+}
+if ($challenge !== '' && !in_array(strtoupper($method), ['S256', 'PLAIN'], true)) {
+    $refuse($zh ? '不支持的 PKCE 方法' : 'Unsupported PKCE method',
+        $zh ? 'code_challenge_method 只能是 S256 或 PLAIN。' : 'code_challenge_method must be S256 or PLAIN.');
+}
+
+// The scopes asked for must be a subset of what the application is allowed to ask for.
+$requestedScopes = array_values(array_filter(preg_split('/[\s,]+/', strtolower(trim($scopeRaw))) ?: [], 'strlen'));
+if ($requestedScopes === []) {
+    $wanted = ['profile'];   // an application that names no scope gets the least we can give
+} else {
+    foreach ($requestedScopes as $one) {
+        if (op_scope_valid($one) === false || op_has((string)$app['scopes'], $one) === false) {
+            $refuse($zh ? '权限范围不被允许' : 'A scope was refused',
+                $zh ? '该应用没有申请「' . $one . '」这一项，或本站不认识它。'
+                    : 'The application is not allowed to ask for "' . $one . '", or the scope is unknown.');
+        }
     }
+    $wanted = op_scopes_list(op_scopes_clean($scopeRaw));
 }
 $wantScopes = implode(' ', $wanted);
 
@@ -105,8 +123,16 @@ if ($user === null) {
      * succeeds, so a third party does not have to tell people to "open the link again". A relative address is
      * stored on purpose: it can never point at another site.
      */
+    if (session_status() !== PHP_SESSION_ACTIVE && function_exists('fd_start_session')) {
+        fd_start_session();
+    }
     if (session_status() === PHP_SESSION_ACTIVE) {
-        $_SESSION['after_user_login'] = 'oauth/authorize.php?' . (string)($_SERVER['QUERY_STRING'] ?? '');
+        /* A site-local path with a leading slash: safe_relative_url() rejects anything else, which used to
+         * send the holder to the console index instead of back here. */
+        $self = safe_relative_url((string)($_SERVER['REQUEST_URI'] ?? ''), '');
+        if ($self !== '') {
+            $_SESSION['after_user_login'] = $self;
+        }
     }
 
     page_header($zh ? '请先登录' : 'Please sign in first');
@@ -124,6 +150,9 @@ if (strtolower((string)($user['status'] ?? 'active')) !== 'active') {
     $refuse($zh ? '账号还不能使用' : 'This account cannot be used yet',
         $zh ? '请先在邮件里确认邮箱，或联系站长。' : 'Confirm your e-mail address first, or ask the operator.');
 }
+if (function_exists('console_session_guard')) {
+    console_session_guard($user, true);
+}
 
 $userId = (int)$user['id'];
 
@@ -138,17 +167,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     // Remember the consent, so the same application asking for the same scopes does not nag again.
-    $existing = db_one('SELECT * FROM oauth_consents WHERE app_id = ? AND user_id = ?', [(int)$app['id'], $userId]);
-    $granted  = implode(' ', array_values(array_unique(array_merge(
-        $existing === null ? [] : op_scopes_list((string)$existing['scopes']),
-        $wanted
-    ))));
-    if ($existing === null) {
-        db_query('INSERT INTO oauth_consents (app_id, user_id, scopes, created_at, updated_at)
-                  VALUES (?, ?, ?, NOW(), NOW())', [(int)$app['id'], $userId, $granted]);
-    } else {
-        db_query('UPDATE oauth_consents SET scopes = ?, updated_at = NOW(), revoked_at = NULL WHERE id = ?',
+    /* Only an ACTIVE consent contributes its old scopes. A revoked row is reactivated with exactly what
+     * the holder allows now, so disconnecting and re-consenting cannot silently resurrect old scopes. */
+    $existing = db_one('SELECT * FROM oauth_consents WHERE app_id = ? AND user_id = ? AND revoked_at IS NULL',
+        [(int)$app['id'], $userId]);
+    $granted  = $existing === null
+        ? implode(' ', $wanted)
+        : implode(' ', array_values(array_unique(array_merge(op_scopes_list((string)$existing['scopes']), $wanted))));
+    if ($existing !== null) {
+        db_query('UPDATE oauth_consents SET scopes = ?, updated_at = NOW() WHERE id = ?',
             [$granted, (int)$existing['id']]);
+    } else {
+        $old = db_one('SELECT id FROM oauth_consents WHERE app_id = ? AND user_id = ? ORDER BY id DESC LIMIT 1',
+            [(int)$app['id'], $userId]);
+        if ($old !== null) {
+            db_query('UPDATE oauth_consents SET scopes = ?, updated_at = NOW(), revoked_at = NULL WHERE id = ?',
+                [$granted, (int)$old['id']]);
+        } else {
+            db_query('INSERT INTO oauth_consents (app_id, user_id, scopes, created_at, updated_at)
+                      VALUES (?, ?, ?, NOW(), NOW())', [(int)$app['id'], $userId, $granted]);
+        }
     }
 
     $code = op_code_new((int)$app['id'], $userId, $redirectUri, $wantScopes,

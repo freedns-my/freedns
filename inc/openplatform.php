@@ -229,9 +229,10 @@ function op_code_find(string $plain): ?array
 /** Burn a code: it can never be exchanged twice, even if two requests race. */
 function op_code_consume(int $id): bool
 {
-    db_query('UPDATE oauth_codes SET used_at = NOW() WHERE id = ? AND used_at IS NULL', [$id]);
+    $stmt = db_query('UPDATE oauth_codes SET used_at = NOW() WHERE id = ? AND used_at IS NULL', [$id]);
 
-    return db_one('SELECT used_at FROM oauth_codes WHERE id = ?', [$id]) !== null;
+    /* Only the request that actually flipped used_at from NULL may redeem the code. */
+    return $stmt->rowCount() === 1;
 }
 
 /** Housekeeping: codes are worthless once expired. */
@@ -324,11 +325,6 @@ function op_token_verify(string $plain, string $neededScope = '', ?string &$reas
         return null;   // a revoked or pending application answers nothing, even with a live token
     }
 
-    if ($neededScope !== '' && op_has((string)$row['scopes'], $neededScope) === false) {
-        $reason = 'insufficient_scope';
-        return null;
-    }
-
     $user = db_one('SELECT * FROM users WHERE id = ?', [(int)$row['user_id']]);
     if ($user === null) {
         return null;
@@ -337,6 +333,34 @@ function op_token_verify(string $plain, string $neededScope = '', ?string &$reas
     if ($status !== 'active' && $status !== '1') {
         return null;   // suspended or unconfirmed accounts stop working immediately
     }
+    if (function_exists('blocklist_ready') && blocklist_ready() && function_exists('blocklist_lookup')
+        && !(function_exists('user_is_suspended') && user_is_suspended($user))) {
+        if (blocklist_lookup('email', (string)($user['email'] ?? '')) !== null) {
+            $reason = 'account_blocked';
+            return null;
+        }
+    }
+
+    /* The effective scope is the intersection of what the token carries, what the application is allowed
+     * to ask for now, and what the holder has currently consented to. Removing a scope from an application
+     * or disconnecting therefore stops old tokens too. */
+    $consent = db_one(
+        'SELECT scopes FROM oauth_consents WHERE app_id = ? AND user_id = ? AND revoked_at IS NULL LIMIT 1',
+        [(int)$row['app_id'], (int)$row['user_id']]
+    );
+    if ($consent === null) {
+        return null;   // the holder disconnected this application
+    }
+    $effective = array_values(array_intersect(
+        op_scopes_list((string)$row['scopes']),
+        op_scopes_list((string)$app['scopes']),
+        op_scopes_list((string)$consent['scopes'])
+    ));
+    if ($neededScope !== '' && !in_array($neededScope, $effective, true)) {
+        $reason = 'insufficient_scope';
+        return null;
+    }
+    $row['scopes'] = implode(' ', $effective);
 
     /* Same per-account API allowance as /api.php (default 5000/minute; merchant override supported). */
     if (function_exists('fd_api_rate_gate_open')) {
@@ -384,12 +408,25 @@ function op_token_from_request(array $input = []): string
 /** The JSON body of a request, or the form fields. */
 function op_input(): array
 {
-    $type = strtolower((string)($_SERVER['CONTENT_TYPE'] ?? ''));
-    if (str_contains($type, 'json')) {
-        $raw  = file_get_contents('php://input');
-        $data = $raw === false ? null : json_decode($raw, true);
+    $type   = strtolower((string)($_SERVER['CONTENT_TYPE'] ?? ''));
+    $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+    $isForm = in_array($method, ['PUT', 'PATCH', 'DELETE'], true);
 
-        return is_array($data) ? $data : [];
+    if (str_contains($type, 'json') || $isForm) {
+        $body = file_get_contents('php://input');
+        $raw  = $body === false ? '' : $body;
+        if (str_contains($type, 'json')) {
+            $data = $raw === '' ? null : json_decode($raw, true);
+
+            return is_array($data) ? $data : [];
+        }
+        /* PHP only fills $_POST for POST; PUT/PATCH/DELETE form bodies have to be parsed by hand. */
+        if ($isForm && $raw !== '') {
+            $parsed = [];
+            parse_str($raw, $parsed);
+
+            return is_array($parsed) ? $parsed : [];
+        }
     }
 
     return $_POST;

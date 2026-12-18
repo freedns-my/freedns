@@ -45,6 +45,11 @@ if ($user === null) {
     exit;
 }
 
+/* TOTP and the e-mail blocklist belong to every signed-in console action, including this page. */
+if (function_exists('console_session_guard')) {
+    console_session_guard($user, true);
+}
+
 /* ------------------------------------------------------------------ eligibility */
 $verified = function_exists('user_email_verified') ? user_email_verified($user) : ((string)$user['status'] === 'active');
 
@@ -89,13 +94,22 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && (int)($_GET['done'] ?? 0)
     $records = domain_records($doneId);
     $status  = (string)$owned['status'];
     $failed  = $status !== 'active';
+    $retryable = $status === 'pending';
 
-    page_header($txt('域名已开通', 'Name issued'));
+    page_header($status === 'active' || $retryable
+        ? $txt('域名已开通', 'Name issued')
+        : $txt('域名状态', 'Name status'));
     echo '<div class="vc-page-head"><div class="vc-page-head-text">';
     echo '<h1>' . h((string)$owned['name']) . '</h1>';
-    echo '<p class="sub">' . ($failed
-        ? h($txt('名字已保留，但发布到 DNS 服务商时暂时失败。可以重试，或稍后由注册局自动重试。', 'The name is reserved, but publishing to the DNS provider failed for now. You can retry, or the registry will retry later.'))
-        : h($txt('已在注册局生效。DNS 全球生效需要等待 TTL。', 'Issued at the registry. DNS takes effect worldwide after the TTL.'))) . '</p>';
+    if ($retryable) {
+        $statusLine = h($txt('名字已保留，但发布到 DNS 服务商时暂时失败。可以重试，或稍后由注册局自动重试。', 'The name is reserved, but publishing to the DNS provider failed for now. You can retry, or the registry will retry later.'));
+    } elseif ($status === 'active') {
+        $statusLine = h($txt('已在注册局生效。DNS 全球生效需要等待 TTL。', 'Issued at the registry. DNS takes effect worldwide after the TTL.'));
+    } else {
+        $statusLine = h($txt('这个域名当前是 ', 'This name is currently ') . strtoupper($status)
+            . $txt(' 状态，不能在开通页重试发布。', '; it cannot be retried from this page.'));
+    }
+    echo '<p class="sub">' . $statusLine . '</p>';
     echo '</div><a class="btn btn-outline" href="' . h(url('account/domains.php')) . '">' . h($txt('我的域名', 'My domains')) . '</a></div>';
 
     echo '<div class="vc-card"><div class="vc-card-head"><h2>' . h($txt('状态', 'Status')) . '</h2></div><div class="vc-card-body">';
@@ -111,7 +125,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && (int)($_GET['done'] ?? 0)
             echo '<pre class="code-block">' . h(implode("\n", $lines)) . '</pre>';
         }
     }
-    if ($failed) {
+    if ($retryable) {
         echo '<form method="post" action="' . h(url('account/new-domain.php')) . '">' . csrf_field()
             . '<input type="hidden" name="action" value="retry"><input type="hidden" name="id" value="' . (int)$doneId . '">'
             . '<p><input type="submit" class="btn btn-primary" value="' . h($txt('重试发布', 'Retry publishing')) . '"></p></form>';

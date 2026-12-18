@@ -45,7 +45,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect(url('admin/index.php'));
         }
         $_SESSION['fd_totp_done_user'] = (int)$who['id'];
-        redirect(url('account/index.php'));
+        $after = safe_relative_url((string)($_SESSION['after_user_login'] ?? ''), '');
+        unset($_SESSION['after_user_login']);
+        redirect($after !== '' ? $after : url('account/index.php'));
     }
 }
 

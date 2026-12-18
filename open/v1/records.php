@@ -5,9 +5,11 @@ declare(strict_types=1);
  * freedns.my - open platform: the DNS records of one name.
  *
  *   GET    /open/v1/records.php?name=abc.us.ci                      scope: records
- *   POST   /open/v1/records.php?name=abc.us.ci  type=A value=1.2.3.4 [name=@]     scope: records.write
+ *   POST   /open/v1/records.php?name=abc.us.ci  type=A value=1.2.3.4 [sub=@]      scope: records.write
  *   PUT    /open/v1/records.php?name=abc.us.ci  index=0 [type=…] [value=…]        scope: records.write
  *   DELETE /open/v1/records.php?name=abc.us.ci  index=1                           scope: records.write
+ *
+ * "name" in the query/body addresses the registered name; a sub-record is sub= (or record=).
  *
  *   Authorization: Bearer <access token>
  *
@@ -118,7 +120,13 @@ if ($sub === '') {
 }
 
 $rawIndex = $field('index');
-$index    = $rawIndex === '' ? -1 : (int)$rawIndex;
+$index    = $rawIndex === '' ? -1 : -2;
+if ($rawIndex !== '' && preg_match('/^\d+$/', $rawIndex) !== 1) {
+    op_error('norow', 'index must be a non-negative integer (read the list first; indexes are positions).', 400);
+}
+if ($rawIndex !== '') {
+    $index = (int)$rawIndex;
+}
 
 if ($method === 'POST') {
     if ($type === '' || $value === '') {

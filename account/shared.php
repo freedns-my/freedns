@@ -165,7 +165,7 @@ page_header(t('share.heading'));
       <th><?= h(t('share.rec_value')) ?></th><th>TTL</th></tr>
   <?php foreach (domain_records((int)$look['id']) as $record): ?>
   <tr>
-    <td><code><?= h(record_sub_display(normalize_record_sub((string)($record['name'] ?? ''),
+    <td><code><?= h(record_sub_display(normalize_record_sub((string)($record['sub'] ?? ($record['name'] ?? '')),
         (string)$look['name']))) ?></code></td>
     <td><?= h(strtoupper((string)($record['type'] ?? ''))) ?></td>
     <td class="small"><?= h((string)($record['value'] ?? '')) ?></td>

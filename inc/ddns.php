@@ -164,7 +164,7 @@ function ddns_apply(array $domain, string $ipv4, string $ipv6): array
 
     foreach ($rows as $index => $row) {
         $type = strtoupper((string)($row['type'] ?? ''));
-        $host = strtolower(trim((string)($row['name'] ?? '')));
+        $host = strtolower(trim((string)($row['sub'] ?? ($row['name'] ?? ''))));
         if (!isset($wanted[$type]) || !in_array($host, $apex, true) && $host !== $apex[0]) {
             continue;
         }

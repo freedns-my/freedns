@@ -104,9 +104,33 @@ function require_user(): array
         }
     }
     
-    // Optional second factor: when this account uses an authenticator app, the code is asked for once per
-    // session before anything else in the console opens.
-    if (totp_columns_ready() && totp_user_on($user) && !totp_session_passed('user', (int)$user['id'])) {
+    console_session_guard($user, true);
+
+    if (function_exists('fd_console_preview_guard')) {
+        fd_console_preview_guard($user);
+    }
+
+    return $user;
+}
+
+/**
+ * The checks every signed-in console action must pass: the optional second factor and the e-mail blocklist.
+ *
+ * require_user() runs these, and the few pages that resolve current_user() themselves (the OAuth consent
+ * screen, the application manager, instant registration) call this helper so they cannot be used to skip
+ * the second factor or a blocklisted address.
+ */
+function console_session_guard(array $user, bool $keepReturn = false): void
+{
+    if (function_exists('totp_columns_ready') && totp_columns_ready()
+        && function_exists('totp_user_on') && totp_user_on($user)
+        && !totp_session_passed('user', (int)$user['id'])) {
+        if ($keepReturn && session_status() === PHP_SESSION_ACTIVE) {
+            $self = safe_relative_url((string)($_SERVER['REQUEST_URI'] ?? ''), '');
+            if ($self !== '') {
+                $_SESSION['after_user_login'] = $self;
+            }
+        }
         totp_pending_start('user', (int)$user['id']);
         redirect(url('totp.php'));
     }
@@ -114,12 +138,6 @@ function require_user(): array
     if (function_exists('blocklist_guard_console')) {
         blocklist_guard_console($user);
     }
-
-    if (function_exists('fd_console_preview_guard')) {
-        fd_console_preview_guard($user);
-    }
-
-    return $user;
 }
 
 /** Names that may not be registered as a user name. */

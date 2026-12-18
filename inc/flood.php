@@ -152,7 +152,8 @@ function flood_exempt(): bool
     $path = strtolower((string)parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH));
     // Scripted API calls have their own per-account limiter (5000/minute by default) instead of the
     // visitor IP bucket, so a merchant's integration is not blocked after flood_limit requests.
-    if ($path === '/api.php' || str_starts_with($path, '/open/v1/')) {
+    if (preg_match('#^/(?:[a-z]{2}(?:-[a-z]{2,4})?/)?api\.php$#', $path) === 1
+        || preg_match('#^/(?:[a-z]{2}(?:-[a-z]{2,4})?/)?open/v1/#', $path) === 1) {
         return true;
     }
     foreach (['.ico', '.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.css', '.js', '.map',

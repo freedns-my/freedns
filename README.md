@@ -786,7 +786,7 @@ allowances; ordinary accounts keep the normal limits. The initial record set nee
 `A`, `AAAA` or `CNAME` (TXT optional; sub-names are added after the name is active). Besides the full
 `records` array, the short fields `ip`/`ipv4`, `ipv6`, `cname` and `txt` are accepted. A taken name or a
 provider conflict answers `409`; a temporary provider failure answers `502` with the reserved name left
-`pending`.
+`pending`; `POST api.php?action=domain.retry&name=…` (or `retry=1` on `domain.create`) publishes it again.
 
 Every answer is JSON (`ok`, and on failure an `error` code plus a message). Record writing uses the very
 same validation and publishing path as the console - so a delegated name, a name with a transfer running

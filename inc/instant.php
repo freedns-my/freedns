@@ -411,6 +411,10 @@ function instant_publish(int $domainId): array
     if ($domain === null) {
         return ['ok' => false, 'kind' => 'temporary', 'error' => 'the name disappeared'];
     }
+    if ((string)($domain['status'] ?? '') !== 'pending') {
+        return ['ok' => false, 'kind' => 'temporary',
+            'error' => 'the name is not pending any more (status: ' . (string)($domain['status'] ?? '') . ')'];
+    }
 
     $name     = (string)$domain['name'];
     $zoneName = (string)$domain['zone'];
@@ -435,11 +439,18 @@ function instant_publish(int $domainId): array
         } catch (Throwable $e) {
             log_action('instant_mapping_failed', 'domain', $domainId, mb_substr($e->getMessage(), 0, 200));
         }
-        db_query(
+        $activated = db_query(
             "UPDATE domains SET status = 'active', decided_at = NOW(), decided_by = 'auto-instant',
-                admin_note = NULL, updated_at = NOW() WHERE id = ?",
+                admin_note = NULL, updated_at = NOW() WHERE id = ? AND status = 'pending'",
             [$domainId]
         );
+        if ($activated->rowCount() !== 1) {
+            log_action('instant_publish_state_changed', 'domain', $domainId,
+                $name . ': records were published but the row is no longer pending');
+
+            return ['ok' => false, 'kind' => 'temporary',
+                'error' => 'the name changed state while it was being published; the operator should reconcile it'];
+        }
         log_action('instant_published', 'domain', $domainId, $name);
 
         return ['ok' => true, 'kind' => 'ok', 'error' => ''];
@@ -451,12 +462,12 @@ function instant_publish(int $domainId): array
     if ($kind === 'conflict') {
         db_query(
             "UPDATE domains SET status = 'rejected', decided_at = NOW(), decided_by = 'auto-instant',
-                admin_note = ?, updated_at = NOW() WHERE id = ?",
+                admin_note = ?, updated_at = NOW() WHERE id = ? AND status = 'pending'",
             ['publish failed: ' . $error, $domainId]
         );
     } else {
         db_query(
-            "UPDATE domains SET status = 'pending', admin_note = ?, updated_at = NOW() WHERE id = ?",
+            "UPDATE domains SET status = 'pending', admin_note = ?, updated_at = NOW() WHERE id = ? AND status = 'pending'",
             ['publish pending: ' . $error, $domainId]
         );
     }
