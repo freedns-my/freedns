@@ -179,6 +179,38 @@ function cf_ui_spark_values(string $name, float $visitors): array
     return $out;
 }
 
+/**
+ * A smooth cubic path through points (Catmull-Rom style control points), used for the charts.
+ *
+ * @param array<int, array{0: float, 1: float}> $points
+ */
+function cf_ui_smooth_path(array $points, bool $closeBottom = false, float $bottom = 0.0): string
+{
+    $n = count($points);
+    if ($n === 0) {
+        return '';
+    }
+    $d = 'M' . $points[0][0] . ',' . $points[0][1];
+    for ($i = 0; $i < $n - 1; $i++) {
+        $p0 = $points[max(0, $i - 1)];
+        $p1 = $points[$i];
+        $p2 = $points[$i + 1];
+        $p3 = $points[min($n - 1, $i + 2)];
+        $c1x = $p1[0] + ($p2[0] - $p0[0]) / 6;
+        $c1y = $p1[1] + ($p2[1] - $p0[1]) / 6;
+        $c2x = $p2[0] - ($p3[0] - $p1[0]) / 6;
+        $c2y = $p2[1] - ($p3[1] - $p1[1]) / 6;
+        $d .= ' C' . round($c1x, 2) . ',' . round($c1y, 2)
+            . ' ' . round($c2x, 2) . ',' . round($c2y, 2)
+            . ' ' . $p2[0] . ',' . $p2[1];
+    }
+    if ($closeBottom) {
+        $d .= ' L' . $points[$n - 1][0] . ',' . $bottom . ' L' . $points[0][0] . ',' . $bottom . ' Z';
+    }
+
+    return $d;
+}
+
 /** A small sparkline for the domains table. */
 function cf_ui_spark_svg(array $values, int $width = 132, int $height = 34): string
 {
@@ -188,23 +220,18 @@ function cf_ui_spark_svg(array $values, int $width = 132, int $height = 34): str
     $n = count($values);
     $max = max($values) ?: 1.0;
     $pts = [];
-    $area = [];
     $padY = 3;
     foreach ($values as $i => $v) {
         $x = $n <= 1 ? 0 : ($i / ($n - 1)) * ($width - 2) + 1;
         $y = $height - $padY - ($v / $max) * ($height - $padY * 2);
-        $pts[] = round($x, 2) . ',' . round($y, 2);
-        $area[] = [round($x, 2), round($y, 2)];
+        $pts[] = [round($x, 2), round($y, 2)];
     }
-    $line = implode(' ', $pts);
-    $firstX = $area[0][0];
-    $lastX  = $area[count($area) - 1][0];
-    $areaPath = 'M' . $firstX . ',' . $height . ' L' . implode(' L', array_map(static fn(array $p): string => $p[0] . ',' . $p[1], $area))
-        . ' L' . $lastX . ',' . $height . ' Z';
+    $line = cf_ui_smooth_path($pts);
+    $areaPath = cf_ui_smooth_path($pts, true, (float)$height);
 
     return '<svg class="cf-spark" viewBox="0 0 ' . $width . ' ' . $height . '" width="' . $width . '" height="' . $height . '" preserveAspectRatio="none" aria-hidden="true">'
         . '<path d="' . $areaPath . '" fill="rgba(47,123,224,.14)"/>'
-        . '<polyline points="' . $line . '" fill="none" stroke="#2f7be0" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>'
+        . '<path d="' . $line . '" fill="none" stroke="#2f7be0" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>'
         . '</svg>';
 }
 
@@ -229,12 +256,12 @@ function cf_ui_chart_svg(array $data, array $opts = []): string
 {
     static $seq = 0;
     $seq++;
-    $w = 720;
-    $h = (int)($opts['height'] ?? 212);
+    $w = 900;
+    $h = (int)($opts['height'] ?? 230);
     $ticks = $opts['ticks'] ?? ['0', '1', '2', '3', '4', '5'];
     $xlabels = $opts['xlabels'] ?? ['12 AM', '4 AM', '8 AM', '12 PM', '4 PM', '8 PM'];
     $id = (string)($opts['id'] ?? ('cfgrad' . $seq));
-    $left = 44;
+    $left = 42;
     $right = 8;
     $top = 8;
     $bottom = 28;
@@ -253,19 +280,13 @@ function cf_ui_chart_svg(array $data, array $opts = []): string
         $max = 1.0;
     }
     $points = [];
-    $areas = [];
     for ($i = 0; $i < $n; $i++) {
         $x = $left + ($n <= 1 ? 0 : ($i / ($n - 1)) * $plotW);
         $y = $top + $plotH - (((float)$data[$i] / $max) * $plotH);
-        $px = round($x, 2);
-        $py = round($y, 2);
-        $points[] = $px . ',' . $py;
-        $areas[] = [$px, $py];
+        $points[] = [round($x, 2), round($y, 2)];
     }
-    $line = implode(' ', $points);
-    $areaPath = 'M' . $areas[0][0] . ',' . ($top + $plotH) . ' L'
-        . implode(' L', array_map(static fn(array $p): string => $p[0] . ',' . $p[1], $areas))
-        . ' L' . $areas[$n - 1][0] . ',' . ($top + $plotH) . ' Z';
+    $line = cf_ui_smooth_path($points);
+    $areaPath = cf_ui_smooth_path($points, true, (float)($top + $plotH));
 
     $out = '<svg class="cf-chart-svg" viewBox="0 0 ' . $w . ' ' . $h . '" preserveAspectRatio="xMidYMid meet" role="img" aria-hidden="true">';
     $out .= '<defs><linearGradient id="' . h($id) . '" x1="0" y1="0" x2="0" y2="1">'
@@ -280,7 +301,7 @@ function cf_ui_chart_svg(array $data, array $opts = []): string
             . '" text-anchor="end" fill="#6b7280" font-size="12">' . h($label) . '</text>';
     }
     $out .= '<path d="' . $areaPath . '" fill="url(#' . h($id) . ')"/>';
-    $out .= '<polyline points="' . $line . '" fill="none" stroke="#2f7be0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+    $out .= '<path d="' . $line . '" fill="none" stroke="#2f7be0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
     $xl = count($xlabels);
     for ($i = 0; $i < $xl; $i++) {
         $x = $left + (($i + 0.5) / $xl) * $plotW;

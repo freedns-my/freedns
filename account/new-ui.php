@@ -123,7 +123,10 @@ $topbar = static function () use ($view, $domain, $domains, $zh, $T, $logoUrl, $
     ob_start();
     ?>
     <header class="cf-topbar<?= $isHome ? ' is-home' : '' ?>">
-      <div class="cf-topbar-left"><?= $zoneSwitch ?></div>
+      <div class="cf-topbar-left">
+        <?php if (!$isHome): ?><button type="button" class="cf-mobile-menu" id="cf-mobile-menu" aria-label="<?= h($T('Open navigation', '展开导航')) ?>"><?= cf_ui_icon('panel') ?></button><?php endif; ?>
+        <?= $zoneSwitch ?>
+      </div>
       <div class="cf-topbar-right">
         <?= $previewSwitch ?>
         <a class="cf-top-action" href="#" data-demo="<?= h($T('DEMO: AI assistant is not part of this prototype.', '演示原型：AI 助手尚未接入。')) ?>">
@@ -418,9 +421,9 @@ if ($view === 'home'):
     <div class="cf-notice" id="cf-notice">
       <div class="cf-notice-text">
         <?php if ($zh): ?>
-          我们正在更新标准<a href="#" data-demo>企业订阅协议</a>、<a href="#" data-demo>自助订阅协议（“SSA”）</a>和<a href="#" data-demo>隐私政策</a>，生效日期为 2027 年 1 月 15 日。你可以在<a href="#" data-demo>博客文章</a>中了解我们作出这些更改的原因。此更新不适用于采用定制协商条款的客户。
+          我们正在更新标准<a href="#" data-demo>企业订阅协议<span class="cf-ext-ico" aria-hidden="true"><?= cf_ui_icon('external') ?></span></a>、<a href="#" data-demo>自助订阅协议（“SSA”）<span class="cf-ext-ico" aria-hidden="true"><?= cf_ui_icon('external') ?></span></a>和<a href="#" data-demo>隐私政策<span class="cf-ext-ico" aria-hidden="true"><?= cf_ui_icon('external') ?></span></a>，生效日期为 2027 年 1 月 15 日。你可以在<a href="#" data-demo>博客文章<span class="cf-ext-ico" aria-hidden="true"><?= cf_ui_icon('external') ?></span></a>中了解我们作出这些更改的原因。此更新不适用于采用定制协商条款的客户。
         <?php else: ?>
-          We’re updating our standard <a href="#" data-demo>Enterprise Subscription Agreement</a>, <a href="#" data-demo>Self-Serve Subscription Agreement</a> (“SSA”), and <a href="#" data-demo>Privacy Policy</a>, effective January 15, 2027. You can read more about why we made these changes in our <a href="#" data-demo>blog post</a>. This update does not apply to customers on custom negotiated terms.
+          We’re updating our standard <a href="#" data-demo>Enterprise Subscription Agreement<span class="cf-ext-ico" aria-hidden="true"><?= cf_ui_icon('external') ?></span></a>, <a href="#" data-demo>Self-Serve Subscription Agreement<span class="cf-ext-ico" aria-hidden="true"><?= cf_ui_icon('external') ?></span></a> (“SSA”), and <a href="#" data-demo>Privacy Policy<span class="cf-ext-ico" aria-hidden="true"><?= cf_ui_icon('external') ?></span></a>, effective January 15, 2027. You can read more about why we made these changes in our <a href="#" data-demo>blog post<span class="cf-ext-ico" aria-hidden="true"><?= cf_ui_icon('external') ?></span></a>. This update does not apply to customers on custom negotiated terms.
         <?php endif; ?>
       </div>
       <button type="button" class="cf-notice-close" data-close-banner aria-label="<?= h($T('Dismiss', '关闭')) ?>"><?= cf_ui_icon('close') ?></button>
@@ -622,11 +625,10 @@ else:
           <span class="cf-banner-ico" aria-hidden="true"><?= cf_ui_icon('share') ?></span>
           <div class="cf-banner-text">
             <strong><?= h($T('Share site and page insights', '分享站点和页面洞察')) ?></strong>
-            <p><?= h($T('Help search and AI services discover your pages and keep them in sync as they change. You can review this setting or opt out at any time in Agent Readiness.', '帮助搜索和 AI 服务发现您的页面，并随页面变化保持同步。您可以查看此设置，或随时在智能体就绪中选择退出。')) ?>
-              <a href="#" data-demo><?= h($T('Manage settings', '管理设置')) ?></a>
-            </p>
+            <p><?= h($T('Help search and AI services discover your pages and keep them in sync as they change. You can review this setting or opt out at any time in Agent Readiness.', '帮助搜索和 AI 服务发现您的页面，并随页面变化保持同步。您可以查看此设置，或随时在智能体就绪中选择退出。')) ?></p>
           </div>
           <div class="cf-banner-actions">
+            <a class="cf-banner-action-link" href="#" data-demo="<?= h($T('DEMO: Sharing settings are not part of this prototype.', '演示原型：分享设置仅为界面展示。')) ?>"><?= h($T('Manage settings', '管理设置')) ?></a>
             <button type="button" class="cf-banner-close" data-close-banner aria-label="<?= h($T('Dismiss', '关闭')) ?>"><?= cf_ui_icon('close') ?></button>
           </div>
         </div>

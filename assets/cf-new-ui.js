@@ -85,7 +85,7 @@
         try { window.localStorage.setItem('cfui-nav', open ? 'open' : 'closed'); } catch (err) {}
     }
     if (drawer) {
-        $$('#cf-sidebar-open, #cf-rail-toggle').forEach(function (el) {
+        $$('#cf-sidebar-open, #cf-rail-toggle, #cf-mobile-menu').forEach(function (el) {
             el.addEventListener('click', function () { sidebarOpen(true); });
         });
         $$('#cf-sidebar-close, #cf-sidebar-collapse').forEach(function (el) {
