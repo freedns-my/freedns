@@ -93,9 +93,11 @@ if ($write === false) {
 $rows = [];
 foreach (domain_records((int)$domain['id']) as $row) {
     $rows[] = [
-        'name'  => normalize_record_sub((string)($row['name'] ?? ''), (string)$domain['name']),
-        'type'  => strtoupper((string)($row['type'] ?? '')),
-        'value' => (string)($row['value'] ?? ''),
+        'name'    => normalize_record_sub((string)($row['sub'] ?? ($row['name'] ?? '')), (string)$domain['name']),
+        'type'    => strtoupper((string)($row['type'] ?? '')),
+        'value'   => (string)($row['value'] ?? ''),
+        'ttl'     => (int)($row['ttl'] ?? 3600),
+        'proxied' => (int)($row['proxied'] ?? 0),
     ];
 }
 

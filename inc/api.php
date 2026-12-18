@@ -206,12 +206,13 @@ function api_record_rows(array $domain): array
 {
     $out = [];
     foreach (domain_records((int)$domain['id']) as $index => $row) {
+        $sub = (string)($row['sub'] ?? ($row['name'] ?? ''));
         $out[] = [
             'index' => $index,
-            'name'  => record_sub_display(normalize_record_sub((string)($row['name'] ?? ''),
-                (string)$domain['name'])),
+            'name'  => record_sub_display(normalize_record_sub($sub, (string)$domain['name'])),
             'type'  => strtoupper((string)($row['type'] ?? '')),
             'value' => (string)($row['value'] ?? ''),
+            'ttl'   => (int)($row['ttl'] ?? 3600),
         ];
     }
 
@@ -547,7 +548,7 @@ function api_save_records(array $domain, array $rows): array
 
     $proposed = [];
     foreach ($rows as $row) {
-        $sub   = normalize_record_sub((string)($row['name'] ?? ''), (string)$domain['name']);
+        $sub   = normalize_record_sub((string)($row['sub'] ?? ($row['name'] ?? '')), (string)$domain['name']);
         $type  = strtoupper(trim((string)($row['type'] ?? '')));
         $value = normalize_record_value($type, (string)($row['value'] ?? ''));
 
@@ -555,13 +556,21 @@ function api_save_records(array $domain, array $rows): array
         if ($error !== '') {
             return ['ok' => false, 'error' => 'invalid_record', 'message' => $error];
         }
-        $proposed[] = ['name' => $sub, 'type' => $type, 'value' => $value];
+        $new = ['sub' => $sub, 'type' => $type, 'value' => $value];
+        if (isset($row['ttl'])) {
+            $new['ttl'] = (int)$row['ttl'];
+        }
+        if (array_key_exists('proxied', $row) && in_array($type, ['A', 'AAAA', 'CNAME'], true)) {
+            $new['proxied'] = empty($row['proxied']) ? 0 : 1;
+        }
+        $proposed[] = $new;
     }
 
-    $problem = validate_record_set($proposed, (string)$domain['name']);
-    if (is_string($problem) && $problem !== '') {
-        return ['ok' => false, 'error' => 'invalid_set', 'message' => $problem];
+    $validated = validate_record_set($proposed, (string)$domain['name']);
+    if (!empty($validated['errors'])) {
+        return ['ok' => false, 'error' => 'invalid_set', 'message' => implode(' ', $validated['errors'])];
     }
+    $proposed = $validated['records'];
 
     $domainId = (int)$domain['id'];
     $before   = domain_records($domainId);
