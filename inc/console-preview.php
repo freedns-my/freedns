@@ -2,16 +2,17 @@
 declare(strict_types=1);
 
 /**
- * freedns.my - the Preview console: a lighter shell that keeps only the everyday pages.
+ * freedns.my - the Preview console: a lighter shell that keeps only the everyday pages, plus the
+ * standalone "NEW UI" visual prototype (a Cloudflare-style test interface).
  *
  * The full Modern UI console stays exactly as it is. A holder can switch to Preview from the
  * "Preview" pill in the top bar (and back again). The simple console keeps: the domain overview
  * (registration, record changes and name servers), DDNS, transfers, account details + password,
  * site messages and the AI partner link. Everything else remains in the full console.
  *
- * The choice is a browser cookie (`fd_console_mode=preview`) so one click persists across pages;
- * `?console=preview|full` stores it and redirects back to the same address. Only the console
- * (/account/) reads it.
+ * The choice is a browser cookie (`fd_console_mode=preview|new`) so one click persists across pages;
+ * `?console=preview|new|full` stores it and redirects back to the same address. Only the console
+ * (/account/) reads it. `new` is the Cloudflare-style test UI at /account/new-ui.php.
  */
 
 const FD_CONSOLE_MODE_COOKIE = 'fd_console_mode';
@@ -22,33 +23,67 @@ function fd_console_preview_allowed_pages(): array
     return ['index', 'domains', 'new-domain', 'manage', 'nameservers', 'ddns', 'transfers', 'profile', 'password', 'messages', 'logout'];
 }
 
+/** The stored console mode: 'preview', 'new' (the Cloudflare-style test UI), or 'full'. */
+function fd_console_mode(): string
+{
+    if (($GLOBALS['FD_CONSOLE_MODE_OVERRIDE'] ?? '') === 'new') {
+        return 'new';
+    }
+
+    $stored = strtolower(trim((string)($_COOKIE[FD_CONSOLE_MODE_COOKIE] ?? '')));
+    if (!in_array($stored, ['preview', 'new'], true)) {
+        return 'full';
+    }
+    if (function_exists('is_admin_area') && is_admin_area()) {
+        return 'full';
+    }
+
+    $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
+    if (!str_contains($script, '/account/')) {
+        return 'full';
+    }
+    $base = basename($script, '.php');
+    /* Sign-in and callback pages belong to the public / auth shell, never to Preview or NEW UI. */
+    if (in_array($base, ['login', 'register', 'forgot', 'reset', 'verify', 'logout',
+        'vcci-callback', 'nodeloc-callback', 'github', 'cloudflare-callback'], true)) {
+        return 'full';
+    }
+
+    return $stored;
+}
+
 /** True while the holder is viewing the simple Preview console. */
 function fd_console_preview_active(): bool
 {
-    static $active = null;
-    if ($active !== null) {
-        return $active;
-    }
-    $active = false;
+    return fd_console_mode() === 'preview';
+}
 
-    if (function_exists('is_admin_area') && is_admin_area()) {
-        return false;
-    }
-    if (strtolower(trim((string)($_COOKIE[FD_CONSOLE_MODE_COOKIE] ?? ''))) !== 'preview') {
-        return false;
-    }
-    $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
-    if (!str_contains($script, '/account/')) {
-        return false;
-    }
-    $base = basename($script, '.php');
-    /* Sign-in and callback pages belong to the public / auth shell, never to Preview. */
-    if (in_array($base, ['login', 'register', 'forgot', 'reset', 'verify', 'logout',
-        'vcci-callback', 'nodeloc-callback', 'github', 'cloudflare-callback'], true)) {
-        return false;
-    }
+/** True while the holder is viewing the standalone NEW UI test interface. */
+function fd_console_new_active(): bool
+{
+    return fd_console_mode() === 'new';
+}
 
-    return $active = true;
+/** Store a mode cookie without redirecting (used by new-ui.php so direct links stay in NEW UI). */
+function fd_console_store_mode(string $mode): void
+{
+    $cookieValue = $mode === 'preview' ? 'preview' : ($mode === 'new' ? 'new' : '');
+    $options = [
+        'expires'  => $cookieValue !== '' ? time() + 60 * 60 * 24 * 30 : time() - 3600,
+        'path'     => '/',
+        'httponly' => true,
+        'secure'   => function_exists('request_is_https') ? request_is_https() : false,
+        'samesite' => 'Lax',
+    ];
+    setcookie(FD_CONSOLE_MODE_COOKIE, $cookieValue, $options);
+    $_COOKIE[FD_CONSOLE_MODE_COOKIE] = $cookieValue;
+}
+
+/** Make this request (and subsequent ones) use NEW UI. Called before require_user() on new-ui.php. */
+function fd_console_force_new_mode(): void
+{
+    $GLOBALS['FD_CONSOLE_MODE_OVERRIDE'] = 'new';
+    fd_console_store_mode('new');
 }
 
 /**
@@ -61,7 +96,7 @@ function fd_apply_console_mode_switch(): void
         return;
     }
     $value = strtolower(trim((string)$_GET['console']));
-    if (!in_array($value, ['preview', 'full'], true)) {
+    if (!in_array($value, ['preview', 'new', 'full'], true)) {
         return;
     }
     $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
@@ -69,16 +104,7 @@ function fd_apply_console_mode_switch(): void
         return;
     }
 
-    $cookieValue = $value === 'preview' ? 'preview' : '';
-    $options = [
-        'expires'  => $value === 'preview' ? time() + 60 * 60 * 24 * 30 : time() - 3600,
-        'path'     => '/',
-        'httponly' => true,
-        'secure'   => function_exists('request_is_https') ? request_is_https() : false,
-        'samesite' => 'Lax',
-    ];
-    setcookie(FD_CONSOLE_MODE_COOKIE, $cookieValue, $options);
-    $_COOKIE[FD_CONSOLE_MODE_COOKIE] = $cookieValue;
+    fd_console_store_mode($value);
 
     $path  = (string)($_SERVER['REQUEST_URI'] ?? '/');
     $parts = parse_url($path);
@@ -88,6 +114,11 @@ function fd_apply_console_mode_switch(): void
         unset($query['console']);
     }
     $target = (string)($parts['path'] ?? '/');
+    /* Leaving NEW UI for the full dashboard always goes to the console index; new-ui.php would
+     * otherwise re-enter NEW UI mode on the next request. */
+    if ($value === 'full' && basename($target) === 'new-ui.php') {
+        $target = url('account/index.php');
+    }
     if ($query !== []) {
         $target .= '?' . http_build_query($query);
     }
@@ -98,6 +129,19 @@ function fd_apply_console_mode_switch(): void
 /** Keeps full-console pages out of the simple console, with a hint about the switch. */
 function fd_console_preview_guard(array $user): void
 {
+    if (fd_console_new_active()) {
+        $base = basename(str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '')), '.php');
+        if (in_array($base, ['new-ui', 'logout'], true)) {
+            return;
+        }
+        if (function_exists('flash')) {
+            flash(function_exists('is_zh') && is_zh()
+                ? 'NEW UI 试验界面只包含演示页面。点击右上角 NEW UI，选择「返回完整版」或「返回 Preview 简洁版」。'
+                : 'The NEW UI prototype only contains its demo pages. Open NEW UI in the top bar to return to the full dashboard or the Preview console.', 'info');
+        }
+        redirect(url('account/new-ui.php'));
+    }
+
     if (!fd_console_preview_active()) {
         return;
     }
@@ -121,8 +165,10 @@ function fd_preview_feedback_url(): string
         $email = 'hostmaster@freedns.my';
     }
     $zh = function_exists('is_zh') && is_zh();
-    $subject = $zh ? 'Preview 简洁版反馈' : 'Preview feedback';
-    $body = $zh ? "我在使用 Preview 简洁版控制台，想反馈：\n\n页面：\n" : "I am using the Preview console and would like to give feedback:\n\nPage:\n";
+    $mode = fd_console_mode();
+    $label = $mode === 'new' ? 'NEW UI' : 'Preview';
+    $subject = $zh ? $label . ' 反馈' : $label . ' feedback';
+    $body = $zh ? "我在使用 {$label}，想反馈：\n\n页面：\n" : "I am using {$label} and would like to give feedback:\n\nPage:\n";
 
     return 'mailto:' . $email . '?subject=' . rawurlencode($subject) . '&body=' . rawurlencode($body);
 }
@@ -134,21 +180,37 @@ function fd_preview_feedback_url(): string
 function fd_preview_switcher_html(): string
 {
     $zh = function_exists('is_zh') && is_zh();
-    $active = fd_console_preview_active();
-    $enter = url('account/index.php?console=preview');
-    $exit  = url('account/index.php?console=full');
+    $mode = fd_console_mode();
+    $active = $mode !== 'full';
+    $isNew = $mode === 'new';
+    $enterPreview = url('account/index.php?console=preview');
+    $exitFull     = url('account/index.php?console=full');
+    $enterNew     = url('account/new-ui.php?console=new');
     $caret = function_exists('vcs_icon') ? vcs_icon('chevron', 'fd-preview-caret') : '<span class="fd-preview-caret" aria-hidden="true">▾</span>';
-    $firstLabel = $active
-        ? ($zh ? '返回完整版' : 'Back to full dashboard')
-        : ($zh ? '试用新版简洁界面' : 'Try the new dashboard');
+    $summary = $isNew ? 'NEW UI' : 'Preview';
+
+    $items = [];
+    if ($mode === 'full') {
+        $items[] = [$enterPreview, $zh ? '试用新版简洁界面' : 'Try the new dashboard'];
+    } else {
+        $items[] = [$exitFull, $zh ? '返回完整版' : 'Back to full dashboard'];
+    }
+    if ($mode === 'new') {
+        $items[] = [$enterPreview, $zh ? '返回 Preview 简洁版' : 'Back to the Preview console'];
+    } else {
+        $items[] = [$enterNew, 'NEW UI'];
+    }
+    $items[] = [fd_preview_feedback_url(), $zh ? '提供反馈' : 'Give feedback'];
+
+    $menu = '';
+    foreach ($items as [$href, $labelText]) {
+        $menu .= '<a role="menuitem" href="' . h($href) . '">' . h($labelText) . '</a>';
+    }
 
     return '<details class="fd-preview-switch' . ($active ? ' is-on' : '') . '">'
-        . '<summary aria-label="' . h($zh ? '切换 Preview 简洁版' : 'Switch the Preview console') . '">'
-        . '<span>Preview</span>' . $caret . '</summary>'
-        . '<div class="fd-preview-menu" role="menu">'
-        . '<a role="menuitem" href="' . h($active ? $exit : $enter) . '">' . h($firstLabel) . '</a>'
-        . '<a role="menuitem" href="' . h(fd_preview_feedback_url()) . '">' . h($zh ? '提供反馈' : 'Give feedback') . '</a>'
-        . '</div></details>'
+        . '<summary aria-label="' . h($zh ? '切换 Preview / NEW UI' : 'Switch Preview / NEW UI') . '">'
+        . '<span>' . h($summary) . '</span>' . $caret . '</summary>'
+        . '<div class="fd-preview-menu" role="menu">' . $menu . '</div></details>'
         . '<script>(function(){var s=document.currentScript,d=s&&s.previousElementSibling;'
         . 'if(!d||!d.classList||!d.classList.contains("fd-preview-switch"))return;'
         . 'document.addEventListener("click",function(e){if(d.open&&!d.contains(e.target))d.open=false;});})();</script>';
