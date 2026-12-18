@@ -606,11 +606,17 @@ function user_reset_apply(array $user, string $token, string $password): string
         return $error;
     }
 
-    db_query(
-        'UPDATE users SET password_hash = ?, reset_token = NULL, reset_expires = NULL,
-            status = IF(status = \'suspended\', status, \'active\') WHERE id = ?',
-        [password_hash($password, PASSWORD_DEFAULT), (int)$fresh['id']]
-    );
+    $sets   = 'password_hash = ?, reset_token = NULL, reset_expires = NULL, '
+        . 'status = IF(status = \'suspended\', status, \'active\')';
+    $params = [password_hash($password, PASSWORD_DEFAULT)];
+    /* OAuth-only accounts start with has_password = 0. A completed reset gives them a real password, so
+     * the console must stop treating them as "no password yet". */
+    if (function_exists('users_has_password_column') && users_has_password_column()) {
+        $sets     = 'password_hash = ?, has_password = 1, reset_token = NULL, reset_expires = NULL, '
+            . 'status = IF(status = \'suspended\', status, \'active\')';
+    }
+    $params[] = (int)$fresh['id'];
+    db_query('UPDATE users SET ' . $sets . ' WHERE id = ?', $params);
     log_action('user_password_reset', 'user', (int)$fresh['id'], (string)$fresh['username']);
 
     return '';
