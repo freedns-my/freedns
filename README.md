@@ -772,16 +772,31 @@ simple clients) and reaches **only that account's names**:
 ```
 GET  api.php?action=domains
 GET  api.php?action=records&domain=myname.us.ci
+POST api.php?action=domain.create&name=newhost.kz.ci&ip=1.2.3.4
+POST api.php?action=domain.create   (JSON: {"name":"newhost.kz.ci","records":[{"type":"A","value":"1.2.3.4"}]})
 POST api.php?action=record.add&domain=myname.us.ci&name=@&type=A&value=1.2.3.4
 POST api.php?action=record.update&domain=myname.us.ci&index=0&value=1.2.3.5
 POST api.php?action=record.delete&domain=myname.us.ci&index=1
 ```
 
-Every answer is JSON (`ok`, and on failure an `error` code plus a message). Writing uses the very same
-validation and publishing path as the console - so a delegated name, a name with a transfer running or a
-name that is not active yet are refused with the reason. Calls are counted per token and logged
-(`api_records`, `api_token_created`, `api_token_revoked`). The form body may be JSON instead of
-x-www-form-urlencoded.
+`domain.create` registers and publishes a new name through the same instant-registration pipeline as
+`/account/new-domain.php`: the open suffixes, e-mail verification, quota/registration limits, name and
+record validation and the provider publish step are shared. Merchant accounts keep their unlimited
+allowances; ordinary accounts keep the normal limits. The initial record set needs at least one apex
+`A`, `AAAA` or `CNAME` (TXT optional; sub-names are added after the name is active). Besides the full
+`records` array, the short fields `ip`/`ipv4`, `ipv6`, `cname` and `txt` are accepted. A taken name or a
+provider conflict answers `409`; a temporary provider failure answers `502` with the reserved name left
+`pending`.
+
+Every answer is JSON (`ok`, and on failure an `error` code plus a message). Record writing uses the very
+same validation and publishing path as the console - so a delegated name, a name with a transfer running
+or a name that is not active yet are refused with the reason; a publish failure puts the old record set
+back and clears any pending change request on success. Calls are counted per token and logged
+(`api_records`, `api_domain_created`, `api_token_created`, `api_token_revoked`). The form body may be JSON
+instead of x-www-form-urlencoded, and the action may also be carried in the JSON body.
+
+The OAuth open platform mirrors this: `POST /open/v1/domains.php` with the `domains.write` scope
+registers a name using the same helper; `GET /open/v1/domains.php` still needs the `domains` scope.
 
 ## 9. Directory layout
 

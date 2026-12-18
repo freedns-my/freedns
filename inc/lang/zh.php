@@ -752,7 +752,7 @@ return [
     /* ---------------- HTTP API ---------------- */
 
     'api.heading'    => 'API 密钥',
-    'api.intro'      => '用 HTTP 管理你自己的域名：列出域名、读取记录、增改删记录。密钥属于你的账号，只能访问你名下的域名。',
+    'api.intro'      => '用 HTTP 管理你自己的域名：注册新域名、列出域名、读取记录、增改删记录。密钥属于你的账号，只能访问你名下的域名。',
     'api.open'       => '管理 API 密钥',
     'api.new'        => '创建密钥',
     'api.create'     => '创建密钥',
@@ -775,8 +775,9 @@ return [
     'api.no_table'   => '数据库缺少 API 相关表，请导入 upgrade-api.sql（自检页可以直接帮你执行）。',
     'api.docs'       => '怎么用',
     'api.docs_body'  => "把密钥放在 Authorization 头里：\n\n  GET  %s?action=domains\n  GET  %s?action=records&domain=myname.us.ci\n  POST %s?action=record.add&domain=myname.us.ci&name=@&type=A&value=1.2.3.4\n  POST %s?action=record.update&domain=myname.us.ci&index=0&value=1.2.3.5\n  POST %s?action=record.delete&domain=myname.us.ci&index=1\n\n返回均为 JSON：成功为 \"ok\": true；失败会给出 \"error\" 代码与说明。",
-    'api.rules'      => '只能操作属于本账号且已生效的域名；已委派自带 NS 的域名、或正在转让的域名会拒绝修改（返回里会说明原因）。改动与前台使用同一套校验，立即发布，并写入审计日志。',
-    'api.docs_auth'  => '每次调用都要带请求头 "Authorization: Bearer 你的密钥"。用 curl 的例子：curl -H "Authorization: Bearer 你的密钥" "https://freedns.my/api.php?action=domains"；三个写入类调用再加 -X POST。',
+    'api.docs_create' => "注册新域名（与网页控制台相同的规则和配额；商户账号仍是不限量）：\n\n  POST %s?action=domain.create&name=newhost.kz.ci&ip=1.2.3.4\n  POST %s?action=domain.create  （JSON 请求体）\n       {\"name\":\"newhost.kz.ci\",\"records\":[{\"type\":\"A\",\"value\":\"1.2.3.4\"}]}\n\n必须带至少一条 A / AAAA / CNAME 的根记录（TXT 可选）；子域名要等域名生效后再添加。多条记录用 records=[{name,type,value,ttl?}]，也可以用 ip / ipv6 / cname / txt 简写。返回中包含新域名及其记录。",
+    'api.rules'      => '注册新域名与网页控制台使用相同的开放后缀、邮箱验证、配额、名称/记录校验和发布流程，立即发布并写入审计日志。记录修改只能操作属于本账号且已生效的域名；已委派自带 NS 的域名、或正在转让的域名会拒绝修改（返回里会说明原因）。改动与前台使用同一套校验，立即发布，并写入审计日志。',
+    'api.docs_auth'  => '每次调用都要带请求头 "Authorization: Bearer 你的密钥"。用 curl 的例子：curl -H "Authorization: Bearer 你的密钥" "https://freedns.my/api.php?action=domains"；写入类调用（domain.create 与 record.add/update/delete）再加 -X POST。',
 
     /* ---------------- 动态更新（DDNS）---------------- */
 

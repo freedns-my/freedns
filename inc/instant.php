@@ -156,9 +156,10 @@ function instant_failure_kind(string $error): string
  *
  * @param array<string, mixed>              $post    the POST data
  * @param array<string, array<string, mixed>> $zones instant_zones()
+ * @param array<int, array<string, mixed>>|null $records pre-parsed apex records (API callers); null reads the form
  * @return array{zone: string, label: string, name: string, records: array, reuse: array|null}
  */
-function instant_validate_new(array $post, array $user, array $zones, array &$errors): array
+function instant_validate_new(array $post, array $user, array $zones, array &$errors, ?array $records = null): array
 {
     $out = ['zone' => '', 'label' => '', 'name' => '', 'records' => [], 'reuse' => null];
 
@@ -202,7 +203,15 @@ function instant_validate_new(array $post, array $user, array $zones, array &$er
     }
 
     // ---- the records: 1-4 rows for the name itself, A/AAAA/CNAME/TXT ----
-    if (function_exists('collect_records_from_post')) {
+    if ($records !== null) {
+        /* API clients hand in the same record rows collect_records_from_post() builds; validate them with
+         * the same rules so an API registration cannot be looser than the web form. */
+        $collected = validate_record_set($records, $name, $zoneName, 4, ['A', 'AAAA', 'CNAME', 'TXT'], true);
+        $out['records'] = $collected['records'];
+        foreach ($collected['errors'] as $error) {
+            $errors[] = $error;
+        }
+    } elseif (function_exists('collect_records_from_post')) {
         $collected = collect_records_from_post(
             $name,
             $zoneName,

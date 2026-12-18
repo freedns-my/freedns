@@ -24,10 +24,15 @@ if ($plain === '') {
     op_error('invalid_token', 'Send the access token: Authorization: Bearer <token>.', 401);
 }
 
-$auth = op_token_verify($plain, 'profile');
+$reason = '';
+$auth = op_token_verify($plain, 'profile', $reason);
 if ($auth === null) {
+    if ($reason === 'insufficient_scope') {
+        header('WWW-Authenticate: Bearer realm="freedns.my", error="insufficient_scope"');
+        op_error('insufficient_scope', 'This token may not read the profile (the profile scope is needed).', 403);
+    }
     header('WWW-Authenticate: Bearer realm="freedns.my", error="invalid_token"');
-    op_error('invalid_token', 'The token is unknown, expired, revoked, or not allowed to read the profile.', 401);
+    op_error('invalid_token', 'The token is unknown, expired or revoked.', 401);
 }
 
 $user   = $auth['user'];

@@ -24,6 +24,7 @@ function op_scopes(): array
     return [
         'profile'        => ['Account basics (username, e-mail, whether it is confirmed)', '账号基本信息（用户名 / 邮箱 / 是否已验证）'],
         'domains'        => ['Your names (name, state, suffix, registered date)', '你的域名列表（名字 / 状态 / 后缀 / 注册时间）'],
+        'domains.write'  => ['Register new names for you (same rules and limits as the console)', '为你注册新域名（与网页控制台相同的规则和配额）'],
         'records'        => ['Read the DNS records of your names', '读取你域名的解析记录'],
         'records.write'  => ['Change the DNS records of your names', '修改你域名的解析记录（写权限）'],
         'mailboxes'      => ['Your mailboxes on this registry (address, state, quota)', '你的邮箱（地址 / 状态 / 配额）'],
@@ -296,10 +297,14 @@ function op_token_issue(int $appId, int $userId, string $scopes, string $kind, i
 /**
  * The whole gate for every resource call: a live token, its application, its user, and the scope asked for.
  *
+ * $reason is set to "invalid_token" (unknown, expired, revoked, inactive app/account) or
+ * "insufficient_scope" (live token without the scope) so endpoints can answer 401 vs 403 correctly.
+ *
  * @return array{token: array<string,mixed>, app: array<string,mixed>, user: array<string,mixed>}|null
  */
-function op_token_verify(string $plain, string $neededScope = ''): ?array
+function op_token_verify(string $plain, string $neededScope = '', ?string &$reason = null): ?array
 {
+    $reason = 'invalid_token';
     $plain = trim($plain);
     if (op_table_ready() === false || $plain === '') {
         return null;
@@ -320,6 +325,7 @@ function op_token_verify(string $plain, string $neededScope = ''): ?array
     }
 
     if ($neededScope !== '' && op_has((string)$row['scopes'], $neededScope) === false) {
+        $reason = 'insufficient_scope';
         return null;
     }
 
@@ -344,6 +350,7 @@ function op_token_verify(string $plain, string $neededScope = ''): ?array
     }
     op_app_touch((int)$row['app_id']);
 
+    $reason = 'ok';
     return ['token' => $row, 'app' => $app, 'user' => $user];
 }
 

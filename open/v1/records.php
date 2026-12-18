@@ -36,12 +36,17 @@ if ($plain === '') {
     op_error('invalid_token', 'Send the access token: Authorization: Bearer <token>.', 401);
 }
 
-$auth = op_token_verify($plain, $write ? 'records.write' : 'records');
+$reason = '';
+$auth = op_token_verify($plain, $write ? 'records.write' : 'records', $reason);
 if ($auth === null) {
-    header('WWW-Authenticate: Bearer realm="freedns.my", error="insufficient_scope"');
-    op_error('insufficient_scope', $write
-        ? 'This token may not change records (the records.write scope is needed).'
-        : 'This token may not read records (the records scope is needed).', 403);
+    if ($reason === 'insufficient_scope') {
+        header('WWW-Authenticate: Bearer realm="freedns.my", error="insufficient_scope"');
+        op_error('insufficient_scope', $write
+            ? 'This token may not change records (the records.write scope is needed).'
+            : 'This token may not read records (the records scope is needed).', 403);
+    }
+    header('WWW-Authenticate: Bearer realm="freedns.my", error="invalid_token"');
+    op_error('invalid_token', 'The access token is unknown, expired or revoked.', 401);
 }
 
 $user = $auth['user'];
@@ -141,11 +146,15 @@ if ($method === 'POST') {
 $result = api_save_records($domain, $rows);
 
 // api_save_records() answers with the console's own wording when it refuses; pass that on untouched.
-if (is_array($result) && isset($result['ok']) && $result['ok'] === false) {
-    op_error('record_refused', (string)($result['error'] ?? $result['message'] ?? 'The record was refused.'), 422);
-}
-if (is_array($result) && isset($result['error']) && $result['error'] !== '') {
-    op_error('record_refused', (string)$result['error'], 422);
+if (!is_array($result) || empty($result['ok'])) {
+    $refusedError = is_array($result) ? (string)($result['error'] ?? '') : '';
+    $refusedText  = is_array($result) ? (string)($result['message'] ?? '') : '';
+    if ($refusedText === '') {
+        $refusedText = $refusedError !== '' ? $refusedError : 'The record was refused.';
+    }
+    $refusedStatus = in_array($refusedError, ['locked', 'frozen'], true) ? 409
+        : ($refusedError === 'self_service_off' ? 403 : 422);
+    op_error('record_refused', $refusedText, $refusedStatus);
 }
 
 log_action('open_record_write', 'domain', (int)$domain['id'],

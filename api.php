@@ -8,6 +8,8 @@ declare(strict_types=1);
  *   GET  api.php?action=records&domain=myname.us.ci
  *   POST api.php            action=record.add | record.update | record.delete
  *                           domain=… name=@ type=A value=1.2.3.4 [index=0]
+ *   POST api.php?action=domain.create
+ *                           name=myname.kz.ci&ip=1.2.3.4  (or records=[…]; see account/api.php)
  *
  * Authorisation: "Authorization: Bearer <token>" (or ?token= / X-API-Key for simple clients).
  * Every answer is JSON and mentions the reason of a failure in words.
@@ -65,8 +67,8 @@ if (function_exists('fd_api_rate_gate')) {
     fd_api_rate_gate($user);
 }
 
-$action = strtolower(trim((string)($_REQUEST['action'] ?? 'domains')));
 $input  = api_input();
+$action = strtolower(trim((string)($_REQUEST['action'] ?? ($input['action'] ?? 'domains'))));
 
 if ($action === 'me') {
     api_send(['ok' => true, 'account' => ['username' => (string)$user['username'], 'email' => (string)$user['email']]]);
@@ -76,8 +78,41 @@ if ($action === 'domains') {
     api_send(['ok' => true, 'domains' => api_domains_of($user)]);
 }
 
+/* Register a name: the same validation, limits and publish path as account/new-domain.php. */
+if (in_array($action, ['domain.create', 'domains.create', 'domain.add'], true)) {
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+        api_fail('method', 'Creating a name needs POST.', 405);
+    }
+    $created = api_domain_create($user, $input, 'API token');
+    if (empty($created['ok'])) {
+        $payload = [
+            'ok'      => false,
+            'error'   => (string)($created['error'] ?? 'registration_failed'),
+            'message' => (string)($created['message'] ?? 'The name could not be created.'),
+        ];
+        if (!empty($created['errors'])) {
+            $payload['errors'] = $created['errors'];
+        }
+        if (isset($created['domain_id'])) {
+            $payload['domain_id'] = (int)$created['domain_id'];
+        }
+        if (array_key_exists('domain', $created)) {
+            $payload['domain'] = $created['domain'];
+        }
+        api_send($payload, (int)($created['status'] ?? 400));
+    }
+    api_send([
+        'ok'        => true,
+        'created'   => true,
+        'message'   => (string)($created['message'] ?? 'The name is registered and published.'),
+        'domain_id' => (int)($created['domain_id'] ?? 0),
+        'domain'    => $created['domain'] ?? null,
+        'records'   => $created['records'] ?? [],
+    ]);
+}
+
 if (!in_array($action, ['records', 'record.add', 'record.update', 'record.delete'], true)) {
-    api_fail('unknown_action', 'Known actions: me, domains, records, record.add, record.update, record.delete.');
+    api_fail('unknown_action', 'Known actions: me, domains, domain.create, records, record.add, record.update, record.delete.');
 }
 
 $wanted = trim((string)($_REQUEST['domain'] ?? $input['domain'] ?? ''));
@@ -146,7 +181,9 @@ if ($action === 'record.update' || $action === 'record.delete') {
 
 $saved = api_save_records($domain, $rows);
 if (!$saved['ok']) {
-    api_fail($saved['error'], $saved['message'], $saved['error'] === 'locked' ? 409 : 400);
+    $savedStatus = in_array($saved['error'], ['locked', 'frozen'], true) ? 409
+        : ($saved['error'] === 'self_service_off' ? 403 : 400);
+    api_fail($saved['error'], $saved['message'], $savedStatus);
 }
 
 api_send(['ok' => true, 'message' => $saved['message'], 'records' => api_record_rows($domain)]);

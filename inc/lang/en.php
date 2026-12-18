@@ -824,7 +824,7 @@ return [
     /* ---------------- HTTP API ---------------- */
 
     'api.heading'    => 'API tokens',
-    'api.intro'      => 'Drive your own names over HTTP: list them, read their records and add, change or remove records. A token belongs to your account and only reaches your names.',
+    'api.intro'      => 'Drive your own names over HTTP: register new ones, list them, read their records and add, change or remove records. A token belongs to your account and only reaches your names.',
     'api.open'       => 'Manage API tokens',
     'api.new'        => 'Create a token',
     'api.create'     => 'Create the token',
@@ -847,8 +847,9 @@ return [
     'api.no_table'   => 'The database is missing the API table; import upgrade-api.sql (the self test can apply it for you).',
     'api.docs'       => 'How to use it',
     'api.docs_body'  => "Send the token in the Authorization header:\n\n  GET  %s?action=domains\n  GET  %s?action=records&domain=myname.us.ci\n  POST %s?action=record.add&domain=myname.us.ci&name=@&type=A&value=1.2.3.4\n  POST %s?action=record.update&domain=myname.us.ci&index=0&value=1.2.3.5\n  POST %s?action=record.delete&domain=myname.us.ci&index=1\n\nAll of them answer JSON with \"ok\": true or false and, on failure, an \"error\" code and a message.",
-    'api.rules'      => 'Only records of a name that is active and that belongs to the account are touched; a name delegated to its own name servers, or one with a transfer running, refuses changes (the answer says why). Changes go through the same validation as the console, are published at once and appear in the audit log.',
-    'api.docs_auth'  => 'Every call carries the header "Authorization: Bearer YOUR-TOKEN". With curl: curl -H "Authorization: Bearer YOUR-TOKEN" "https://freedns.my/api.php?action=domains" - and add -X POST for the three writing calls.',
+    'api.docs_create' => "Register a new name (same rules and limits as the console; merchant accounts keep their unlimited allowances):\n\n  POST %s?action=domain.create&name=newhost.kz.ci&ip=1.2.3.4\n  POST %s?action=domain.create  (JSON body)\n       {\"name\":\"newhost.kz.ci\",\"records\":[{\"type\":\"A\",\"value\":\"1.2.3.4\"}]}\n\nThe record set is required and must contain an apex A, AAAA or CNAME record (TXT is optional); sub-names can be added once the name is active. Use records=[{name,type,value,ttl?}] for several records, or the ip / ipv6 / cname / txt shorthands. The answer contains the created domain and its records.",
+    'api.rules'      => 'Registering a name uses the same open suffixes, e-mail verification, quota, name/record validation and publish path as the console; it is published at once and logged. Only records of a name that is active and that belongs to the account are touched; a name delegated to its own name servers, or one with a transfer running, refuses changes (the answer says why). Changes go through the same validation as the console, are published at once and appear in the audit log.',
+    'api.docs_auth'  => 'Every call carries the header "Authorization: Bearer YOUR-TOKEN". With curl: curl -H "Authorization: Bearer YOUR-TOKEN" "https://freedns.my/api.php?action=domains" - and add -X POST for the writing calls (domain.create and record.add/update/delete).',
 
     /* ---------------- dynamic updates (DDNS) ---------------- */
 

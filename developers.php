@@ -27,6 +27,9 @@ page_header('Open platform for developers');
   <tr><td><code>POST /oauth/token.php</code></td><td>Exchange a code for tokens; refresh an expired access token.</td></tr>
   <tr><td><code>GET  /oauth/userinfo.php</code></td><td>Who the token belongs to. Scope: <code>profile</code>.</td></tr>
   <tr><td><code>GET  /open/v1/domains.php</code></td><td>The names this account holds. Scope: <code>domains</code>.</td></tr>
+  <tr><td><code>POST /open/v1/domains.php</code></td><td>Register a new name. Scope: <code>domains.write</code>.<br>
+      Body: <code>name=newhost.kz.ci</code> with <code>ip=1.2.3.4</code>, or
+      <code>{"name":"newhost.kz.ci","records":[{"type":"A","value":"1.2.3.4"}]}</code>.</td></tr>
   <tr><td><code>GET  /open/v1/records.php?name=…</code></td><td>The DNS records of one name. Scope: <code>records</code>.</td></tr>
   <tr><td><code>POST /open/v1/records.php?name=…</code></td><td>Add a record. Scope: <code>records.write</code>.<br>
       <code>PUT</code> changes one by <code>index=</code>, <code>DELETE</code> removes one.</td></tr>
@@ -34,9 +37,11 @@ page_header('Open platform for developers');
   <tr><td><code>GET  /open/v1/applications.php</code></td><td>Requests, quota and counts. Scope: <code>applications</code>.</td></tr>
 </table>
 <p class="hint">Every answer is JSON. Errors follow RFC 6749: <code>{"error":"…","error_description":"…"}</code>.
-  A request with a missing, expired or revoked token is <code>401</code>; a token without the scope the call needs
-  is <code>403 insufficient_scope</code>; a record the registry refuses is <code>422</code> with the same sentence
-  the web console would have shown.</p>
+  A missing, expired or revoked token is <code>401 invalid_token</code>; a live token without the scope the call
+  needs is <code>403 insufficient_scope</code>; a record the registry refuses is <code>422</code> with the same
+  sentence the web console would have shown. A name that is taken or refused by the DNS provider is <code>409</code>;
+  a <code>502 publish_failed</code> means the name was reserved but the provider did not answer yet (it stays
+  pending, and the operator can retry it).</p>
 
 <h2>Scopes</h2>
 <table>
@@ -84,7 +89,14 @@ curl -s -X POST -H "Authorization: Bearer $ACCESS" \
 # 5) When the access token expires, refresh it. The old refresh token dies at this moment:
 curl -s -X POST <?= h(url('oauth/token.php')) ?> \
   -d grant_type=refresh_token -d client_id=YOUR_CLIENT_ID -d client_secret=YOUR_SECRET \
-  -d refresh_token=$REFRESH</pre>
+  -d refresh_token=$REFRESH
+
+# 6) Register a new name (needs the domains.write scope):
+curl -s -X POST -H "Authorization: Bearer $ACCESS" -H "Content-Type: application/json" \
+  -d '{"name":"newhost.kz.ci","records":[{"type":"A","value":"1.2.3.4"}]}' \
+  "<?= h(url('open/v1/domains.php')) ?>"
+#    or the short form: -d "name=newhost.kz.ci&ip=1.2.3.4" (no JSON content type)
+#    The record block is required and must include an apex A, AAAA or CNAME; TXT is optional.</pre>
 
 <h2>PHP, without a library</h2>
 <pre style="white-space:pre-wrap">$ch = curl_init('<?= h(url('open/v1/domains.php')) ?>');
@@ -107,7 +119,9 @@ if (($answer['ok'] ?? false) !== true) {
   <li>Access tokens live one hour, refresh tokens thirty days and <strong>rotate</strong>: refreshing revokes the
       refresh token you sent and returns a new pair.</li>
   <li>Writing goes through the same validation a human would meet in the console - record types, values, the
-      one-CNAME-per-name rule, the per-name ceiling, and publishing. There is no side door.</li>
+      one-CNAME-per-name rule, the per-name ceiling, and publishing. Registering a name also uses the console's
+      open suffixes, e-mail verification, quotas and registration limits (merchant accounts keep their unlimited
+      allowances). There is no side door.</li>
   <li>A revoked application, a suspended account or a disconnected user stops answering immediately, even with a
       token that has not expired yet.</li>
   <li>Only the hash of a secret or a token is stored. Losing one means regenerating it, not reading it back.</li>

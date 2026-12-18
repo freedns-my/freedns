@@ -154,18 +154,33 @@ function api_input(): array
  * Resources                                                           *
  * ------------------------------------------------------------------ */
 
+/** One name in the shape the API answers with (used by the list and by domain.create). */
+function api_domain_shape(array $domain): array
+{
+    $records = 0;
+    try {
+        $records = count(domain_records((int)($domain['id'] ?? 0)));
+    } catch (Throwable $e) {
+        $records = 0;
+    }
+
+    return [
+        'name'      => (string)($domain['name'] ?? ''),
+        'status'    => (string)($domain['status'] ?? ''),
+        'zone'      => (string)($domain['zone'] ?? ''),
+        'label'     => (string)($domain['label'] ?? ''),
+        'proxied'   => (int)($domain['proxied'] ?? 0) === 1,
+        'delegated' => (int)($domain['delegated'] ?? 0) === 1,
+        'records'   => $records,
+        'created_at' => (string)($domain['created_at'] ?? ''),
+    ];
+}
+
 function api_domains_of(array $user): array
 {
     $out = [];
     foreach (user_domains($user) as $domain) {
-        $out[] = [
-            'name'    => (string)$domain['name'],
-            'status'  => (string)$domain['status'],
-            'zone'    => (string)$domain['zone'],
-            'proxied' => (int)($domain['proxied'] ?? 0) === 1,
-            'delegated' => (int)($domain['delegated'] ?? 0) === 1,
-            'records' => count(domain_records((int)$domain['id'])),
-        ];
+        $out[] = api_domain_shape($domain);
     }
 
     return $out;
@@ -203,6 +218,300 @@ function api_record_rows(array $domain): array
     return $out;
 }
 
+/** Read a scalar field from the JSON/form body, falling back to the query string. */
+function api_request_field(array $input, string $key): string
+{
+    if (array_key_exists($key, $input) && is_scalar($input[$key])) {
+        return trim((string)$input[$key]);
+    }
+    if (isset($_REQUEST[$key]) && is_scalar($_REQUEST[$key])) {
+        return trim((string)$_REQUEST[$key]);
+    }
+
+    return '';
+}
+
+/**
+ * Turn the record part of a domain.create request into the apex rows instant_validate_new() expects.
+ *
+ * Accepted shapes:
+ *   records: [{"name":"@","type":"A","value":"1.2.3.4","ttl":300}, ...]   (or a single object, or JSON text)
+ *   ip / ipv4 (one or many), ipv6 (one or many), cname, txt                (convenience; apex only)
+ *   type + value                                                           (one apex record)
+ *
+ * @return array{records: array<int,array<string,mixed>>, errors: array<int,string>}
+ */
+function api_create_records(array $input): array
+{
+    $rows   = [];
+    $errors = [];
+
+    $ttlFor = static function (array $row, ?string $raw, string $label) use (&$errors): array {
+        if ($raw === null || trim($raw) === '') {
+            return $row;
+        }
+        $raw = strtolower(trim($raw));
+        if ($raw === 'auto' || $raw === '1') {
+            $row['ttl'] = 1;
+        } elseif (ctype_digit($raw) && (int)$raw >= 60 && (int)$raw <= 86400) {
+            $row['ttl'] = (int)$raw;
+        } else {
+            $errors[] = $label . ': ttl must be a number from 60 to 86400, or "auto".';
+        }
+
+        return $row;
+    };
+
+    $rawRecords = $input['records'] ?? null;
+    if ($rawRecords === null && isset($input['record']) && is_array($input['record'])) {
+        $rawRecords = [$input['record']];
+    }
+    if (is_string($rawRecords)) {
+        $rawRecords = trim($rawRecords) === '' ? [] : (json_decode($rawRecords, true) ?: []);
+    }
+    if (is_array($rawRecords) && (isset($rawRecords['type']) || isset($rawRecords['value']) || isset($rawRecords['content']))) {
+        $rawRecords = [$rawRecords];
+    }
+    if (!is_array($rawRecords)) {
+        $rawRecords = [];
+    }
+
+    foreach ($rawRecords as $i => $item) {
+        if (!is_array($item)) {
+            $errors[] = 'Record ' . ((int)$i + 1) . ' must be an object with type and value.';
+            continue;
+        }
+        $type = strtoupper(trim((string)($item['type'] ?? 'A')));
+        if ($type === '') {
+            $type = 'A';
+        }
+        $value = trim((string)($item['value'] ?? ($item['content'] ?? '')));
+        if ($value === '') {
+            $errors[] = 'Record ' . ((int)$i + 1) . ' needs a value.';
+            continue;
+        }
+        $row = [
+            'sub'   => (string)($item['sub'] ?? ($item['name'] ?? '')),
+            'type'  => $type,
+            'value' => $value,
+        ];
+        if (array_key_exists('ttl', $item)) {
+            $row = $ttlFor($row, is_scalar($item['ttl']) ? (string)$item['ttl'] : '', 'Record ' . ((int)$i + 1));
+        }
+        if (in_array($type, ['A', 'AAAA', 'CNAME'], true) && array_key_exists('proxied', $item)) {
+            $row['proxied'] = empty($item['proxied']) ? 0 : 1;
+        }
+        $rows[] = $row;
+    }
+
+    /* Convenience shorthands for scripts that just want an A/AAAA/CNAME/TXT apex record. */
+    if ($rows === [] && $errors === []) {
+        $list = static function ($raw): array {
+            if (is_array($raw)) {
+                $out = [];
+                foreach ($raw as $one) {
+                    if (is_scalar($one) && trim((string)$one) !== '') {
+                        $out[] = trim((string)$one);
+                    }
+                }
+
+                return $out;
+            }
+            if (is_scalar($raw) && trim((string)$raw) !== '') {
+                return [trim((string)$raw)];
+            }
+
+            return [];
+        };
+        $split = static function ($raw) use ($list): array {
+            $out = [];
+            foreach ($list($raw) as $one) {
+                foreach (preg_split('/[\s,]+/', $one) ?: [] as $part) {
+                    $part = trim($part);
+                    if ($part !== '') {
+                        $out[] = $part;
+                    }
+                }
+            }
+
+            return $out;
+        };
+        $add = static function (string $type, array $values, string $sub = '') use (&$rows, &$errors, $ttlFor, $input): void {
+            foreach ($values as $value) {
+                $row = ['sub' => $sub, 'type' => $type, 'value' => $value];
+                if (array_key_exists('ttl', $input)) {
+                    $row = $ttlFor($row, is_scalar($input['ttl']) ? (string)$input['ttl'] : '', $type . ' ' . $value);
+                }
+                if (in_array($type, ['A', 'AAAA', 'CNAME'], true) && array_key_exists('proxied', $input)) {
+                    $row['proxied'] = empty($input['proxied']) ? 0 : 1;
+                }
+                $rows[] = $row;
+            }
+        };
+
+        $add('A', array_merge($split($input['ip'] ?? null), $split($input['ipv4'] ?? null)));
+        $add('AAAA', $split($input['ipv6'] ?? null));
+        $add('CNAME', array_slice($list($input['cname'] ?? null), 0, 1));
+        $add('TXT', $list($input['txt'] ?? null));
+
+        $type  = strtoupper(api_request_field($input, 'type'));
+        $value = api_request_field($input, 'value');
+        if ($type !== '' && $value !== '') {
+            $sub = api_request_field($input, 'sub');
+            if ($sub === '') {
+                $sub = api_request_field($input, 'record');
+            }
+            $add($type, [$value], $sub !== '' ? $sub : '@');
+        }
+    }
+
+    return ['records' => $rows, 'errors' => $errors];
+}
+
+/**
+ * Register and publish a name through the same instant pipeline the web console uses.
+ *
+ * Quotas, e-mail verification, open suffixes, name rules, record validation, provider availability and the
+ * publish step are all the same code as /account/new-domain.php. Merchant accounts keep the unlimited
+ * allowances they already have; ordinary accounts keep the normal limits.
+ *
+ * @return array{ok: bool, status: int, error: string, message: string, errors?: array, domain?: array|null, domain_id?: int}
+ */
+function api_domain_create(array $user, array $input, string $source = 'API token'): array
+{
+    $fail = static function (string $error, string $message, int $status = 400, array $extra = []): array {
+        return array_merge(['ok' => false, 'status' => $status, 'error' => $error, 'message' => $message], $extra);
+    };
+
+    if (!function_exists('instant_enabled') || !function_exists('instant_zones')
+        || !function_exists('instant_validate_new') || !function_exists('instant_reserve')
+        || !function_exists('instant_publish')) {
+        return $fail('registration_unavailable', 'Instant registration is not available on this installation.', 503);
+    }
+    if (!instant_enabled()) {
+        return $fail('registration_closed', 'Instant registration is switched off right now. Try again later.', 403);
+    }
+    if (function_exists('user_email_verified') && !user_email_verified($user)) {
+        return $fail('email_unverified', 'Verify the account e-mail address before registering a name.', 403);
+    }
+    $zones = instant_zones();
+    if ($zones === []) {
+        return $fail('registration_closed', 'No suffix is open for registration right now.', 403);
+    }
+
+    $name    = api_request_field($input, 'name');
+    if ($name === '') {
+        $name = api_request_field($input, 'domain');
+    }
+    $labelIn = api_request_field($input, 'label');
+    $zoneIn  = strtolower(api_request_field($input, 'zone'));
+    if ($name === '' && $labelIn !== '' && $zoneIn !== '') {
+        $name = $labelIn . '.' . $zoneIn;
+    }
+    if ($name === '') {
+        return $fail('missing',
+            'Give the full name (name=myhost.' . (string)array_key_first($zones) . ') or label=... and zone=....', 400);
+    }
+    $name = strtolower(rtrim(trim($name), '.'));
+
+    $zone = '';
+    foreach (array_keys($zones) as $z) {
+        $z = strtolower((string)$z);
+        if ($name === $z) {
+            $zone = $z;
+            break;
+        }
+        if (str_ends_with($name, '.' . $z) && strlen($z) > strlen($zone)) {
+            $zone = $z;
+        }
+    }
+    if ($zone === '') {
+        return $fail('zone_unavailable',
+            'That suffix is not open for registration. Open suffixes: ' . implode(', ', array_keys($zones)) . '.', 400);
+    }
+    $label = substr($name, 0, -(strlen($zone) + 1));
+    if ($label === '' || $name === $zone) {
+        return $fail('invalid',
+            'Give a label in front of ' . $zone . ', for example name=myhost.' . $zone . '.', 400);
+    }
+
+    $parsed = api_create_records($input);
+    if ($parsed['errors'] !== []) {
+        $unique = array_values(array_unique($parsed['errors']));
+
+        return $fail('invalid_record', implode(' ', $unique), 400, ['errors' => $unique]);
+    }
+    if ($parsed['records'] === []) {
+        return $fail('records_required',
+            'Give at least one apex A, AAAA or CNAME record: records=[{"type":"A","value":"1.2.3.4"}], or ip=1.2.3.4 / ipv6=... / cname=....', 400);
+    }
+
+    $errors = [];
+    $validated = instant_validate_new(['zone' => $zone, 'label' => $label], $user, $zones, $errors, $parsed['records']);
+    if ($errors !== []) {
+        $errors  = array_values(array_unique($errors));
+        $message = implode(' ', $errors);
+        $status  = 400;
+        $code    = 'invalid';
+        $existing = db_one('SELECT status FROM domains WHERE name = ? LIMIT 1', [$name]);
+        if ($existing !== null && !in_array((string)$existing['status'], ['rejected', 'deleted'], true)) {
+            $status = 409;
+            $code   = 'name_taken';
+        } elseif (preg_match('/already|taken|registered|duplicate|已被|已被注册|被占用|已存在|占用了/iu', $message)) {
+            $status = 409;
+            $code   = 'name_taken';
+        }
+
+        return $fail($code, $message, $status, ['errors' => $errors]);
+    }
+
+    $reserved = instant_reserve($user, $validated);
+    if (empty($reserved['ok'])) {
+        $message = (string)($reserved['error'] ?? 'The name could not be reserved.');
+        $status  = preg_match('/throttl|稍后|try again|rate/iu', $message) ? 429 : 400;
+        $code    = preg_match('/already|taken|duplicate|已被|占用/iu', $message) ? 'name_taken' : 'registration_failed';
+        if ($code === 'name_taken') {
+            $status = 409;
+        }
+
+        return $fail($code, $message, $status);
+    }
+
+    $domainId = (int)$reserved['domain_id'];
+    $published = instant_publish($domainId);
+    if (!empty($published['ok'])) {
+        $fresh = db_one('SELECT * FROM domains WHERE id = ?', [$domainId]);
+        if (function_exists('log_action')) {
+            log_action('api_domain_created', 'domain', $domainId,
+                (string)$validated['name'] . ' via ' . $source . ' from ' . client_ip());
+        }
+
+        return [
+            'ok'        => true,
+            'status'    => 200,
+            'error'     => '',
+            'message'   => 'The name is registered and published.',
+            'domain_id' => $domainId,
+            'domain'    => $fresh === null ? null : api_domain_shape($fresh),
+            'records'   => $fresh === null ? [] : api_record_rows($fresh),
+        ];
+    }
+
+    $short = function_exists('instant_short_error')
+        ? instant_short_error((string)($published['error'] ?? ''))
+        : (string)($published['error'] ?? 'publishing failed');
+    $kind  = (string)($published['kind'] ?? 'temporary');
+    $fresh = db_one('SELECT * FROM domains WHERE id = ?', [$domainId]);
+    if ($kind === 'conflict') {
+        return $fail('publish_conflict', 'The DNS provider refused the name: ' . $short, 409);
+    }
+
+    return $fail('publish_failed',
+        'The name was reserved but publishing failed: ' . $short
+        . ' It is pending; check the console or retry after the operator repairs the provider.',
+        502, ['domain_id' => $domainId, 'domain' => $fresh === null ? null : api_domain_shape($fresh)]);
+}
+
 /** Shorthand used by the examples and the console page. */
 function api_example_curl(string $token, string $name): string
 {
@@ -218,6 +527,10 @@ function api_example_curl(string $token, string $name): string
  */
 function api_save_records(array $domain, array $rows): array
 {
+    if (function_exists('setting_bool') && !setting_bool('self_service', true)) {
+        return ['ok' => false, 'error' => 'self_service_off',
+            'message' => 'Record changes are switched off by the operator right now.'];
+    }
     if ((string)$domain['status'] !== 'active') {
         return ['ok' => false, 'error' => 'not_active', 'message' => 'The name is not active (yet).'];
     }
@@ -250,14 +563,36 @@ function api_save_records(array $domain, array $rows): array
         return ['ok' => false, 'error' => 'invalid_set', 'message' => $problem];
     }
 
-    replace_records((int)$domain['id'], $proposed);
-    $published = publish_domain((int)$domain['id'], $domain);
+    $domainId = (int)$domain['id'];
+    $before   = domain_records($domainId);
+    replace_records($domainId, $proposed);
+    $published = publish_domain($domainId, $domain);
     if (isset($published['ok']) && !$published['ok']) {
+        /* Publishing is outside the DB transaction: put the old set back so a refused change never leaves
+         * the console showing records the DNS provider did not accept. */
+        try {
+            replace_records($domainId, $before);
+        } catch (Throwable $e) {
+            log_action('api_rollback_failed', 'domain', $domainId,
+                'Could not restore records after a failed publish: ' . mb_substr($e->getMessage(), 0, 200));
+        }
+        log_action('api_publish_failed', 'domain', $domainId,
+            'API publish failed for ' . (string)$domain['name'] . ': '
+            . mb_substr((string)($published['error'] ?? 'unknown'), 0, 200));
+
         return ['ok' => false, 'error' => 'publish_failed',
             'message' => (string)($published['error'] ?? 'publishing failed')];
     }
 
-    log_action('api_records', 'domain', (int)$domain['id'],
+    if (function_exists('drop_pending_changes')) {
+        try {
+            drop_pending_changes($domainId);
+        } catch (Throwable $e) {
+            // A stale pending request is worth noting, not worth failing the write over.
+        }
+    }
+
+    log_action('api_records', 'domain', $domainId,
         'API wrote ' . count($proposed) . ' record(s) for ' . (string)$domain['name']);
 
     return ['ok' => true, 'error' => '', 'message' => 'Saved and published.'];
