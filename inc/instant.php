@@ -133,15 +133,34 @@ function instant_short_error(string $error): string
 }
 
 /**
- * Classify a provider failure: "conflict" means the name can never be issued as asked (taken upstream,
- * reserved prefix, invalid value); everything else is treated as temporary (network, token, rate limit).
+ * Classify a provider failure.
+ *
+ * "conflict" is reserved for errors that unambiguously say the NAME cannot be issued as asked (taken
+ * upstream, a forbidden prefix, a duplicate name). Only these may reject and delete the reservation.
+ *
+ * Everything else - credentials, permissions, configuration, transport, rate limits, server errors and
+ * ambiguous validation messages - is "temporary": the name stays pending so the holder can retry after
+ * the operator repairs the provider. The old list treated words such as "invalid", "not allowed" and
+ * "reserved" as conflicts, which turned "Invalid API Token" into a lost name and a false "name taken".
+ * Record-level duplicates ("identical record already exists") are also temporary: the name itself is
+ * fine and the publisher should reconcile the record instead of discarding the reservation.
  */
 function instant_failure_kind(string $error): string
 {
     $low = strtolower($error);
+
+    /* A duplicate DNS record is a record problem, not a name conflict. */
+    foreach (['identical record', 'record already exists', 'record exists', 'record already in use'] as $needle) {
+        if (str_contains($low, $needle)) {
+            return 'temporary';
+        }
+    }
+
     foreach ([
-        'already registered', 'already exists', 'already taken', 'prefix forbidden', 'not allowed',
-        'reserved', 'invalid', 'not acceptable', 'duplicate',
+        'already registered', 'already exists', 'already taken', 'already in use',
+        'name exists', 'domain exists', 'prefix forbidden', 'reserved prefix', 'prefix is reserved',
+        'name is reserved', 'duplicate',
+        '已被注册', '已被占用', '已存在', '前缀禁止', '保留前缀', '已被使用', '名称已被',
     ] as $needle) {
         if (str_contains($low, $needle)) {
             return 'conflict';
@@ -149,6 +168,63 @@ function instant_failure_kind(string $error): string
     }
 
     return 'temporary';
+}
+
+/**
+ * Registration count limits for one request.
+ *
+ * instant_validate_new() uses it for immediate feedback, and instant_reserve() calls it AGAIN inside the
+ * transaction after locking the account row (and the client-IP lock), so two requests racing each other
+ * cannot both pass the quota, per-suffix, daily, hourly or per-IP checks.
+ *
+ * @return array<int, string> translated messages; empty when this account may register the name
+ */
+function instant_limit_errors(array $user, string $zoneName, ?array $zone = null): array
+{
+    if (function_exists('user_is_merchant') && user_is_merchant($user)) {
+        return [];   // merchants keep their unlimited allowance
+    }
+    if ($zone === null && function_exists('zone_by_name')) {
+        $zone = zone_by_name($zoneName);
+    }
+    $zone  = is_array($zone) ? $zone : [];
+    $email = (string)($user['email'] ?? '');
+    $errors = [];
+
+    $maxPerEmail = function_exists('zone_max_domains_per_email')
+        ? zone_max_domains_per_email($zone)
+        : 5;
+    if ($email !== '' && $maxPerEmail > 0
+        && function_exists('count_domains_for_email')
+        && count_domains_for_email($email, $zoneName) >= $maxPerEmail) {
+        $errors[] = t('val.limit_email', $maxPerEmail, $zoneName);
+    }
+
+    if ($email !== '' && function_exists('quota_for_email')) {
+        $quota = quota_for_email($email);
+        if (empty($quota['unlimited']) && ((int)$quota['used'] + 1) > (int)$quota['limit']) {
+            $errors[] = t('val.quota_exceeded', (string)$quota['limit'], (string)$quota['used']);
+        }
+    }
+
+    $perUserDay = function_exists('max_domains_per_user_per_day') ? max_domains_per_user_per_day() : 0;
+    if ($email !== '' && $perUserDay > 0 && function_exists('count_domains_for_user_today')
+        && count_domains_for_user_today($user) >= $perUserDay) {
+        $errors[] = t('val.limit_user_daily', (string)$perUserDay);
+    }
+
+    $perUserHour = function_exists('max_domains_per_user_per_hour') ? max_domains_per_user_per_hour() : 0;
+    if ($email !== '' && $perUserHour > 0 && function_exists('count_domains_for_user_last_hour')
+        && count_domains_for_user_last_hour($user) >= $perUserHour) {
+        $errors[] = t('val.limit_user_hourly', (string)$perUserHour);
+    }
+
+    $maxPerIp = max(1, (int)(function_exists('setting') ? setting('max_requests_per_ip_per_day', '5') : 5));
+    if (function_exists('count_requests_from_ip') && count_requests_from_ip(client_ip()) >= $maxPerIp) {
+        $errors[] = t('val.limit_ip');
+    }
+
+    return $errors;
 }
 
 /**
@@ -247,44 +323,10 @@ function instant_validate_new(array $post, array $user, array $zones, array &$er
 
     // ---- quotas and limits ----
     if ($errors === []) {
-        $email = (string)($user['email'] ?? '');
-        $fdMerchant = function_exists('user_is_merchant') && user_is_merchant($user);
-
-        /* Merchants are exempt from every registration count limit: unlimited names, no daily/hourly
-         * or per-address cap. Ordinary accounts keep all of the checks below exactly as they were. */
-        if (!$fdMerchant) {
-            $maxPerEmail = function_exists('zone_max_domains_per_email')
-                ? zone_max_domains_per_email($zone)
-                : 5;
-            if ($email !== '' && $maxPerEmail > 0
-                && function_exists('count_domains_for_email')
-                && count_domains_for_email($email, $zoneName) >= $maxPerEmail) {
-                $errors[] = t('val.limit_email', $maxPerEmail, $zoneName);
-            }
-
-            if ($email !== '' && function_exists('quota_for_email')) {
-                $quota = quota_for_email($email);
-                if (empty($quota['unlimited']) && ((int)$quota['used'] + 1) > (int)$quota['limit']) {
-                    $errors[] = t('val.quota_exceeded', (string)$quota['limit'], (string)$quota['used']);
-                }
-            }
-
-            $perUserDay = function_exists('max_domains_per_user_per_day') ? max_domains_per_user_per_day() : 0;
-            if ($email !== '' && $perUserDay > 0 && function_exists('count_domains_for_user_today')
-                && count_domains_for_user_today($user) >= $perUserDay) {
-                $errors[] = t('val.limit_user_daily', (string)$perUserDay);
-            }
-
-            $perUserHour = function_exists('max_domains_per_user_per_hour') ? max_domains_per_user_per_hour() : 0;
-            if ($email !== '' && $perUserHour > 0 && function_exists('count_domains_for_user_last_hour')
-                && count_domains_for_user_last_hour($user) >= $perUserHour) {
-                $errors[] = t('val.limit_user_hourly', (string)$perUserHour);
-            }
-
-            $maxPerIp = max(1, (int)(function_exists('setting') ? setting('max_requests_per_ip_per_day', '5') : 5));
-            if (function_exists('count_requests_from_ip') && count_requests_from_ip(client_ip()) >= $maxPerIp) {
-                $errors[] = t('val.limit_ip');
-            }
+        /* Merchants are exempt from every registration count limit; ordinary accounts keep all checks.
+         * The same helper runs again inside instant_reserve() under lock. */
+        foreach (instant_limit_errors($user, $zoneName, $zone) as $limitError) {
+            $errors[] = $limitError;
         }
     }
 
@@ -327,75 +369,123 @@ function instant_reserve(array $user, array $validated): array
         return ['ok' => false, 'domain_id' => 0, 'error' => t('val.throttled')];
     }
 
-    $domainId = 0;
+    /* The e-mail lock serialises one account. The per-IP allowance is shared by every account using the
+     * same address, so it needs its own lock; otherwise two different accounts behind one IP could both
+     * pass count_requests_from_ip() and exceed the limit together. */
+    $ipKey    = '';
+    $clientIp = client_ip();
+    if ($clientIp !== '') {
+        $ipKey = 'fd:new-ip:' . $clientIp;
+        if (!instant_lock($ipKey, 2)) {
+            instant_unlock($key);
 
+            return ['ok' => false, 'domain_id' => 0, 'error' => t('val.throttled')];
+        }
+    }
+
+    $attempts = 3;
     try {
-        $pdo = db();
-        $pdo->beginTransaction();
+        for ($attempt = 1; $attempt <= $attempts; $attempt++) {
+            $pdo = db();
+            try {
+                $pdo->beginTransaction();
 
-        // Serialise this account's quota: two clicks at once must not both pass the limit check.
-        $pdo->prepare('SELECT id FROM users WHERE id = ? FOR UPDATE')->execute([(int)$user['id']]);
+                // Serialise this account's quota, then re-check every count while holding the row lock.
+                // The pre-lock check in instant_validate_new() is only for fast feedback.
+                $pdo->prepare('SELECT id FROM users WHERE id = ? FOR UPDATE')->execute([(int)$user['id']]);
+                $limitErrors = instant_limit_errors($user, $zoneName);
+                if ($limitErrors !== []) {
+                    if ($pdo->inTransaction()) {
+                        $pdo->rollBack();
+                    }
 
-        $email = (string)($user['email'] ?? '');
-        $fdExpiry = function_exists('renewal_expiry_for_user') ? renewal_expiry_for_user($user) : null;
-        $reuse = $validated['reuse'];
+                    return ['ok' => false, 'domain_id' => 0, 'error' => implode(' ', $limitErrors)];
+                }
 
-        if ($reuse !== null) {
-            $domainId = (int)$reuse['id'];
-            if (function_exists('drop_pending_changes')) {
-                drop_pending_changes($domainId);
+                $domainId = 0;
+                $email = (string)($user['email'] ?? '');
+                $fdExpiry = function_exists('renewal_expiry_for_user') ? renewal_expiry_for_user($user) : null;
+                $reuse = $validated['reuse'];
+
+                if ($reuse !== null) {
+                    $domainId = (int)$reuse['id'];
+                    if (function_exists('drop_pending_changes')) {
+                        drop_pending_changes($domainId);
+                    }
+                    db_query(
+                        "UPDATE domains SET name = ?, label = ?, zone = ?, language = ?, reserved = 0, proxied = 0,
+                            status = 'pending', request_code = ?, registrant_name = ?, registrant_email = ?,
+                            organization = NULL, country = NULL, justification = NULL, admin_note = NULL,
+                            public_note = NULL, decided_at = NULL, decided_by = NULL, created_ip = ?,
+                            created_at = NOW(), updated_at = NOW(), provider_ref = NULL, provider_owned = 0,
+                            expires_at = ?, renewed_at = NULL, renew_count = 0, renewal_notices = ''
+                         WHERE id = ?",
+                        [
+                            $name, $label, $zoneName, lang(), generate_request_code(),
+                            (string)($user['username'] ?? ''), $email, client_ip(), $fdExpiry, $domainId,
+                        ]
+                    );
+                } else {
+                    $pdo->prepare(
+                        "INSERT INTO domains (name, label, zone, language, reserved, proxied, status, request_code,
+                            registrant_name, registrant_email, created_ip, created_at, updated_at, expires_at)
+                         VALUES (?, ?, ?, ?, 0, 0, 'pending', ?, ?, ?, ?, NOW(), NOW(), ?)"
+                    )->execute([
+                        $name, $label, $zoneName, lang(), generate_request_code(),
+                        (string)($user['username'] ?? ''), $email, client_ip(), $fdExpiry,
+                    ]);
+                    $domainId = (int)$pdo->lastInsertId();
+                }
+
+                replace_records($domainId, (array)$validated['records']);
+                $pdo->commit();
+
+                return ['ok' => true, 'domain_id' => $domainId, 'error' => ''];
+            } catch (Throwable $e) {
+                try {
+                    if (db()->inTransaction()) {
+                        db()->rollBack();
+                    }
+                } catch (Throwable $ignored) {
+                }
+
+                $mysqlErr = $e instanceof PDOException ? (int)($e->errorInfo[1] ?? 0) : 0;
+                $sqlState = $e instanceof PDOException
+                    ? (string)($e->errorInfo[0] ?? $e->getCode())
+                    : '';
+                $deadlock = in_array($mysqlErr, [1213, 1205], true)
+                    || $sqlState === '40001'
+                    || stripos($e->getMessage(), 'deadlock') !== false
+                    || stripos($e->getMessage(), 'lock wait timeout') !== false;
+                if ($deadlock && $attempt < $attempts) {
+                    log_action('instant_reserve_deadlock', 'domain', null,
+                        $name . ': attempt ' . $attempt . ' from ' . $clientIp);
+                    usleep(random_int(20000, 80000) * $attempt);
+                    continue;
+                }
+
+                $dup = $e instanceof PDOException
+                    && ((int)($e->errorInfo[1] ?? 0) === 1062
+                        || stripos($e->getMessage(), 'Duplicate entry') !== false
+                        || (string)$e->getCode() === '23000');
+                if ($dup) {
+                    log_action('instant_name_race', 'domain', null, $name . ' from ' . $clientIp);
+
+                    return ['ok' => false, 'domain_id' => 0, 'error' => t('val.dup_race', $name)];
+                }
+
+                log_action('instant_reserve_failed', 'domain', null,
+                    $name . ': ' . mb_substr($e->getMessage(), 0, 200));
+
+                return ['ok' => false, 'domain_id' => 0, 'error' => t('val.save_error')];
             }
-            db_query(
-                "UPDATE domains SET name = ?, label = ?, zone = ?, language = ?, reserved = 0, proxied = 0,
-                    status = 'pending', request_code = ?, registrant_name = ?, registrant_email = ?,
-                    organization = NULL, country = NULL, justification = NULL, admin_note = NULL,
-                    public_note = NULL, decided_at = NULL, decided_by = NULL, created_ip = ?,
-                    created_at = NOW(), updated_at = NOW(), provider_ref = NULL, provider_owned = 0,
-                    expires_at = ?, renewed_at = NULL, renew_count = 0, renewal_notices = ''
-                 WHERE id = ?",
-                [
-                    $name, $label, $zoneName, lang(), generate_request_code(),
-                    (string)($user['username'] ?? ''), $email, client_ip(), $fdExpiry, $domainId,
-                ]
-            );
-        } else {
-            $pdo->prepare(
-                "INSERT INTO domains (name, label, zone, language, reserved, proxied, status, request_code,
-                    registrant_name, registrant_email, created_ip, created_at, updated_at, expires_at)
-                 VALUES (?, ?, ?, ?, 0, 0, 'pending', ?, ?, ?, ?, NOW(), NOW(), ?)"
-            )->execute([
-                $name, $label, $zoneName, lang(), generate_request_code(),
-                (string)($user['username'] ?? ''), $email, client_ip(), $fdExpiry,
-            ]);
-            $domainId = (int)$pdo->lastInsertId();
         }
-
-        replace_records($domainId, (array)$validated['records']);
-        $pdo->commit();
-
-        return ['ok' => true, 'domain_id' => $domainId, 'error' => ''];
-    } catch (Throwable $e) {
-        try {
-            if (db()->inTransaction()) {
-                db()->rollBack();
-            }
-        } catch (Throwable $ignored) {
-        }
-
-        $dup = $e instanceof PDOException
-            && ((int)($e->errorInfo[1] ?? 0) === 1062
-                || stripos($e->getMessage(), 'Duplicate entry') !== false
-                || (string)$e->getCode() === '23000');
-        if ($dup) {
-            log_action('instant_name_race', 'domain', null, $name . ' from ' . client_ip());
-
-            return ['ok' => false, 'domain_id' => 0, 'error' => t('val.dup_race', $name)];
-        }
-
-        log_action('instant_reserve_failed', 'domain', null, $name . ': ' . mb_substr($e->getMessage(), 0, 200));
 
         return ['ok' => false, 'domain_id' => 0, 'error' => t('val.save_error')];
     } finally {
+        if ($ipKey !== '') {
+            instant_unlock($ipKey);
+        }
         instant_unlock($key);
     }
 }

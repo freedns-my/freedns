@@ -219,13 +219,24 @@ function domain_reject_delete(int $domainId, string $actor = 'system'): array
     $owned  = (int)($domain['provider_owned'] ?? 0) === 1;
     $errors = [];
 
-    // Best-effort provider cleanup. A pending/rejected name normally has no allocation, so this is skipped.
+    // Best-effort provider cleanup. DNSHE allocates a subdomain object, so only our own allocation is
+    // deleted there. Spaceship, ANYNS and Cloudflare publish records by name, and they keep no
+    // provider_ref/provider_owned marker: always ask them to remove the records for this name, even when
+    // the markers are empty (for example after a partial publish or a name that was only active upstream).
     try {
-        if ($owned && $ref > 0 && function_exists('dnshe_request') && function_exists('publish_provider')
-            && publish_provider($zone) === 'dnshe') {
-            $answer = dnshe_request('subdomains', 'delete', ['subdomain_id' => $ref], 'POST', $zone);
-            if (empty($answer['ok']) && (int)($answer['status'] ?? 0) !== 404) {
-                $errors[] = 'provider: ' . (string)($answer['error'] ?? 'unknown');
+        $provider = function_exists('publish_provider') ? publish_provider($zone) : '';
+        if ($provider === 'dnshe') {
+            if ($owned && $ref > 0 && function_exists('dnshe_request')) {
+                $answer = dnshe_request('subdomains', 'delete', ['subdomain_id' => $ref], 'POST', $zone);
+                if (empty($answer['ok']) && (int)($answer['status'] ?? 0) !== 404) {
+                    $errors[] = 'provider: ' . (string)($answer['error'] ?? 'unknown');
+                }
+            }
+        } elseif (in_array($provider, ['spaceship', 'anyns', 'cloudflare'], true)
+            && function_exists('publish_remove_domain')) {
+            $removed = publish_remove_domain($id, $zone, true);
+            if (empty($removed['ok'])) {
+                $errors[] = 'provider: ' . (string)($removed['error'] ?? 'unknown');
             }
         } elseif (function_exists('publish_remove_domain') && ($ref > 0 || $owned)) {
             $removed = publish_remove_domain($id, $zone, true);

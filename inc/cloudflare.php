@@ -332,13 +332,161 @@ function cf_sync_domain(int $domainId, string $name, string $zoneName, array $re
         ];
     }
 
-    $existing = [];
-    foreach (cf_mapped_records($domainId) as $row) {
-        // The name is part of the key: renaming a domain moves its records instead of keeping them.
-        $existing[strtolower((string)$row['fqdn']) . '|' . strtoupper((string)$row['type']) . '|' . (string)$row['value']] = $row;
+    /* What the registry remembers writing. Only these rows are ever deleted, so records added by hand
+     * in the Cloudflare dashboard stay untouched (upgrade-cloudflare.sql promises exactly that). */
+    $mapped = cf_mapped_records($domainId);
+    $mappedByKey = [];
+    foreach ($mapped as $row) {
+        $fqdn = strtolower((string)($row['fqdn'] ?? cf_fqdn($name, (string)($row['sub'] ?? ''))));
+        $key  = $fqdn . '|' . strtoupper((string)($row['type'] ?? '')) . '|' . (string)($row['value'] ?? '');
+        $mappedByKey[$key] = [
+            'remote_id' => (string)($row['remote_id'] ?? ''),
+            'fqdn'      => $fqdn,
+            'sub'       => (string)($row['sub'] ?? ''),
+            'type'      => strtoupper((string)($row['type'] ?? '')),
+            'value'     => (string)($row['value'] ?? ''),
+            'proxied'   => (int)($row['proxied'] ?? 0),
+            'ttl'       => (int)($row['ttl'] ?? 0),
+        ];
     }
 
-    $rows = [];
+    $wantedKeys = [];
+    foreach ($desired as $record) {
+        $wantedKeys[strtolower($record['fqdn']) . '|' . $record['type'] . '|' . $record['value']] = true;
+    }
+    $extraMapped = [];
+    foreach ($mappedByKey as $key => $row) {
+        if (!isset($wantedKeys[$key]) && $row['remote_id'] !== '') {
+            $extraMapped[$key] = $row;
+        }
+    }
+
+    /* Existing records are read from Cloudflare first: after a partial failure (or a crash before the
+     * mapping was stored) the remote copy is the only reliable source of the remote ids. If listing is
+     * not permitted by the token, fall back to the local mapping so publishing still works. */
+    $existing = [];
+    $remote   = cf_records_under_name($zoneName, $name);
+    if (!empty($remote['ok'])) {
+        foreach ($remote['records'] as $row) {
+            $key = strtolower((string)$row['fqdn']) . '|' . strtoupper((string)$row['type']) . '|' . (string)$row['value'];
+            $existing[$key] = [
+                'remote_id' => (string)$row['remote_id'],
+                'fqdn'      => (string)$row['fqdn'],
+                'sub'       => (string)$row['sub'],
+                'type'      => strtoupper((string)$row['type']),
+                'value'     => (string)$row['value'],
+                'proxied'   => (int)$row['proxied'],
+                'ttl'       => (int)$row['ttl'],
+            ];
+        }
+        /* The `name` filter is documented to match the apex, but not every API version returns child
+         * names with it. Ask once per desired child name so a sub-record left by a partial publish is
+         * always found and adopted rather than created twice. */
+        foreach (array_unique(array_map(static fn(array $r): string => (string)$r['fqdn'], $desired)) as $fqdn) {
+            if (strcasecmp($fqdn, $name) === 0) {
+                continue;
+            }
+            $child = cf_records_under_name($zoneName, $fqdn);
+            if (empty($child['ok'])) {
+                continue;
+            }
+            foreach ($child['records'] as $row) {
+                $key = strtolower((string)$row['fqdn']) . '|' . strtoupper((string)$row['type']) . '|' . (string)$row['value'];
+                if (!isset($existing[$key])) {
+                    $existing[$key] = [
+                        'remote_id' => (string)$row['remote_id'],
+                        'fqdn'      => (string)$row['fqdn'],
+                        'sub'       => (string)$row['sub'],
+                        'type'      => strtoupper((string)$row['type']),
+                        'value'     => (string)$row['value'],
+                        'proxied'   => (int)$row['proxied'],
+                        'ttl'       => (int)$row['ttl'],
+                    ];
+                }
+            }
+        }
+    } else {
+        $log[] = 'listing existing records failed, using the local mapping: ' . (string)$remote['error'];
+        foreach ($mappedByKey as $key => $row) {
+            if ($row['remote_id'] !== '') {
+                $existing[$key] = $row;
+            }
+        }
+    }
+
+    $rows    = [];
+    $created = [];
+    $updated = [];
+    $deleted = [];
+
+    /* A failed attempt must not leave half a record set behind. Delete what this attempt created, restore
+     * what it deleted and put back the proxy flags it changed (all best effort; the error reports any
+     * cleanup item that could not be undone). The next call reconciles from the remote state again. */
+    $rollback = static function (string $error) use (
+        &$result, &$log, &$rows, &$created, &$updated, &$deleted, $zoneId, $token, $name, $ttl
+    ): array {
+        foreach ($created as $row) {
+            $response = cf_request(
+                'DELETE',
+                '/zones/' . rawurlencode($zoneId) . '/dns_records/' . rawurlencode((string)$row['remote_id']),
+                null,
+                $token
+            );
+            $log[] = 'ROLLBACK DELETE ' . $row['fqdn'] . ' ' . $row['type'] . ': '
+                . (($response['ok'] || (int)($response['status'] ?? 0) === 404) ? 'ok' : $response['error']);
+            if (!$response['ok'] && (int)($response['status'] ?? 0) !== 404) {
+                $error .= '; could not remove newly created ' . $row['fqdn'] . ' (' . $row['type'] . '): '
+                    . $response['error'];
+            }
+        }
+        foreach ($deleted as $row) {
+            $response = cf_request(
+                'POST',
+                '/zones/' . rawurlencode($zoneId) . '/dns_records',
+                cf_record_payload(
+                    $name,
+                    (string)$row['sub'],
+                    (string)$row['type'],
+                    (string)$row['value'],
+                    (int)($row['ttl'] ?? 0) > 0 ? (int)$row['ttl'] : $ttl,
+                    (bool)($row['proxied'] ?? 0)
+                ),
+                $token
+            );
+            $log[] = 'ROLLBACK RESTORE ' . $row['fqdn'] . ' ' . $row['type'] . ': '
+                . ($response['ok'] ? 'ok' : $response['error']);
+            if (!$response['ok']) {
+                $error .= '; could not restore ' . $row['fqdn'] . ' (' . $row['type'] . '): ' . $response['error'];
+            }
+        }
+        foreach ($updated as $row) {
+            $response = cf_request(
+                'PATCH',
+                '/zones/' . rawurlencode($zoneId) . '/dns_records/' . rawurlencode((string)$row['remote_id']),
+                cf_record_payload(
+                    $name,
+                    (string)$row['sub'],
+                    (string)$row['type'],
+                    (string)$row['value'],
+                    (int)($row['ttl'] ?? 0) > 0 ? (int)$row['ttl'] : $ttl,
+                    (bool)($row['original_proxied'] ?? 0)
+                ),
+                $token
+            );
+            $log[] = 'ROLLBACK PATCH ' . $row['fqdn'] . ' ' . $row['type'] . ': '
+                . ($response['ok'] ? 'ok' : $response['error']);
+            if (!$response['ok']) {
+                $error .= '; could not restore the proxy flag of ' . $row['fqdn'] . ' (' . $row['type'] . '): '
+                    . $response['error'];
+            }
+        }
+        $result['ok']    = false;
+        $result['error'] = $error;
+        $result['rows']  = [];
+        $result['log']   = $log;
+
+        return $result;
+    };
 
     // 1. create what is missing, update what changed its proxy flag
     foreach ($desired as $record) {
@@ -346,6 +494,10 @@ function cf_sync_domain(int $domainId, string $name, string $zoneName, array $re
 
         if (isset($existing[$key])) {
             $row = $existing[$key];
+            if ($row['remote_id'] === '') {
+                return $rollback('Cloudflare reported ' . $record['fqdn'] . ' (' . $record['type']
+                    . ') without an identifier.');
+            }
             if ((int)$row['proxied'] !== $record['proxied']) {
                 $response = cf_request(
                     'PATCH',
@@ -355,30 +507,30 @@ function cf_sync_domain(int $domainId, string $name, string $zoneName, array $re
                 );
                 $log[] = 'PATCH ' . $record['fqdn'] . ' ' . $record['type'] . ': ' . ($response['ok'] ? 'ok' : $response['error']);
                 if (!$response['ok']) {
-                    $result['error'] = 'Updating ' . $record['fqdn'] . ' (' . $record['type'] . ') failed: ' . $response['error'];
-                    $result['log']   = $log;
-
-                    return $result;
+                    return $rollback('Updating ' . $record['fqdn'] . ' (' . $record['type'] . ') failed: ' . $response['error']);
                 }
+                $updated[] = [
+                    'remote_id'        => (string)$row['remote_id'],
+                    'fqdn'             => $record['fqdn'],
+                    'sub'              => $record['sub'],
+                    'type'             => $record['type'],
+                    'value'            => $record['value'],
+                    'ttl'              => (int)($row['ttl'] ?? 0),
+                    'original_proxied' => (int)$row['proxied'],
+                ];
                 $result['updated']++;
-                $rows[] = [
-                    'remote_id' => (string)$row['remote_id'],
-                    'fqdn'      => $record['fqdn'],
-                    'sub'       => $record['sub'],
-                    'type'      => $record['type'],
-                    'value'     => $record['value'],
-                    'proxied'   => $record['proxied'],
-                ];
+                $proxiedOut = $record['proxied'];
             } else {
-                $rows[] = [
-                    'remote_id' => (string)$row['remote_id'],
-                    'fqdn'      => $record['fqdn'],
-                    'sub'       => $record['sub'],
-                    'type'      => $record['type'],
-                    'value'     => $record['value'],
-                    'proxied'   => (int)$row['proxied'],
-                ];
+                $proxiedOut = (int)$row['proxied'];
             }
+            $rows[] = [
+                'remote_id' => (string)$row['remote_id'],
+                'fqdn'      => $record['fqdn'],
+                'sub'       => $record['sub'],
+                'type'      => $record['type'],
+                'value'     => $record['value'],
+                'proxied'   => $proxiedOut,
+            ];
             unset($existing[$key]);
             continue;
         }
@@ -391,22 +543,48 @@ function cf_sync_domain(int $domainId, string $name, string $zoneName, array $re
         );
         $log[] = 'POST ' . $record['fqdn'] . ' ' . $record['type'] . ': ' . ($response['ok'] ? 'ok' : $response['error']);
         if (!$response['ok']) {
-            $result['error'] = 'Creating ' . $record['fqdn'] . ' (' . $record['type'] . ') failed: ' . $response['error'];
-            $result['log']   = $log;
+            /* A record with the same fqdn/type/value appeared between our list and this POST (or the list
+             * was not permitted): find it and adopt its id instead of failing the whole publish. */
+            $adopted = false;
+            if (stripos((string)$response['error'], 'already exists') !== false
+                || stripos((string)$response['error'], 'identical record') !== false) {
+                $again = cf_records_under_name($zoneName, $record['fqdn']);
+                if (!empty($again['ok'])) {
+                    foreach ($again['records'] as $row) {
+                        if (strtolower((string)$row['fqdn']) === strtolower($record['fqdn'])
+                            && strtoupper((string)$row['type']) === $record['type']
+                            && (string)$row['value'] === $record['value']
+                            && (string)$row['remote_id'] !== '') {
+                            $rows[] = [
+                                'remote_id' => (string)$row['remote_id'],
+                                'fqdn'      => $record['fqdn'],
+                                'sub'       => $record['sub'],
+                                'type'      => $record['type'],
+                                'value'     => $record['value'],
+                                'proxied'   => (int)$row['proxied'],
+                            ];
+                            $log[] = 'ADOPT ' . $record['fqdn'] . ' ' . $record['type'] . ' (' . $row['remote_id'] . ')';
+                            $adopted = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if ($adopted) {
+                unset($existing[$key]);
+                continue;
+            }
 
-            return $result;
+            return $rollback('Creating ' . $record['fqdn'] . ' (' . $record['type'] . ') failed: ' . $response['error']);
         }
 
         $remoteId = (string)($response['data']['result']['id'] ?? '');
         if ($remoteId === '') {
-            $result['error'] = 'Cloudflare accepted ' . $record['fqdn'] . ' without returning an identifier.';
-            $result['log']   = $log;
-
-            return $result;
+            return $rollback('Cloudflare accepted ' . $record['fqdn'] . ' without returning an identifier.');
         }
 
         $result['created']++;
-        $rows[] = [
+        $createdRow = [
             'remote_id' => $remoteId,
             'fqdn'      => $record['fqdn'],
             'sub'       => $record['sub'],
@@ -414,10 +592,12 @@ function cf_sync_domain(int $domainId, string $name, string $zoneName, array $re
             'value'     => $record['value'],
             'proxied'   => $record['proxied'],
         ];
+        $created[] = $createdRow;
+        $rows[] = $createdRow;
     }
 
-    // 2. delete what is no longer wanted
-    foreach ($existing as $row) {
+    // 2. delete only what the registry itself wrote and no longer wants
+    foreach ($extraMapped as $row) {
         $response = cf_request(
             'DELETE',
             '/zones/' . rawurlencode($zoneId) . '/dns_records/' . rawurlencode((string)$row['remote_id']),
@@ -426,10 +606,10 @@ function cf_sync_domain(int $domainId, string $name, string $zoneName, array $re
         );
         $log[] = 'DELETE ' . (string)$row['sub'] . ' ' . (string)$row['type'] . ': ' . ($response['ok'] ? 'ok' : $response['error']);
         if (!$response['ok'] && (int)$response['status'] !== 404) {
-            $result['error'] = 'Removing the old record ' . (string)$row['value'] . ' failed: ' . $response['error'];
-            $result['log']   = $log;
-
-            return $result;
+            return $rollback('Removing the old record ' . (string)$row['value'] . ' failed: ' . $response['error']);
+        }
+        if ($response['ok']) {
+            $deleted[] = $row;
         }
         $result['deleted']++;
     }
@@ -453,28 +633,98 @@ function cf_remove_domain(int $domainId, string $zoneName): array
         return $result;
     }
 
-    $rows = cf_mapped_records($domainId);
-    if ($rows === []) {
+    $zoneId = cf_zone_id($zoneName);
+    $token = cf_zone_token($zoneName);
+    $mapped = cf_mapped_records($domainId);
+
+    /* Targets are the rows the registry mapped, plus remote records that match the name's stored record
+     * set. The second part cleans up a publish that failed before its mapping was written; it never
+     * touches unrelated records added by hand in the Cloudflare dashboard. */
+    $targets = [];
+    foreach ($mapped as $row) {
+        $remoteId = (string)($row['remote_id'] ?? '');
+        if ($remoteId !== '') {
+            $targets[$remoteId] = [
+                'remote_id' => $remoteId,
+                'fqdn'      => (string)($row['fqdn'] ?? ''),
+                'sub'       => (string)($row['sub'] ?? ''),
+                'type'      => strtoupper((string)($row['type'] ?? '')),
+                'value'     => (string)($row['value'] ?? ''),
+            ];
+        }
+    }
+
+    $domain = db_one('SELECT name FROM domains WHERE id = ?', [$domainId]);
+    $name   = $domain === null ? '' : strtolower(rtrim(trim((string)$domain['name']), '.'));
+    if ($name !== '' && $zoneId !== '' && $token !== '') {
+        $remote = cf_records_under_name($zoneName, $name);
+        if (!empty($remote['ok'])) {
+            $wanted = [];
+            foreach ((array)domain_records($domainId) as $record) {
+                $sub = trim((string)($record['sub'] ?? ''));
+                $key = strtolower(cf_fqdn($name, $sub)) . '|' . strtoupper((string)($record['type'] ?? ''))
+                    . '|' . (string)($record['value'] ?? '');
+                $wanted[$key] = true;
+                /* Ask for the full child name too, in case the apex query did not return children. */
+                if ($sub !== '') {
+                    $child = cf_records_under_name($zoneName, cf_fqdn($name, $sub));
+                    if (!empty($child['ok'])) {
+                        foreach ($child['records'] as $row) {
+                            $rk = strtolower((string)$row['fqdn']) . '|' . strtoupper((string)$row['type'])
+                                . '|' . (string)$row['value'];
+                            if (isset($wanted[$rk]) && (string)$row['remote_id'] !== '') {
+                                $targets[(string)$row['remote_id']] = [
+                                    'remote_id' => (string)$row['remote_id'],
+                                    'fqdn'      => (string)$row['fqdn'],
+                                    'sub'       => (string)$row['sub'],
+                                    'type'      => strtoupper((string)$row['type']),
+                                    'value'     => (string)$row['value'],
+                                ];
+                            }
+                        }
+                    }
+                }
+            }
+            foreach ($remote['records'] as $row) {
+                $rk = strtolower((string)$row['fqdn']) . '|' . strtoupper((string)$row['type'])
+                    . '|' . (string)$row['value'];
+                if (isset($wanted[$rk]) && (string)$row['remote_id'] !== '') {
+                    $targets[(string)$row['remote_id']] = [
+                        'remote_id' => (string)$row['remote_id'],
+                        'fqdn'      => (string)$row['fqdn'],
+                        'sub'       => (string)$row['sub'],
+                        'type'      => strtoupper((string)$row['type']),
+                        'value'     => (string)$row['value'],
+                    ];
+                }
+            }
+        } elseif ($targets === []) {
+            $result['error'] = 'Could not list Cloudflare records for ' . $name . ': ' . (string)$remote['error'];
+
+            return $result;
+        } else {
+            $result['log'][] = 'listing Cloudflare records failed; removing mapped rows only: ' . (string)$remote['error'];
+        }
+    }
+
+    if ($targets === []) {
         $result['ok'] = true;
 
         return $result;
     }
 
-    $zoneId = cf_zone_id($zoneName);
     if ($zoneId === '') {
         $result['error'] = 'No Cloudflare zone id is set for ' . $zoneName . '.';
 
         return $result;
     }
-
-    $token = cf_zone_token($zoneName);
     if ($token === '') {
         $result['error'] = 'No Cloudflare API token is configured for ' . $zoneName . '.';
 
         return $result;
     }
 
-    foreach ($rows as $row) {
+    foreach ($targets as $row) {
         $response = cf_request(
             'DELETE',
             '/zones/' . rawurlencode($zoneId) . '/dns_records/' . rawurlencode((string)$row['remote_id']),
@@ -628,6 +878,68 @@ function cf_name_records(string $zoneName, string $fqdn): array
             'proxied' => !empty($item['proxied']) ? 1 : 0,
         ];
     }
+
+    return $result;
+}
+
+/**
+ * Every Cloudflare record at or below one full name, with the remote id and the local sub-name.
+ *
+ * Cloudflare's `name` filter matches the apex and its child names, so one query gives us both the apex
+ * records and every sub-record. The publisher uses this as the source of truth: a retry after a partial
+ * failure can adopt records that already exist instead of POSTing duplicates, and it can remove records
+ * that are no longer wanted (including leftovers from an earlier failed publish).
+ *
+ * @return array{ok: bool, error: string, records: array<int, array{remote_id: string, fqdn: string, sub: string, type: string, value: string, proxied: int, ttl: int}>}
+ */
+function cf_records_under_name(string $zoneName, string $name): array
+{
+    $result = ['ok' => true, 'error' => '', 'records' => []];
+
+    $zoneId = cf_zone_id($zoneName);
+    $token  = cf_zone_token($zoneName);
+    if ($zoneId === '' || $token === '') {
+        return ['ok' => false, 'error' => 'Cloudflare is not configured for ' . $zoneName . '.', 'records' => []];
+    }
+
+    $name = strtolower(rtrim(trim($name), '.'));
+    if ($name === '') {
+        return ['ok' => false, 'error' => 'The name is empty.', 'records' => []];
+    }
+
+    $records = [];
+    $page    = 1;
+    do {
+        $response = cf_request(
+            'GET',
+            '/zones/' . rawurlencode($zoneId) . '/dns_records?per_page=100&page=' . $page
+                . '&name=' . rawurlencode($name),
+            null,
+            $token
+        );
+        if (!$response['ok']) {
+            return ['ok' => false, 'error' => (string)$response['error'], 'records' => []];
+        }
+        foreach ((array)($response['data']['result'] ?? []) as $item) {
+            $fqdn = strtolower(rtrim((string)($item['name'] ?? ''), '.'));
+            if ($fqdn !== $name && !str_ends_with($fqdn, '.' . $name)) {
+                continue;
+            }
+            $records[] = [
+                'remote_id' => (string)($item['id'] ?? ''),
+                'fqdn'      => $fqdn,
+                'sub'       => $fqdn === $name ? '' : substr($fqdn, 0, -(strlen($name) + 1)),
+                'type'      => strtoupper((string)($item['type'] ?? '')),
+                'value'     => (string)($item['content'] ?? ''),
+                'proxied'   => !empty($item['proxied']) ? 1 : 0,
+                'ttl'       => (int)($item['ttl'] ?? 0),
+            ];
+        }
+        $pages = (int)($response['data']['result_info']['total_pages'] ?? 1);
+        $page++;
+    } while ($page <= min(10, max(1, $pages)));
+
+    $result['records'] = $records;
 
     return $result;
 }

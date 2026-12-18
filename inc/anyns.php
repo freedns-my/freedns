@@ -516,13 +516,16 @@ function anyns_remove_domain(int $domainId, string $zoneName, bool $releaseName 
         return ['ok' => false, 'error' => 'Unknown domain.'];
     }
     $rel  = anyns_relative_name((string)$domain['name'], $zoneName);
-    $list = anyns_list_records($zoneName, $rel);
+    /* Read the whole zone: the name filter is a search and may not return every child record, and a
+     * rejected name must lose both its apex records and everything below it (www.name, ...). */
+    $list = anyns_list_records($zoneName);
     if (!$list['ok']) {
         return ['ok' => false, 'error' => (string)$list['error']];
     }
     $ids = [];
     foreach ($list['records'] as $r) {
-        if (strcasecmp(anyns_relative_name((string)$r['name'], $zoneName), $rel) === 0) {
+        $owner = strtolower(anyns_relative_name((string)$r['name'], $zoneName));
+        if ($owner === $rel || ($rel !== '@' && str_ends_with($owner, '.' . $rel))) {
             $ids[] = (string)$r['id'];
         }
     }
