@@ -7,7 +7,7 @@
 
 ---
 
-## V383（未发布）—— Zerexa Domains 接入 + 通过 Zerexa 登录
+## V383（未发布）—— Zerexa Domains 接入 + 通过 Zerexa 登录 + 新用户配额/永久后缀调整
 
 - **新增**
   - `inc/zerexa.php`：Zerexa 合作商 API（`/api/freednsmy/*`）客户端、注册幂等、Zerexa DNS 记录同步与回读校验、NS 委派、删除/暂停、`fj.kg` 终身名额台账、根后缀导入与只读连接测试。
@@ -21,9 +21,13 @@
   - 记录类型按服务商过滤；MX/SRV/CAA 适配 Zerexa 字段；TTL 60–86400、最多 200 条；同步后回读校验并重试。
   - 首页/后缀目录/WHOIS/登录页展示 Zerexa 标签；`inc/partners-blurbs.php` 更新 fj.kg 政策文案。
   - 后缀选择按服务商分组（FreeDNS / DNSHE / Zerexa Domains）；英雄区示例随下拉联动；Zerexa 27 个后缀仅开放 11 个标准 DNS 根（其它第三方、Handshake、超长后缀默认关闭，可在后台重新开启），首页目录隐藏已关闭的 Zerexa 后缀。
+  - 新用户注册配额从 3 个提高到 10 个：`quota_per_email=10`、`quota_new_user_limit=10`，并同步更新公告、配额商店/升级页文案及后台配置项（`admin/settings.php`、`admin/shop.php`）。
+  - `new.tg`、`bbroot.com`、`ccwu.cc` 三个后缀下的域名无论新老账号均永久有效：新增 `permanent_zones` 设置和 `renewal_permanent_zones()` / `renewal_zone_is_permanent()`；新注册走 `renewal_expiry_for_user($user, $zone)` 返回无到期日，`renewal_apply_legacy_policy()` 会排除这三个后缀并清除其续期提示；现有 223 个 active 域名已全部转为永久（`expires_at=NULL`，`renewal_notices=''`）。
+  - `nl0.net` 的 DNSHE 保留前缀域名 `qq.nl0.net`、`alidnscheck.nl0.net` 已置为 `suspended`（本地记录清空、备份写入 `admin_note`/审计），已发给持有人的站内信同步改为“已暂停、记录已移除”。
 - **删除**：—
 - **修复**
   - DNSHE：MX 记录改为把优先级与目标主机分开提交（`priority` + `content`），回读时按目标主机匹配；修复此前 DNSHE 后缀的 MX 记录一直无法发布、`dns_records` 中 0 条 MX 的问题。已在 nl0.net / is.nl0.net 实测通过。
+  - 修复 `renewal_apply_legacy_policy()` 中按 `LOWER(u.email_lower)` 联表的慢查询（改为 `EXISTS`），避免后台“Apply the policy cutoff now”长时间阻塞；已用事务回滚验证结果一致（约 10 秒）。
 
 ## V1 —— vc.ci → freedns.my 品牌迁移
 
