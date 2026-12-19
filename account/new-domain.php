@@ -308,21 +308,33 @@ if ($zoneName !== '' && isset($zones[$zoneName]) && function_exists('zone_max_do
             <input id="label" name="label" type="text" value="<?= h((string)$values['label']) ?>"
                    maxlength="63" autocomplete="off" spellcheck="false" required
                    pattern="[A-Za-z0-9-]+" placeholder="yourname">
+            <?php
+              $zoneGroups = ['freedns' => '', 'dnshe' => '', 'zerexa' => ''];
+              foreach ($zones as $name => $zone) {
+                  $zoneOwner = function_exists('zone_public_owner') ? zone_public_owner((string)$name) : ((int)($zone['third_party'] ?? 0) === 1 ? 'third_party' : 'freedns');
+                  $zoneTag = '';
+                  if ($zoneOwner === 'zerexa') {
+                      $zoneTag = ' [Zerexa]' . (function_exists('zerexa_root_is_once') && zerexa_root_is_once((string)$name)
+                          ? $txt(' · 每账号限一次', ' · once per account') : '');
+                  } elseif ($zoneOwner === 'third_party') {
+                      $zoneTag = $txt(' [DNSHE 第三方]', ' [DNSHE third-party]');
+                  } elseif ($zoneOwner === 'dnshe') {
+                      $zoneTag = ' [DNSHE]';
+                  }
+                  $groupKey = $zoneOwner === 'zerexa' ? 'zerexa' : (($zoneOwner === 'dnshe' || $zoneOwner === 'third_party') ? 'dnshe' : 'freedns');
+                  $zoneGroups[$groupKey] .= '<option value="' . h((string)$name) . '"' . ((string)$name === $zoneName ? ' selected' : '') . '>.' . h((string)$name) . h($zoneTag) . '</option>';
+              }
+              $zoneGroupTitles = [
+                  'freedns' => $txt('FreeDNS 后缀', 'FreeDNS'),
+                  'dnshe'   => $txt('DNSHE 后缀', 'DNSHE'),
+                  'zerexa'  => $txt('Zerexa Domains 后缀', 'Zerexa Domains'),
+              ];
+            ?>
             <select name="zone" id="zone" aria-label="<?= h($txt('后缀', 'Suffix')) ?>">
-              <?php foreach ($zones as $name => $zone): ?>
-              <?php $zoneOwner = function_exists('zone_public_owner') ? zone_public_owner((string)$name) : ((int)($zone['third_party'] ?? 0) === 1 ? 'third_party' : 'freedns'); ?>
-              <?php
-                $zoneTag = '';
-                if ($zoneOwner === 'zerexa') {
-                    $zoneTag = ' [Zerexa]' . (function_exists('zerexa_root_is_once') && zerexa_root_is_once((string)$name)
-                        ? $txt(' · 每账号限一次', ' · once per account') : '');
-                } elseif ($zoneOwner === 'third_party') {
-                    $zoneTag = $txt(' [DNSHE 第三方]', ' [DNSHE third-party]');
-                } elseif ($zoneOwner === 'dnshe') {
-                    $zoneTag = ' [DNSHE]';
-                }
-              ?>
-              <option value="<?= h((string)$name) ?>"<?= (string)$name === $zoneName ? ' selected' : '' ?>>.<?= h((string)$name) ?><?= h($zoneTag) ?></option>
+              <?php foreach ($zoneGroups as $groupKey => $groupHtml): ?>
+              <?php if ($groupHtml !== ''): ?>
+              <optgroup label="<?= h($zoneGroupTitles[$groupKey]) ?>"><?= $groupHtml ?></optgroup>
+              <?php endif; ?>
               <?php endforeach; ?>
             </select>
           </div>

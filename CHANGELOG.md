@@ -20,6 +20,7 @@
   - Zerexa 后缀不占普通配额/日限/时限；`fj.kg` 每账号终身 1 次（删除/被拒/改邮箱/关号不重置）；其它 Zerexa 后缀不限量。
   - 记录类型按服务商过滤；MX/SRV/CAA 适配 Zerexa 字段；TTL 60–86400、最多 200 条；同步后回读校验并重试。
   - 首页/后缀目录/WHOIS/登录页展示 Zerexa 标签；`inc/partners-blurbs.php` 更新 fj.kg 政策文案。
+  - 后缀选择按服务商分组（FreeDNS / DNSHE / Zerexa Domains）；英雄区示例随下拉联动；Zerexa 27 个后缀仅开放 11 个标准 DNS 根（其它第三方、Handshake、超长后缀默认关闭，可在后台重新开启），首页目录隐藏已关闭的 Zerexa 后缀。
 - **删除**：—
 - **修复**：—
 

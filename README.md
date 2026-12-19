@@ -1079,8 +1079,11 @@ hosts their records. The partner token is server-side only and lives in the `set
    `freednsmy`; paste the partner Bearer token, tick **Enable**, save and press **Test the connection**
    (read-only: public suffix list + partner quota).
 3. Press **Import / update selected suffixes** with the roots you want. All 27 Zerexa roots are imported
-   in the live deployment: the 17 dot-containing roots plus the 10 single-label Handshake roots. Existing
-   zones on another provider are never changed.
+   in the live deployment. **11 standard DNS roots are open** for registration (`fj.kg`, `ccp.tw`,
+   `awa.bz`, `fr-e.org`, `im-a.org`, `sbeam.net`, `844880.xyz`, `nodeloc.wiki`, `nodeloc.us`, `sbqq.pw`,
+   `iii.skin`); the 5 third-party `xwx.me` roots, the 10 single-label Handshake roots and the absurdly
+   long `.de` root are imported but **closed** so the suffix picker stays readable. Reopen any of them on
+   **Zones** whenever you want. Existing zones on another provider are never changed.
 4. Optional per-root tweaks (open/closed, title) stay on the usual **Zones** page; the publisher is shown
    and changed on **DNS**.
 
@@ -1089,7 +1092,7 @@ hosts their records. The partner token is server-side only and lives in the `set
 * **Limits:** `fj.kg` is limited to **one registration per FreeDNS account for life**. The claim is
   written in `zerexa_once_grants` in the same transaction that reserves the name and is never cleared by
   deletion, rejection, an e-mail change or account closure (only an operator can remove a row directly in
-  the database). Every other Zerexa suffix is unlimited.
+  the database). Every other open Zerexa suffix is unlimited.
 * **Allowance:** Zerexa names do not consume the ordinary FreeDNS quota, daily/hourly allowance or
   renewal cycle (`expires_at` stays `NULL`). The per-IP anti-abuse brake still applies to non-merchants.
 * **Owner e-mail:** the address Zerexa knows is frozen in `domains.provider_email` at registration; a

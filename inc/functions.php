@@ -1031,6 +1031,14 @@ function zone_hidden_from_home(string $zoneName): bool
         return false;
     }
     $owner = zone_public_owner($zoneName);
+    /* A Zerexa suffix is only advertised while the operator keeps it open.  The admin still sees all
+     * imported roots on Zones, so a hidden/closed one can be brought back at any time without
+     * re-importing it. */
+    if ($owner === 'zerexa') {
+        $zone = zone_by_name($zoneName);
+
+        return $zone === null || (int)($zone['is_open'] ?? 0) !== 1;
+    }
     if (!in_array($owner, ['dnshe', 'third_party'], true)) {
         return false;
     }

@@ -559,21 +559,36 @@ function vcs_hero(string $siteTitle, int $domainCount, array $zones): string
         $firstOpen = $zoneNames[0];
     }
 
-    $zoneOptions = '';
+    /* Group the suffix list by the service that publishes it.  With the Zerexa roots on board the
+     * raw list is long; groups keep kz.ci at the top and put the partner suffixes together. */
+    $zoneGroups = ['freedns' => '', 'dnshe' => '', 'zerexa' => ''];
     foreach ($zoneNames as $name) {
         $selected = $name === $firstOpen ? ' selected' : '';
         $suffixLabel = '.' . $name;
-        if (($zoneMeta[$name] ?? '') === 'third_party') {
+        $meta = $zoneMeta[$name] ?? 'freedns';
+        if ($meta === 'third_party') {
             $suffixLabel .= $zh ? ' [DNSHE 第三方]' : ' [DNSHE third-party]';
-        } elseif (($zoneMeta[$name] ?? '') === 'dnshe') {
+        } elseif ($meta === 'dnshe') {
             $suffixLabel .= $zh ? ' [DNSHE]' : ' [DNSHE]';
-        } elseif (($zoneMeta[$name] ?? '') === 'zerexa') {
+        } elseif ($meta === 'zerexa') {
             $suffixLabel .= ' [Zerexa]';
             if (function_exists('zerexa_root_is_once') && zerexa_root_is_once($name)) {
                 $suffixLabel .= $zh ? ' · 每账号限一次' : ' · once per account';
             }
         }
-        $zoneOptions .= '<option value="' . h($name) . '"' . $selected . '>' . h($suffixLabel) . '</option>';
+        $groupKey = $meta === 'zerexa' ? 'zerexa' : (($meta === 'dnshe' || $meta === 'third_party') ? 'dnshe' : 'freedns');
+        $zoneGroups[$groupKey] .= '<option value="' . h($name) . '"' . $selected . '>' . h($suffixLabel) . '</option>';
+    }
+    $groupTitles = [
+        'freedns' => $zh ? 'FreeDNS 后缀' : 'FreeDNS',
+        'dnshe'   => $zh ? 'DNSHE 后缀' : 'DNSHE',
+        'zerexa'  => $zh ? 'Zerexa Domains 后缀' : 'Zerexa Domains',
+    ];
+    $zoneOptions = '';
+    foreach ($zoneGroups as $groupKey => $optionsHtml) {
+        if ($optionsHtml !== '') {
+            $zoneOptions .= '<optgroup label="' . h($groupTitles[$groupKey]) . '">' . $optionsHtml . '</optgroup>';
+        }
     }
     $zoneSelect = $zoneOptions === ''
         ? ''
@@ -582,7 +597,7 @@ function vcs_hero(string $siteTitle, int $domainCount, array $zones): string
 
     // The example in the lede uses the suffix the form is going to select.
     $example = 'yourname.' . ($firstOpen !== '' ? $firstOpen : vcs_zone_example());
-    $exampleHtml = '<span class="mono">' . h($example) . '</span>';
+    $exampleHtml = '<span class="mono" data-example-prefix="yourname.">' . h($example) . '</span>';
     $lede = $zh
         ? '两分钟就能拿到 ' . $exampleHtml . '：不用银行卡，没有试用期，也不排长队。免费的名字、自己能改的解析面板，云服务器也能接上来。'
         : 'Grab ' . $exampleHtml . ' in a couple of minutes: no card, no trial, no queue. A free name, a DNS panel you drive yourself, and a place to point a server.';

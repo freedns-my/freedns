@@ -31,6 +31,27 @@
   var i18n    = cfg.i18n || {};
   var input   = form.querySelector('input[name="label"]');
   var zoneSel = form.querySelector('select[name="zone"]');
+
+  /* Keep the example in the lede in step with the dropdown.  Browsers restore a form's previous
+   * selection on reload/back; without this the heading could say "yourname.kz.ci" while the select
+   * shows another suffix. */
+  var exampleEl = hero.querySelector('.lede .mono');
+  function syncExample() {
+    if (!exampleEl || !zoneSel) {
+      return;
+    }
+    var prefix = exampleEl.getAttribute('data-example-prefix') || 'yourname.';
+    var zone = String(zoneSel.value || '');
+    if (zone !== '') {
+      exampleEl.textContent = prefix + zone;
+    }
+  }
+  if (zoneSel) {
+    zoneSel.addEventListener('change', syncExample);
+    window.addEventListener('pageshow', syncExample);
+    syncExample();
+  }
+
   var t = function (key, fallback) {
     return (i18n[key] !== undefined && i18n[key] !== '') ? i18n[key] : fallback;
   };
