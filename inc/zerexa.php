@@ -125,14 +125,14 @@ function zerexa_zone_ui_note(string $zoneName): string
     }
     if (zerexa_root_is_once($zoneName)) {
         return zerexa_text(
-            '每个账号终身只能注册 1 个 ' . $zoneName . '；其它 Zerexa 后缀不限量，也不占 FreeDNS 普通名额。',
-            $zoneName . ': one registration per account for life; the other Zerexa suffixes are unlimited and do not use the ordinary FreeDNS allowance.'
+            $zoneName . ' 每个账号终身限 1 个 · 其它 Zerexa 后缀不限量',
+            $zoneName . ': one per account for life · other Zerexa suffixes are unlimited'
         );
     }
 
     return zerexa_text(
-        '由 Zerexa Domains 提供，不占 FreeDNS 普通名额，永久有效。',
-        'Provided through Zerexa Domains; it does not use the ordinary FreeDNS allowance and never expires.'
+        'Zerexa Domains 提供 · 不占 FreeDNS 名额 · 永久有效',
+        'Zerexa Domains · does not use the FreeDNS allowance · never expires'
     );
 }
 
