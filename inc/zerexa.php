@@ -787,8 +787,9 @@ function zerexa_remote_to_local_record(array $remote, string $domainName, string
             $value = $priority . ' ' . $value;
             break;
         case 'SRV':
-            // The API returns content="weight port target" and priority separately.
-            if (preg_match('/^\d+\s+\d+\s+\d+\s+\S+$/', $value) === 1) {
+            // The API returns content="weight port target" and priority separately.  Only a value
+            // that already carries three numeric fields (priority weight port target) is kept as is.
+            if (preg_match('/^\d+\s+\d+\s+\d+\s+\S+$/', $value) !== 1) {
                 $value = $priority . ' ' . $value;
             }
             break;
