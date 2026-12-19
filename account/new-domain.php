@@ -313,13 +313,8 @@ if ($zoneName !== '' && isset($zones[$zoneName]) && function_exists('zone_max_do
               foreach ($zones as $name => $zone) {
                   $zoneOwner = function_exists('zone_public_owner') ? zone_public_owner((string)$name) : ((int)($zone['third_party'] ?? 0) === 1 ? 'third_party' : 'freedns');
                   $zoneTag = '';
-                  if ($zoneOwner === 'zerexa') {
-                      $zoneTag = ' [Zerexa]' . (function_exists('zerexa_root_is_once') && zerexa_root_is_once((string)$name)
-                          ? $txt(' · 每账号限一次', ' · once per account') : '');
-                  } elseif ($zoneOwner === 'third_party') {
-                      $zoneTag = $txt(' [DNSHE 第三方]', ' [DNSHE third-party]');
-                  } elseif ($zoneOwner === 'dnshe') {
-                      $zoneTag = ' [DNSHE]';
+                  if ($zoneOwner === 'zerexa' && function_exists('zerexa_root_is_once') && zerexa_root_is_once((string)$name)) {
+                      $zoneTag = $txt(' · 限 1 次', ' · 1/account');
                   }
                   $groupKey = $zoneOwner === 'zerexa' ? 'zerexa' : (($zoneOwner === 'dnshe' || $zoneOwner === 'third_party') ? 'dnshe' : 'freedns');
                   $zoneGroups[$groupKey] .= '<option value="' . h((string)$name) . '"' . ((string)$name === $zoneName ? ' selected' : '') . '>.' . h((string)$name) . h($zoneTag) . '</option>';

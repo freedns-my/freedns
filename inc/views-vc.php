@@ -566,15 +566,11 @@ function vcs_hero(string $siteTitle, int $domainCount, array $zones): string
         $selected = $name === $firstOpen ? ' selected' : '';
         $suffixLabel = '.' . $name;
         $meta = $zoneMeta[$name] ?? 'freedns';
-        if ($meta === 'third_party') {
-            $suffixLabel .= $zh ? ' [DNSHE 第三方]' : ' [DNSHE third-party]';
-        } elseif ($meta === 'dnshe') {
-            $suffixLabel .= $zh ? ' [DNSHE]' : ' [DNSHE]';
-        } elseif ($meta === 'zerexa') {
-            $suffixLabel .= ' [Zerexa]';
-            if (function_exists('zerexa_root_is_once') && zerexa_root_is_once($name)) {
-                $suffixLabel .= $zh ? ' · 每账号限一次' : ' · once per account';
-            }
+        /* The provider is shown by the optgroup label; repeating [Zerexa] / [DNSHE] inside the
+         * selected value made the dropdown unnecessarily wide and cluttered.  Only the one
+         * genuinely different rule (fj.kg, once per account) stays visible in the value. */
+        if ($meta === 'zerexa' && function_exists('zerexa_root_is_once') && zerexa_root_is_once($name)) {
+            $suffixLabel .= $zh ? ' · 限 1 次' : ' · 1/account';
         }
         $groupKey = $meta === 'zerexa' ? 'zerexa' : (($meta === 'dnshe' || $meta === 'third_party') ? 'dnshe' : 'freedns');
         $zoneGroups[$groupKey] .= '<option value="' . h($name) . '"' . $selected . '>' . h($suffixLabel) . '</option>';
