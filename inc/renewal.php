@@ -502,10 +502,11 @@ function renewal_apply_legacy_policy(): array
     $permanent = 0;
     if (renewal_columns_ready()) {
         db_query(
-            "UPDATE domains d JOIN users u ON LOWER(u.email_lower) = LOWER(d.registrant_email)
-                SET d.expires_at = NULL
-              WHERE u.policy_permanent = 1 AND d.status NOT IN ('rejected', 'deleted')
-                AND d.expires_at IS NOT NULL",
+            "UPDATE domains d SET d.expires_at = NULL
+              WHERE d.status NOT IN ('rejected', 'deleted') AND d.expires_at IS NOT NULL
+                AND EXISTS (SELECT 1 FROM users u
+                             WHERE u.email_lower = LOWER(d.registrant_email)
+                               AND u.policy_permanent = 1)",
             []
         );
         $permSql = '';
@@ -515,11 +516,14 @@ function renewal_apply_legacy_policy(): array
             $permParams = $permZones;
         }
         db_query(
-            'UPDATE domains d JOIN users u ON LOWER(u.email_lower) = LOWER(d.registrant_email)
+            'UPDATE domains d
                 SET d.expires_at = DATE_ADD(COALESCE(d.created_at, NOW()), INTERVAL ' . $days . ' DAY)
-              WHERE u.policy_permanent = 0 AND d.expires_at IS NULL
+              WHERE d.expires_at IS NULL
                 AND d.status NOT IN (\'rejected\', \'deleted\')
-                AND d.zone NOT IN (SELECT z.name FROM zones z WHERE z.provider = \'zerexa\')' . $permSql,
+                AND d.zone NOT IN (SELECT z.name FROM zones z WHERE z.provider = \'zerexa\')' . $permSql . '
+                AND EXISTS (SELECT 1 FROM users u
+                             WHERE u.email_lower = LOWER(d.registrant_email)
+                               AND u.policy_permanent = 0)',
             $permParams
         );
         $permanent = (int)db_value(
