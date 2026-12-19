@@ -214,7 +214,7 @@ function zerexa_zone_ready(string $zoneName): bool
  *
  * @return array{ok: bool, status: int, data: mixed, error: string, code: string}
  */
-function zerexa_http(string $method, string $path, array $query = [], ?array $body = null, bool $auth = true): array
+function zerexa_http(string $method, string $path, array $query = [], ?array $body = null, bool $auth = true, int $attempt = 1): array
 {
     $method = strtoupper($method);
     if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
@@ -252,7 +252,7 @@ function zerexa_http(string $method, string $path, array $query = [], ?array $bo
             CURLOPT_CUSTOMREQUEST  => $method,
             CURLOPT_HTTPHEADER     => $headers,
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT        => 30,
+            CURLOPT_TIMEOUT        => 40,
             CURLOPT_CONNECTTIMEOUT => 10,
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_SSL_VERIFYPEER => true,
@@ -266,6 +266,12 @@ function zerexa_http(string $method, string $path, array $query = [], ?array $bo
         $curlErr = curl_error($ch);
         curl_close($ch);
         if ($out === false) {
+            if ($method === 'GET' && $attempt < 2) {
+                usleep(700000);
+
+                return zerexa_http($method, $path, $query, $body, $auth, $attempt + 1);
+            }
+
             return ['ok' => false, 'status' => $status, 'data' => null, 'error' => 'Network: ' . $curlErr, 'code' => 'NETWORK'];
         }
         $raw = (string)$out;
@@ -279,6 +285,12 @@ function zerexa_http(string $method, string $path, array $query = [], ?array $bo
         ]]);
         $out = @file_get_contents($url, false, $ctx);
         if ($out === false) {
+            if ($method === 'GET' && $attempt < 2) {
+                usleep(700000);
+
+                return zerexa_http($method, $path, $query, $body, $auth, $attempt + 1);
+            }
+
             return ['ok' => false, 'status' => 0, 'data' => null, 'error' => 'Could not reach ' . zerexa_api_base(), 'code' => 'NETWORK'];
         }
         $raw = (string)$out;
@@ -311,6 +323,13 @@ function zerexa_http(string $method, string $path, array $query = [], ?array $bo
         }
 
         return ['ok' => true, 'status' => $status, 'data' => $data, 'error' => '', 'code' => ''];
+    }
+
+    /* Reads are safe to repeat: one more attempt covers a transient 429/5xx from the gateway. */
+    if ($method === 'GET' && $attempt < 2 && ($status === 429 || $status >= 500)) {
+        usleep(700000);
+
+        return zerexa_http($method, $path, $query, $body, $auth, $attempt + 1);
     }
 
     if ($error === '') {
@@ -870,30 +889,42 @@ function zerexa_sync_domain(int $domainId, string $name, string $zoneName, array
     }
 
     // ---- 1. make sure the name exists upstream ------------------------------------------------
-    $get = zerexa_get_domain($email, $name);
-    if (empty($get['ok'])) {
-        return $finish(array_merge($result, ['error' => 'Zerexa lookup failed: ' . (string)($get['error'] ?? 'unknown error')]));
-    }
-    if (empty($get['found'])) {
-        $reg = zerexa_register($email, $label, $zoneName, zerexa_default_nameservers(), true);
-        if (empty($reg['ok'])) {
-            // A concurrent retry or an earlier timed-out request may have created it.  Ask again before
-            // declaring a conflict; only a name that still is not ours is a conflict worth rejecting.
-            $again = zerexa_get_domain($email, $name);
-            if (!empty($again['ok']) && !empty($again['found'])) {
-                $log[] = 'registration reported ' . (string)$reg['error'] . ', but the name now exists under this e-mail; adopting it';
-            } else {
-                $msg = (string)($reg['error'] ?? 'Zerexa refused the registration');
-                if (!empty($reg['conflict'])) {
-                    $msg = 'Zerexa says the name is already registered or taken: ' . $msg;
+    // Once this registry has recorded provider_ref/provider_owned, the name is ours: skip the lookup
+    // on every record edit.  Retries of a half-finished registration enter this branch too, which
+    // keeps them idempotent without paying for another round trip.
+    $marker = trim((string)($domain['provider_ref'] ?? '')) !== '' || (int)($domain['provider_owned'] ?? 0) === 1;
+    $freshRegistration = false;
+    if (!$marker) {
+        $get = zerexa_get_domain($email, $name);
+        if (empty($get['ok'])) {
+            return $finish(array_merge($result, ['error' => 'Zerexa lookup failed: ' . (string)($get['error'] ?? 'unknown error')]));
+        }
+        if (empty($get['found'])) {
+            $reg = zerexa_register($email, $label, $zoneName, zerexa_default_nameservers(), true);
+            if (empty($reg['ok'])) {
+                // A concurrent retry or an earlier timed-out request may have created it.  Ask again before
+                // declaring a conflict; only a name that still is not ours is a conflict worth rejecting.
+                $again = zerexa_get_domain($email, $name);
+                if (!empty($again['ok']) && !empty($again['found'])) {
+                    $log[] = 'registration reported ' . (string)$reg['error'] . ', but the name now exists under this e-mail; adopting it';
+                } else {
+                    $msg = (string)($reg['error'] ?? 'Zerexa refused the registration');
+                    if (!empty($reg['conflict'])) {
+                        $msg = 'Zerexa says the name is already registered or taken: ' . $msg;
+                    }
+                    return $finish(array_merge($result, ['error' => $msg]));
                 }
-                return $finish(array_merge($result, ['error' => $msg]));
+            } else {
+                $freshRegistration = empty($reg['already']);
+                $log[] = $freshRegistration
+                    ? 'registered ' . $name . ' at Zerexa'
+                    : 'name already existed at Zerexa for this e-mail; adopting it';
             }
         } else {
-            $log[] = 'registered ' . $name . ' at Zerexa';
+            $log[] = 'already registered at Zerexa';
         }
     } else {
-        $log[] = 'already registered at Zerexa';
+        $log[] = 'already registered (provider_ref present); lookup skipped';
     }
     zerexa_mark_registered($domain, $email);
 
@@ -931,18 +962,26 @@ function zerexa_sync_domain(int $domainId, string $name, string $zoneName, array
     }
 
     // ---- 3. what Zerexa already has ------------------------------------------------------------
-    $list = zerexa_dns_records($email, $name);
-    if (empty($list['ok'])) {
-        $msg = (string)($list['error'] ?? 'could not read the records');
-        if (str_contains(strtoupper((string)($list['code'] ?? '')), 'CUSTOM_NAMESERVERS')
-            || stripos($msg, 'CUSTOM_NAMESERVERS') !== false) {
-            $msg = 'The name does not use Zerexa DNS right now (custom name servers are active). Switch it back to Zerexa DNS before editing records.';
+    // A freshly registered name has no records yet; skipping the read saves a round trip on the
+    // common "new name" path.  If anything looks uncertain, read the authoritative list.
+    $lastRemoteRaw = [];
+    if ($freshRegistration) {
+        $log[] = 'new registration; remote record list starts empty';
+    } else {
+        $list = zerexa_dns_records($email, $name);
+        if (empty($list['ok'])) {
+            $msg = (string)($list['error'] ?? 'could not read the records');
+            if (str_contains(strtoupper((string)($list['code'] ?? '')), 'CUSTOM_NAMESERVERS')
+                || stripos($msg, 'CUSTOM_NAMESERVERS') !== false) {
+                $msg = 'The name does not use Zerexa DNS right now (custom name servers are active). Switch it back to Zerexa DNS before editing records.';
+            }
+            return $finish(array_merge($result, ['error' => $msg]));
         }
-        return $finish(array_merge($result, ['error' => $msg]));
+        $lastRemoteRaw = $list['records'];
     }
 
     $remote = [];
-    foreach ($list['records'] as $row) {
+    foreach ($lastRemoteRaw as $row) {
         if (!is_array($row)) {
             continue;
         }
@@ -972,6 +1011,7 @@ function zerexa_sync_domain(int $domainId, string $name, string $zoneName, array
         if ($id === '') {
             return $finish(array_merge($result, ['error' => 'Zerexa returned a record without an id; cannot remove ' . $row['type'] . ' ' . $row['value'] . '.']));
         }
+        $lastRemoteRaw = null;
         $del = zerexa_dns_action($email, $name, 'delete', $id);
         if (empty($del['ok'])) {
             if ((int)($del['status'] ?? 0) === 404) {
@@ -979,6 +1019,9 @@ function zerexa_sync_domain(int $domainId, string $name, string $zoneName, array
                 continue;
             }
             return $finish(array_merge($result, ['error' => 'Removing ' . $row['type'] . ' ' . $row['value'] . ' failed: ' . (string)($del['error'] ?? 'unknown')]));
+        }
+        if (isset($del['data']['records']) && is_array($del['data']['records'])) {
+            $lastRemoteRaw = $del['data']['records'];
         }
         $result['deleted']++;
         $log[] = 'deleted ' . $row['type'] . ' ' . $row['value'];
@@ -990,9 +1033,13 @@ function zerexa_sync_domain(int $domainId, string $name, string $zoneName, array
         if (isset($kept[$sig])) {
             continue;
         }
+        $lastRemoteRaw = null;
         $created = zerexa_dns_action($email, $name, 'create', '', (array)$item['payload']);
         if (empty($created['ok'])) {
             return $finish(array_merge($result, ['error' => 'Creating ' . $item['type'] . ' ' . $item['value'] . ' failed: ' . (string)($created['error'] ?? 'unknown')]));
+        }
+        if (isset($created['data']['records']) && is_array($created['data']['records'])) {
+            $lastRemoteRaw = $created['data']['records'];
         }
         $result['created']++;
         $log[] = 'created ' . $item['type'] . ' ' . $item['value'];
@@ -1000,10 +1047,19 @@ function zerexa_sync_domain(int $domainId, string $name, string $zoneName, array
     }
 
     // ---- 6. verify the remote set now contains everything we want ------------------------------
-    $verify = zerexa_dns_records($email, $name);
-    if (!empty($verify['ok'])) {
+    $verifyRows = is_array($lastRemoteRaw) ? $lastRemoteRaw : null;
+    $verifyError = '';
+    if ($verifyRows === null) {
+        $verify = zerexa_dns_records($email, $name);
+        if (!empty($verify['ok'])) {
+            $verifyRows = $verify['records'];
+        } else {
+            $verifyError = (string)($verify['error'] ?? 'unknown');
+        }
+    }
+    if ($verifyRows !== null) {
         $have = [];
-        foreach ($verify['records'] as $row) {
+        foreach ($verifyRows as $row) {
             if (!is_array($row)) {
                 continue;
             }
@@ -1020,7 +1076,7 @@ function zerexa_sync_domain(int $domainId, string $name, string $zoneName, array
         }
         $log[] = 'verified ' . count($want) . ' record(s) at Zerexa';
     } else {
-        $log[] = 'could not verify the record set after writing: ' . (string)($verify['error'] ?? 'unknown');
+        $log[] = 'could not verify the record set after writing: ' . $verifyError;
     }
 
     return $finish(array_merge($result, ['ok' => true]));
