@@ -118,6 +118,7 @@ page_header(t('api.heading'));
 <h2><?= h(t('api.docs')) ?></h2>
 <pre class="wrap code-block"><?= h(t('api.docs_body', $apiBase, $apiBase, $apiBase, $apiBase, $apiBase)) ?></pre>
 <pre class="wrap code-block"><?= h(t('api.docs_create', $apiBase, $apiBase)) ?></pre>
+<pre class="wrap code-block"><?= h(t('api.docs_nameservers', $apiBase, $apiBase, $apiBase, $apiBase, $apiBase)) ?></pre>
 <p class="hint"><?= h(t('api.docs_auth')) ?></p>
 <p class="hint"><?= h(t('api.rules')) ?></p>
 <?php endif; ?>

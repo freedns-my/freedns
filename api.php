@@ -8,6 +8,9 @@ declare(strict_types=1);
  *   GET  api.php?action=records&domain=myname.us.ci
  *   POST api.php            action=record.add | record.update | record.delete
  *                           domain=… name=@ type=A value=1.2.3.4 [index=0]
+ *   GET  api.php?action=domain.nameservers&domain=…
+ *   POST api.php?action=domain.nameservers&domain=…&nameservers=ns1.example.com,ns2.example.com
+ *                           (or clear=1; optional glue=ns1.domain=203.0.113.7)
  *   POST api.php?action=domain.create
  *                           name=myname.kz.ci&ip=1.2.3.4  (or records=[…]; see account/api.php)
  *
@@ -150,8 +153,47 @@ if ($action === 'domain.retry') {
     ]);
 }
 
+/*
+ * Name-server delegation. NS is not an ordinary record row: setting it takes the registry's own
+ * records down and marks the name as delegated. The operation therefore goes through ns_validate()/
+ * ns_apply()/ns_clear() - the same code the console uses - instead of record.*.
+ */
+if (in_array($action, ['domain.nameservers', 'domains.nameservers', 'domain.ns', 'nameservers'], true)) {
+    $wanted = trim((string)($_REQUEST['domain'] ?? ($input['domain'] ?? ($input['name'] ?? ($_REQUEST['name'] ?? '')))));
+    $domain = api_domain_of_user($user, $wanted);
+    if ($domain === null) {
+        api_fail('nohost', 'That name does not belong to this account.', 404);
+    }
+    if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
+        api_send([
+            'ok'          => true,
+            'domain'      => (string)$domain['name'],
+            'state'       => api_nameserver_state($domain),
+            'domain_info' => api_domain_shape($domain),
+        ]);
+    }
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+        api_fail('method', 'Changing name servers needs POST.', 405);
+    }
+    $changed = api_domain_nameservers($domain, $input, 'API token');
+    if (empty($changed['ok'])) {
+        api_fail((string)$changed['error'], (string)$changed['message'], (int)$changed['status']);
+    }
+    $state = (array)$changed['state'];
+    api_send([
+        'ok'           => true,
+        'message'      => (string)$changed['message'],
+        'cleared'      => !empty($changed['cleared']),
+        'domain'       => (string)$changed['domain']['name'],
+        'delegated'    => !empty($state['delegated']),
+        'nameservers'  => $state['nameservers'],
+        'glue'         => $state['glue'],
+        'domain_info'  => $changed['shape'],
+    ]);
+}
+
 if (!in_array($action, ['records', 'record.add', 'record.update', 'record.delete'], true)) {
-    api_fail('unknown_action', 'Known actions: me, domains, domain.create, domain.retry, records, record.add, record.update, record.delete.');
+    api_fail('unknown_action', 'Known actions: me, domains, domain.create, domain.retry, domain.nameservers, records, record.add, record.update, record.delete.');
 }
 
 $wanted = trim((string)($_REQUEST['domain'] ?? $input['domain'] ?? ''));

@@ -171,6 +171,8 @@ function api_domain_shape(array $domain): array
         'label'     => (string)($domain['label'] ?? ''),
         'proxied'   => (int)($domain['proxied'] ?? 0) === 1,
         'delegated' => (int)($domain['delegated'] ?? 0) === 1,
+        'nameservers' => function_exists('ns_of_domain') ? ns_of_domain($domain) : [],
+        'glue'      => (object)(function_exists('ns_glue_of_domain') ? ns_glue_of_domain($domain) : []),
         'records'   => $records,
         'created_at' => (string)($domain['created_at'] ?? ''),
     ];
@@ -199,6 +201,280 @@ function api_domain_of_user(array $user, string $name): ?array
     }
 
     return null;
+}
+
+/** The delegation state of one name: what the console and the API both report. */
+function api_nameserver_state(array $domain): array
+{
+    $id   = (int)($domain['id'] ?? 0);
+    $zone = (string)($domain['zone'] ?? '');
+    $glue = function_exists('ns_glue_of_domain') ? ns_glue_of_domain($domain) : [];
+
+    return [
+        'delegated'                => function_exists('ns_domain_delegated')
+            ? ns_domain_delegated($id)
+            : ((int)($domain['delegated'] ?? 0) === 1),
+        'nameservers'              => function_exists('ns_of_domain') ? ns_of_domain($domain) : [],
+        'glue'                     => $glue === [] ? new stdClass() : $glue,
+        'zone_allows_nameservers'  => function_exists('ns_zone_allows') && ns_zone_allows($zone),
+        'zone_dns_frozen'          => function_exists('zone_dns_frozen') && zone_dns_frozen($zone),
+    ];
+}
+
+/** True for the values a client may send as a boolean flag (clear=1, true, yes, on). */
+function api_flag($value): bool
+{
+    if (is_bool($value)) {
+        return $value;
+    }
+    if (is_int($value) || is_float($value)) {
+        return (int)$value !== 0;
+    }
+    if (is_string($value)) {
+        return in_array(strtolower(trim($value)), ['1', 'true', 'yes', 'on', 'y'], true);
+    }
+
+    return false;
+}
+
+/**
+ * A scalar or a list of scalars as a flat list of non-empty strings.
+ *
+ * Accepts a JSON array, a form array (nameservers[]=...), or one string separated by commas,
+ * semicolons or whitespace.
+ *
+ * @return string[]
+ */
+function api_string_list($value): array
+{
+    $out = [];
+    $add = static function ($item) use (&$out): void {
+        if (is_array($item)) {
+            foreach ($item as $one) {
+                if (is_scalar($one)) {
+                    $one = trim((string)$one);
+                    if ($one !== '') {
+                        $out[] = $one;
+                    }
+                }
+            }
+
+            return;
+        }
+        if (!is_scalar($item)) {
+            return;
+        }
+        foreach (preg_split('/[\s,;]+/', trim((string)$item)) ?: [] as $part) {
+            $part = trim($part);
+            if ($part !== '') {
+                $out[] = $part;
+            }
+        }
+    };
+
+    if (is_array($value)) {
+        foreach ($value as $item) {
+            $add($item);
+        }
+    } else {
+        $add($value);
+    }
+
+    return $out;
+}
+
+/**
+ * Glue addresses in any of the shapes the API accepts.
+ *
+ *   "ns1.example.com=203.0.113.7\nns1.example.com=2001:db8::7"
+ *   ["ns1.example.com=203.0.113.7"]
+ *   ["ns1.example.com" => "203.0.113.7"]
+ *   [{"host":"ns1.example.com","value":"203.0.113.7"}]
+ *
+ * Returns two parallel lists, the shape ns_validate() expects.
+ *
+ * @return array{0: string[], 1: string[]}
+ */
+function api_glue_pairs($raw): array
+{
+    $hosts = [];
+    $values = [];
+    $add = static function (string $host, $value) use (&$hosts, &$values): void {
+        $host = trim($host, " \t\n\r.");
+        if ($host === '' || $value === null || $value === '') {
+            return;
+        }
+        if (is_array($value)) {
+            foreach ($value as $one) {
+                if (is_scalar($one)) {
+                    $one = trim((string)$one);
+                    if ($one !== '') {
+                        $hosts[] = $host;
+                        $values[] = $one;
+                    }
+                }
+            }
+
+            return;
+        }
+        if (!is_scalar($value)) {
+            return;
+        }
+        foreach (preg_split('/[\s,;]+/', trim((string)$value)) ?: [] as $one) {
+            $one = trim($one);
+            if ($one !== '') {
+                $hosts[] = $host;
+                $values[] = $one;
+            }
+        }
+    };
+    $addLine = static function (string $line) use ($add): void {
+        if (str_contains($line, '=')) {
+            [$host, $value] = explode('=', $line, 2);
+            $add($host, $value);
+        }
+    };
+
+    if (is_string($raw)) {
+        foreach (preg_split('/[\r\n]+/', $raw) ?: [] as $line) {
+            $addLine(trim($line));
+        }
+
+        return [$hosts, $values];
+    }
+    if (!is_array($raw)) {
+        return [$hosts, $values];
+    }
+
+    foreach ($raw as $key => $value) {
+        if (is_int($key)) {
+            if (is_string($value)) {
+                $addLine(trim($value));
+            } elseif (is_array($value)) {
+                $host = (string)($value['host'] ?? $value['name'] ?? $value['ns'] ?? '');
+                $ips  = $value['value'] ?? $value['ip'] ?? $value['address'] ?? $value['ips'] ?? null;
+                if ($host !== '') {
+                    $add($host, $ips);
+                }
+            }
+        } else {
+            /* Associative JSON object / glue[host]=address form. */
+            $add((string)$key, $value);
+        }
+    }
+
+    return [$hosts, $values];
+}
+
+/**
+ * Changes (or clears) the delegation of one name through the same validation and publish path as
+ * account/nameservers.php. NS records are a property of the name, not ordinary rows: setting them
+ * takes the registry's own records down, and while delegated action=record.* refuses changes.
+ *
+ * @return array{ok: bool, error: string, message: string, status: int, cleared?: bool, domain?: array, state?: array, shape?: array}
+ */
+function api_domain_nameservers(array $domain, array $input, string $source = 'API token'): array
+{
+    $fail = static fn(string $error, string $message, int $status = 400): array
+        => ['ok' => false, 'error' => $error, 'message' => $message, 'status' => $status];
+
+    $id   = (int)($domain['id'] ?? 0);
+    $name = (string)($domain['name'] ?? '');
+    $zone = (string)($domain['zone'] ?? '');
+
+    if (!function_exists('ns_columns_ready') || !ns_columns_ready()
+        || !function_exists('ns_validate') || !function_exists('ns_apply') || !function_exists('ns_clear')) {
+        return $fail('ns_unavailable', 'Name-server delegation is not available on this installation.', 503);
+    }
+    if ($id <= 0 || $name === '') {
+        return $fail('nohost', 'That name does not belong to this account.', 404);
+    }
+    if ((string)($domain['status'] ?? '') !== 'active') {
+        return $fail('not_active', 'Only an active name can change its name servers.', 409);
+    }
+    if (function_exists('zone_dns_frozen') && zone_dns_frozen($zone)) {
+        return $fail('frozen', 'DNS is frozen for this suffix; name servers are view-only.', 409);
+    }
+    if (function_exists('transfer_domain_locked') && transfer_domain_locked($id)) {
+        return $fail('locked', 'A transfer is running for this name.', 409);
+    }
+
+    $rawNs = $input['nameservers'] ?? $input['ns'] ?? $input['nameserver']
+        ?? ($_REQUEST['nameservers'] ?? $_REQUEST['ns'] ?? $_REQUEST['nameserver'] ?? null);
+    $clearRaw = $input['clear'] ?? ($_REQUEST['clear'] ?? null);
+    $clear = api_flag($clearRaw);
+
+    $names = [];
+    if ($rawNs !== null && !$clear) {
+        $names = api_string_list($rawNs);
+        if ($names === []) {
+            /* nameservers=[] / nameservers= is the explicit "go back to the registry's DNS" form. */
+            $clear = true;
+        }
+    }
+    if (!$clear && $rawNs === null) {
+        return $fail('missing', 'Give nameservers (2-4 host names) or clear=1.', 400);
+    }
+
+    if ($clear) {
+        if (!ns_domain_delegated($id)) {
+            $fresh = db_one('SELECT * FROM domains WHERE id = ?', [$id]) ?? $domain;
+
+            return [
+                'ok' => true, 'error' => '', 'status' => 200, 'cleared' => false,
+                'message' => 'This name already answers through this registry\'s DNS.',
+                'domain' => $fresh, 'state' => api_nameserver_state($fresh), 'shape' => api_domain_shape($fresh),
+            ];
+        }
+        $result = ns_clear($domain);
+        if (empty($result['ok'])) {
+            return $fail('clear_failed', (string)($result['error'] ?? 'The delegation could not be removed.'), 502);
+        }
+        log_action('api_nameservers', 'domain', $id, $name . ': API cleared the delegation');
+        $fresh = db_one('SELECT * FROM domains WHERE id = ?', [$id]) ?? $domain;
+
+        return [
+            'ok' => true, 'error' => '', 'status' => 200, 'cleared' => true,
+            'message' => 'The name answers through this registry again; its records must be entered again.',
+            'domain' => $fresh, 'state' => api_nameserver_state($fresh), 'shape' => api_domain_shape($fresh),
+        ];
+    }
+
+    if (!ns_zone_allows($zone)) {
+        return $fail('ns_not_allowed', t('val.ns_zone_off'), 400);
+    }
+    if (!publish_zone_ready($zone)) {
+        return $fail('publish_unavailable', t('val.ns_publish'), 503);
+    }
+    $provider = function_exists('publish_provider') ? publish_provider($zone) : '';
+    $types    = function_exists('provider_record_types_for') ? provider_record_types_for((string)$provider) : [];
+    if ($provider !== '' && !in_array('NS', $types, true)) {
+        return $fail('provider_cannot_publish_ns',
+            t('val.ns_provider', function_exists('publish_provider_label') ? publish_provider_label((string)$provider) : $provider),
+            400);
+    }
+
+    $glueRaw = $input['glue'] ?? ($_REQUEST['glue'] ?? null);
+    [$glueHosts, $glueValues] = api_glue_pairs($glueRaw);
+    $check = ns_validate($domain, $names, $glueHosts, $glueValues);
+    if (empty($check['ok'])) {
+        return $fail('invalid_nameservers', (string)($check['error'] ?? 'Invalid name servers.'), 400);
+    }
+
+    $result = ns_apply($domain, (string)$check['nameservers'], (string)$check['glue']);
+    if (empty($result['ok'])) {
+        return $fail('publish_failed', (string)($result['error'] ?? 'The name servers could not be published.'), 502);
+    }
+
+    log_action('api_nameservers', 'domain', $id,
+        $name . ': API delegated to ' . str_replace("\n", ', ', (string)$check['nameservers']));
+    $fresh = db_one('SELECT * FROM domains WHERE id = ?', [$id]) ?? $domain;
+
+    return [
+        'ok' => true, 'error' => '', 'status' => 200, 'cleared' => false,
+        'message' => 'The name is delegated to those name servers; the registry\'s records were taken down.',
+        'domain' => $fresh, 'state' => api_nameserver_state($fresh), 'shape' => api_domain_shape($fresh),
+    ];
 }
 
 /** The records of a name in the shape the API speaks. */

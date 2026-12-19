@@ -270,29 +270,13 @@ function ns_clear(array $domain): array
         return ['ok' => false, 'error' => $sync['error']];
     }
 
-    /* DNSHE cannot be told about the name itself through its API: it prefixes the sub-domain label, and
-     * "@" is refused with a 403, so a delegation written here would be recorded locally and never reach the
-     * zone. Say so instead of reporting a success that does not exist. */
-    if (publish_provider($zone) === 'dnshe' && function_exists('dnshe_name_records')) {
-        $remote = dnshe_name_records($zone, $name);
-        $have   = 0;
-        foreach ((array)($remote['records'] ?? []) as $row) {
-            if (strtoupper((string)($row['type'] ?? '')) === 'NS') {
-                $have++;
-            }
-        }
-        if ($have === 0) {
-            log_action('ns_delegation_not_written', 'domain', $domainId, $zone . ': ' . $name);
-
-            return [
-                'ok'    => false,
-                'error' => t(
-                    'val.ns_provider_manual',
-                    'DNSHE 的接口无法在域名本身写记录，所以委派没有真正生效。本地已保存，但需要你到 DNSHE 面板手动把 NS 改成这些地址；或者改用 Cloudflare / Spaceship 后缀的域名。'
-                ),
-            ];
-        }
-    }
+    /*
+     * Do not treat "zero NS records upstream" as a failed clear. Publishing the empty set is exactly
+     * how the delegation is withdrawn, so a DNSHE name that really had NS now reports none - which
+     * is success. Keeping `delegated = 1` locally after the upstream NS are gone used to leave the
+     * console and the API with a name that looked delegated while its live NS were empty, and made
+     * every further clear fail the same way.
+     */
 
     publish_forget_mapping($domainId);
     db_query('UPDATE domains SET delegated = 0, nameservers = NULL, glue = NULL, updated_at = NOW() WHERE id = ?',

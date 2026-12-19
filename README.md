@@ -777,6 +777,9 @@ POST api.php?action=domain.create   (JSON: {"name":"newhost.kz.ci","records":[{"
 POST api.php?action=record.add&domain=myname.us.ci&name=@&type=A&value=1.2.3.4
 POST api.php?action=record.update&domain=myname.us.ci&index=0&value=1.2.3.5
 POST api.php?action=record.delete&domain=myname.us.ci&index=1
+GET  api.php?action=domain.nameservers&domain=myname.xyz.ci
+POST api.php?action=domain.nameservers&domain=myname.xyz.ci&nameservers=ns1.example.com,ns2.example.com
+POST api.php?action=domain.nameservers&domain=myname.xyz.ci&clear=1
 ```
 
 `domain.create` registers and publishes a new name through the same instant-registration pipeline as
@@ -795,8 +798,22 @@ back and clears any pending change request on success. Calls are counted per tok
 (`api_records`, `api_domain_created`, `api_token_created`, `api_token_revoked`). The form body may be JSON
 instead of x-www-form-urlencoded, and the action may also be carried in the JSON body.
 
+`domain.nameservers` changes the **delegation** of a name (the same operation as *My own name servers*
+in the console), not an ordinary record row: `NS` is not accepted by `record.*`. It takes 2–4 name
+servers plus optional `glue` (only for name servers inside the name itself, e.g.
+`"glue":{"ns1.myname.xyz.ci":"203.0.113.7"}`), validates with `ns_validate()`, then publishes through
+`ns_apply()`; `clear=1` or `nameservers=[]` (or `nameservers=[]` in JSON) publishes the empty set through
+`ns_clear()` and returns the name to the registry's DNS. The usual rules apply: active name, suffix with
+`allow_ns`, a provider that accepts NS, not frozen, no transfer running. While delegated, `record.*`
+still refuses changes; the registry's own records are taken down when the delegation is published and
+have to be entered again after clearing. `action=domains` now includes `nameservers` and `glue`, and
+`GET api.php?action=domain.nameservers&domain=…` returns the delegation state. Calls are logged as
+`api_nameservers` (in addition to `ns_delegated`/`ns_delegation_removed`).
+
 The OAuth open platform mirrors this: `POST /open/v1/domains.php` with the `domains.write` scope
 registers a name using the same helper; `GET /open/v1/domains.php` still needs the `domains` scope.
+`/open/v1/nameservers.php` exposes the same delegation state (`domains` scope to read,
+`nameservers.write` to change or clear).
 
 ## 9. Directory layout
 

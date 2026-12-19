@@ -27,6 +27,7 @@ function op_scopes(): array
         'domains.write'  => ['Register new names for you (same rules and limits as the console)', '为你注册新域名（与网页控制台相同的规则和配额）'],
         'records'        => ['Read the DNS records of your names', '读取你域名的解析记录'],
         'records.write'  => ['Change the DNS records of your names', '修改你域名的解析记录（写权限）'],
+        'nameservers.write' => ['Change the name servers (delegation) of your names', '修改你域名的名称服务器（委派）'],
         'mailboxes'      => ['Your mailboxes on this registry (address, state, quota)', '你的邮箱（地址 / 状态 / 配额）'],
         'applications'   => ['Your requests, their progress, your quota and counts', '你的申请与进度、配额与统计'],
     ];
