@@ -78,14 +78,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $check = ns_validate(
                 $domain,
-                (array)($_POST['ns'] ?? []),
-                (array)($_POST['glue_host'] ?? []),
-                (array)($_POST['glue_value'] ?? [])
+                (array)($_POST['ns'] ?? [])
             );
             if (empty($check['ok'])) {
                 flash((string)$check['error'], 'error');
             } else {
-                $result = ns_apply($domain, (string)$check['nameservers'], (string)$check['glue']);
+                $result = ns_apply($domain, (string)$check['nameservers']);
                 flash(!empty($result['ok']) ? t('ns.applied') : (string)($result['error'] ?? t('val.save_error')),
                     !empty($result['ok']) ? 'ok' : 'error');
             }
@@ -344,7 +342,6 @@ $fdNsReady   = function_exists('ns_columns_ready') && ns_columns_ready();
 $fdNsCustom  = $fdNsReady && ns_domain_delegated((int)($fdDom['id'] ?? 0));
 $fdNsServers = $fdNsReady ? ns_effective_of_domain($fdDom) : [];
 $fdNsCustomServers = $fdNsCustom ? ns_of_domain($fdDom) : [];
-$fdNsGlue    = $fdNsCustom ? ns_glue_of_domain($fdDom) : [];
 $fdNsProvider = function_exists('ns_zone_provider_label') ? ns_zone_provider_label((string)($fdDom['zone'] ?? '')) : '';
 $fdNsAllows  = $fdNsReady && ns_zone_allows((string)($fdDom['zone'] ?? '')) && $fdDomStatus === 'active'
     && !(function_exists('zone_dns_frozen') && zone_dns_frozen((string)($fdDom['zone'] ?? '')));
@@ -398,8 +395,8 @@ $fdNsZh      = function_exists('lang') && is_zh();
           <?= csrf_field() ?>
           <input type="hidden" name="action" value="ns_apply">
           <p class="vc-note"><?= h($fdNsZh
-              ? '填 2–4 个名称服务器主机名。保存后解析记录会交给你的 DNS 服务，注册局不再代为解析（切回默认后需要重新填写记录）。'
-              : 'Enter 2–4 name-server host names. Your own DNS service takes over the records; restore the default to come back (records must be entered again).') ?></p>
+              ? '填 2–4 个外部名称服务器主机名（如 Cloudflare 的名称服务器；名称服务器不能在本域名下面）。保存后解析记录会交给你的 DNS 服务，注册局不再代为解析（切回默认后需要重新填写记录）。'
+              : 'Enter 2–4 external name-server host names (for example Cloudflare\'s; a name server cannot live under this name). Your own DNS service takes over the records; restore the default to come back (records must be entered again).') ?></p>
           <div class="fd-ns-grid">
             <?php for ($fdI = 0; $fdI < 4; $fdI++): ?>
             <input type="text" name="ns[]" maxlength="190" autocomplete="off"
@@ -407,20 +404,6 @@ $fdNsZh      = function_exists('lang') && is_zh();
                    placeholder="<?= h($fdI < 2 ? 'ns' . ($fdI + 1) . '.example.net' : ($fdNsZh ? '（可选）' : '(optional)')) ?>">
             <?php endfor; ?>
           </div>
-          <details class="fd-ns-glue-wrap">
-            <summary><?= h($fdNsZh ? 'Glue 记录（名称服务器在本域名下时必填）' : 'Glue records (required when a name server lives under this name)') ?></summary>
-            <?php
-            $fdGlueHosts = array_keys($fdNsGlue);
-            for ($fdI = 0; $fdI < 3; $fdI++):
-                $fdGh = (string)($fdGlueHosts[$fdI] ?? '');
-                $fdGv = $fdGh !== '' ? implode(', ', (array)($fdNsGlue[$fdGh] ?? [])) : '';
-            ?>
-            <div class="fd-ns-glue">
-              <input type="text" name="glue_host[]" maxlength="190" value="<?= h($fdGh) ?>" placeholder="ns1.<?= h((string)($fdDom['name'] ?? '')) ?>">
-              <input type="text" name="glue_value[]" maxlength="190" value="<?= h($fdGv) ?>" placeholder="203.0.113.10">
-            </div>
-            <?php endfor; ?>
-          </details>
           <p><input type="submit" class="btn btn-primary" value="<?= h($fdNsZh ? '保存名称服务器' : 'Save name servers') ?>"></p>
         </form>
       </details>

@@ -38,8 +38,8 @@ page_header('Open platform for developers');
   <tr><td><code>POST /open/v1/records.php?name=…</code></td><td>Add a record. Scope: <code>records.write</code>.<br>
       <code>PUT</code> changes one by <code>index=</code>, <code>DELETE</code> removes one.</td></tr>
   <tr><td><code>GET  /open/v1/nameservers.php?name=…</code></td><td>Current name-server delegation of one name. Scope: <code>domains</code>.</td></tr>
-  <tr><td><code>POST /open/v1/nameservers.php?name=…</code></td><td>Set 2–4 name servers for delegation (optional <code>glue</code>), or restore the registry's DNS with <code>clear=1</code>; <code>DELETE</code> also clears. Scope: <code>nameservers.write</code>.<br>
-      Same rules as the console: the suffix and provider must allow NS, and the registry's own records are taken down while delegated.</td></tr>
+  <tr><td><code>POST /open/v1/nameservers.php?name=…</code></td><td>Set 2–4 external name servers for delegation, or restore the registry's DNS with <code>clear=1</code>; <code>DELETE</code> also clears. Scope: <code>nameservers.write</code>.<br>
+      Same rules as the console: the suffix and provider must allow NS, name servers must live outside the name (no glue), and the registry's own records are taken down while delegated.</td></tr>
   <tr><td><code>GET  /open/v1/mailboxes.php</code></td><td>Mailboxes and forwarding of this account. Scope: <code>mailboxes</code>.</td></tr>
   <tr><td><code>GET  /open/v1/applications.php</code></td><td>Requests, quota and counts. Scope: <code>applications</code>.</td></tr>
 </table>
@@ -109,18 +109,14 @@ curl -s -X POST -H "Authorization: Bearer $ACCESS" -H "Content-Type: application
 <p class="hint">Needs the <code>nameservers.write</code> scope for writes; reading only needs <code>domains</code>.
 Setting NS is a name-level delegation, not a record: the registry's own A/AAAA/CNAME/TXT records are taken down
 and the name is answered by the name servers you give. While delegated, record writes are refused.
-The name must be active, its suffix must allow custom name servers, and the DNS provider must support NS records.</p>
+The name must be active, its suffix must allow custom name servers, and the DNS provider must support NS records.
+Name servers must live outside the name itself; glue records are not supported.</p>
 <pre style="white-space:pre-wrap"># Read the current delegation (domains scope):
 curl -s -H "Authorization: Bearer $ACCESS" "<?= h($apiBase . '/open/v1/nameservers.php') ?>?name=abc.xyz.ci"
 
 # Delegate to two name servers (nameservers.write scope):
 curl -s -X POST -H "Authorization: Bearer $ACCESS" \
   -d "nameservers=ns1.example.com,ns2.example.com" \
-  "<?= h($apiBase . '/open/v1/nameservers.php') ?>?name=abc.xyz.ci"
-
-# Name servers inside the name itself need glue (host=address):
-curl -s -X POST -H "Authorization: Bearer $ACCESS" -H "Content-Type: application/json" \
-  -d '{"nameservers":["ns1.abc.xyz.ci","ns2.abc.xyz.ci"],"glue":{"ns1.abc.xyz.ci":"203.0.113.7","ns2.abc.xyz.ci":"203.0.113.8"}}' \
   "<?= h($apiBase . '/open/v1/nameservers.php') ?>?name=abc.xyz.ci"
 
 # Go back to the registry's DNS (records have to be entered again):

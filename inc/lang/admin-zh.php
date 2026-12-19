@@ -1675,7 +1675,7 @@ return [
     'Where the money goes (a paragraph or a list)' => '钱去哪儿了（一段或一个列表）',
     'Where this is implemented' => '在哪里实施',
     'Where to request an invite code (shown on the register page)' => '在哪里请求邀请码（显示在注册页面上）',
-    'While a name is delegated the registry no longer answers for it: the records it pushed are removed and only the NS records plus glue stay upstream. The holder can switch back at any time, but the records have to be entered again afterwards.' => '当名称被委托时，注册表不再对其负责：它推送的记录将被删除，只有 NS 记录加上胶水留在上游。持有人可以随时切换回来，但之后必须重新输入记录。',
+    'While a name is delegated the registry no longer answers for it: the records it pushed are removed and only the NS records plus glue stay upstream. The holder can switch back at any time, but the records have to be entered again afterwards.' => '当名称被委托时，注册表不再对其负责：它推送的记录将被删除，只有 NS 记录留在上游（名称服务器必须在域名外部，不支持胶水记录）。持有人可以随时切换回来，但之后必须重新输入记录。',
     'While this is on, the things that' => '在此期间，发生的事情',
     'Why' => '为什么',
     'Window (seconds)' => '窗口（秒）',

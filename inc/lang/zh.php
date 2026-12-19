@@ -776,8 +776,8 @@ return [
     'api.docs'       => '怎么用',
     'api.docs_body'  => "把密钥放在 Authorization 头里：\n\n  GET  %s?action=domains\n  GET  %s?action=records&domain=myname.us.ci\n  POST %s?action=record.add&domain=myname.us.ci&name=@&type=A&value=1.2.3.4\n  POST %s?action=record.update&domain=myname.us.ci&index=0&value=1.2.3.5\n  POST %s?action=record.delete&domain=myname.us.ci&index=1\n\n返回均为 JSON：成功为 \"ok\": true；失败会给出 \"error\" 代码与说明。",
     'api.docs_create' => "注册新域名（与网页控制台相同的规则和配额；商户账号仍是不限量）：\n\n  POST %s?action=domain.create&name=newhost.kz.ci&ip=1.2.3.4\n  POST %s?action=domain.create  （JSON 请求体）\n       {\"name\":\"newhost.kz.ci\",\"records\":[{\"type\":\"A\",\"value\":\"1.2.3.4\"}]}\n\n必须带至少一条 A / AAAA / CNAME 的根记录（TXT 可选）；子域名要等域名生效后再添加。多条记录用 records=[{name,type,value,ttl?}]，也可以用 ip / ipv6 / cname / txt 简写。返回中包含新域名及其记录。如果发布时临时失败，域名会留在 pending：再调用 action=domain.retry&name=...（或在 domain.create 加 retry=1）即可重新发布。",
-    'api.docs_nameservers' => "修改域名的名称服务器（自定义 NS 委派）与网页控制台使用同一套规则。读取当前状态：\n\n  GET  %s?action=domain.nameservers&domain=myname.xyz.ci\n\n设置 2–4 个名称服务器；glue 只用于域名内部的名称服务器。设置后注册局自己的 A/AAAA/CNAME/TXT 记录会被撤下，改由你的 DNS 服务解析：\n\n  POST %s?action=domain.nameservers&domain=myname.xyz.ci&nameservers=ns1.example.com,ns2.example.com\n  POST %s?action=domain.nameservers  （JSON 请求体）\n       {\"domain\":\"myname.xyz.ci\",\"nameservers\":[\"ns1.example.com\",\"ns2.example.com\"],\n        \"glue\":{\"ns1.myname.xyz.ci\":\"203.0.113.7\"}}\n\n恢复为注册局 DNS（原来的记录需要重新填写）：\n\n  POST %s?action=domain.nameservers&domain=myname.xyz.ci&clear=1\n  POST %s?action=domain.nameservers  {\"domain\":\"myname.xyz.ci\",\"nameservers\":[]}\n\n域名必须已生效、后缀允许自定义名称服务器、且服务商支持 NS 记录。委派期间 record.add/update/delete 仍会拒绝修改；action=domains 现在也会返回 nameservers 和 glue。",
-    'api.rules'      => '注册新域名与网页控制台使用相同的开放后缀、邮箱验证、配额、名称/记录校验和发布流程，立即发布并写入审计日志。记录修改只能操作属于本账号且已生效的域名；已委派自带 NS 的域名、或正在转让的域名会拒绝记录修改（返回里会说明原因）。名称服务器委派请用 action=domain.nameservers（不是 record.*）：规则与网页控制台一致（2–4 个名称服务器、域名内部的 NS 需要 glue、后缀和服务商支持），立即发布并撤下注册局记录；委派期间 record.* 仍只读。所有改动写入审计日志。',
+    'api.docs_nameservers' => "修改域名的名称服务器（自定义 NS 委派）与网页控制台使用同一套规则。读取当前状态：\n\n  GET  %s?action=domain.nameservers&domain=myname.xyz.ci\n\n设置 2–4 个外部名称服务器（名称服务器不能在本域名下面，不支持 Glue 记录）。设置后注册局自己的 A/AAAA/CNAME/TXT 记录会被撤下，改由你的 DNS 服务解析：\n\n  POST %s?action=domain.nameservers&domain=myname.xyz.ci&nameservers=ns1.example.com,ns2.example.com\n  POST %s?action=domain.nameservers  （JSON 请求体）\n       {\"domain\":\"myname.xyz.ci\",\"nameservers\":[\"ns1.example.com\",\"ns2.example.com\"]}\n\n恢复为注册局 DNS（原来的记录需要重新填写）：\n\n  POST %s?action=domain.nameservers&domain=myname.xyz.ci&clear=1\n  POST %s?action=domain.nameservers  {\"domain\":\"myname.xyz.ci\",\"nameservers\":[]}\n\n域名必须已生效、后缀允许自定义名称服务器、且服务商支持 NS 记录。委派期间 record.add/update/delete 仍会拒绝修改；action=domains 现在会返回 nameservers。",
+    'api.rules'      => '注册新域名与网页控制台使用相同的开放后缀、邮箱验证、配额、名称/记录校验和发布流程，立即发布并写入审计日志。记录修改只能操作属于本账号且已生效的域名；已委派自带 NS 的域名、或正在转让的域名会拒绝记录修改（返回里会说明原因）。名称服务器委派请用 action=domain.nameservers（不是 record.*）：规则与网页控制台一致（2–4 个外部名称服务器、后缀和服务商支持），立即发布并撤下注册局记录；委派期间 record.* 仍只读。所有改动写入审计日志。',
     'api.docs_auth'  => '每次调用都要带请求头 "Authorization: Bearer 你的密钥"。用 curl 的例子：curl -H "Authorization: Bearer 你的密钥" "https://freedns.my/api.php?action=domains"；写入类调用（domain.create、domain.nameservers 与 record.add/update/delete）再加 -X POST。',
 
     /* ---------------- 动态更新（DDNS）---------------- */
@@ -930,7 +930,7 @@ return [
     'ns.state_here'      => '由本注册局应答',
     'ns.servers'         => '当前域名服务器',
     'ns.server'          => '域名服务器 %s',
-    'ns.glue_hint'       => '只有当域名服务器位于该域名之内时才需要 Glue（例如 ns1.你的域名.us.ci）：请同时填写它的地址。',
+    'ns.glue_hint'       => '名称服务器必须在域名外部（不支持 Glue 记录），例如 Cloudflare 的名称服务器。填 2–4 个主机名。',
     'ns.glue_host'       => 'Glue 主机名',
     'ns.glue_value'      => 'Glue 地址（IPv4 或 IPv6）',
     'ns.apply'           => '使用这些域名服务器',
@@ -956,6 +956,7 @@ return [
     'val.ns_glue_listed' => 'Glue 主机名 "%s" 不在你填写的域名服务器列表中。',
     'val.ns_glue_ip'     => '"%s" 既不是合法的 IPv4 也不是合法的 IPv6 地址。',
     'val.ns_glue_needed' => '域名服务器 %s 位于该域名之内，必须提供 Glue 地址。',
+    'val.ns_inside'      => '"%s" 在本域名下面，无法使用：不支持 Glue 记录。请填写外部名称服务器（例如 Cloudflare 的）。',
 
     /* ---------------- 域名交易 ---------------- */
 

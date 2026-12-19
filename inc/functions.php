@@ -297,7 +297,8 @@ Step 6 - name servers
     upstream platform allows it (the zones in the Public Suffix List, for example us.ci and de5.net) the
     holder can switch to his own name servers in the console, under "My own name servers": that takes
     effect immediately, without a review, it removes the records this registry published and hands the
-    name over to that DNS service (glue is added for name servers inside the name). Because of that,
+    name over to that DNS service. Name servers must live outside the name itself (glue records are not
+    supported). Because of that,
     record types such as MX or SRV cannot be set at the moment; write
     to the registry address in the footer if you need one.
 
@@ -381,7 +382,7 @@ function default_documentation_text_zh(): string
     默认由注册局自己发布记录并负责解析。对于上游平台允许的后缀（即已列入 Public Suffix List 的，
     例如 us.ci、de5.net），持有人可以在控制台「我的域名服务器」里改用**自己的 nameserver**：
     **即时生效、无需审核**，注册局此前发布的记录会被下掉，解析完全交给该 DNS 服务
-    （若 nameserver 位于域名之内，还会同时发布 Glue 记录）。也正因为如此，MX、SRV 等记录类型目前
+    （名称服务器必须在域名外部，不支持 Glue 记录）。也正因为如此，MX、SRV 等记录类型目前
     无法自行设置：确有需要时，请按页脚的邮箱联系我们并注明申请编号。
 
 第七步 - 其它变更

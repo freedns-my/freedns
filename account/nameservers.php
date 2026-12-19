@@ -37,14 +37,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'apply') {
         $check = ns_validate(
             $domain,
-            (array)($_POST['ns'] ?? []),
-            (array)($_POST['glue_host'] ?? []),
-            (array)($_POST['glue_value'] ?? [])
+            (array)($_POST['ns'] ?? [])
         );
         if (!$check['ok']) {
             $errors[] = $check['error'];
         } else {
-            $result = ns_apply($domain, $check['nameservers'], $check['glue']);
+            $result = ns_apply($domain, $check['nameservers']);
             if ($result['ok']) {
                 flash(t('ns.applied'), 'ok');
                 redirect(url('account/nameservers.php?zone=' . urlencode((string)$domain['zone'])));
@@ -200,14 +198,6 @@ page_header(t('ns.heading'));
     <?php endfor; ?>
 
     <p class="hint"><?= h(t('ns.glue_hint')) ?></p>
-
-    <?php for ($i = 0; $i < 2; $i++): ?>
-      <label for="gh<?= $i ?>"><?= h(t('ns.glue_host')) ?></label>
-      <input type="text" id="gh<?= $i ?>" name="glue_host[]" maxlength="190" value=""
-             placeholder="ns1.<?= h((string)$one['name']) ?>">
-      <label for="gv<?= $i ?>"><?= h(t('ns.glue_value')) ?></label>
-      <input type="text" id="gv<?= $i ?>" name="glue_value[]" maxlength="64" value="" placeholder="203.0.113.7">
-    <?php endfor; ?>
 
     <p><input type="submit" value="<?= h(t('ns.apply')) ?>"></p>
   </form>

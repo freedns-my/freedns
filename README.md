@@ -731,17 +731,17 @@ The suffixes this registry hands out itself are not, so the option is switched o
 *Administration → Name servers*.
 
 * The console shows a *My own name servers* page listing the account's names under such suffixes. The holder
-  enters **2 to 4 name servers**, and **glue** (A/AAAA) for every name server that lives inside the name
-  itself — glue is mandatory there, otherwise nothing could find it.
-* Saving is **immediate, without a review**: the registry publishes the NS records (and glue) upstream and
+  enters **2 to 4 external name servers** (for example Cloudflare's). Name servers must live outside the
+  name itself; **glue records are not supported** (an in-name name server is refused with that explanation).
+* Saving is **immediate, without a review**: the registry publishes the NS records upstream and
   **takes its own A/AAAA/CNAME/TXT records down** — from that moment the name is answered by the holder's DNS
   service, which is what delegation means.
 * While delegated, the record editor (both the console and the request-code page) refuses changes
   (`ns.read_only`), and the name is marked as delegated in the console.
-* *Answer through this registry again* removes the NS and glue records upstream; **the records have to be
+* *Answer through this registry again* removes the NS records upstream; **the records have to be
   entered again**, because they were taken down when the delegation started.
-* Validation: valid host names, at least two, at most four, never this registry's own name servers, glue only
-  inside the name, glue must be a real address, no duplicates. Failures follow the same strict/warn policy as
+* Validation: valid host names, at least two, at most four, never this registry's own name servers, no
+  name servers inside the delegated name, no duplicates. Failures follow the same strict/warn policy as
   every other push: nothing local changes when the upstream call fails.
 * Audit: `ns_delegated`, `ns_delegation_removed`.
 
@@ -799,16 +799,16 @@ back and clears any pending change request on success. Calls are counted per tok
 instead of x-www-form-urlencoded, and the action may also be carried in the JSON body.
 
 `domain.nameservers` changes the **delegation** of a name (the same operation as *My own name servers*
-in the console), not an ordinary record row: `NS` is not accepted by `record.*`. It takes 2–4 name
-servers plus optional `glue` (only for name servers inside the name itself, e.g.
-`"glue":{"ns1.myname.xyz.ci":"203.0.113.7"}`), validates with `ns_validate()`, then publishes through
-`ns_apply()`; `clear=1` or `nameservers=[]` (or `nameservers=[]` in JSON) publishes the empty set through
-`ns_clear()` and returns the name to the registry's DNS. The usual rules apply: active name, suffix with
-`allow_ns`, a provider that accepts NS, not frozen, no transfer running. While delegated, `record.*`
-still refuses changes; the registry's own records are taken down when the delegation is published and
-have to be entered again after clearing. `action=domains` now includes `nameservers` and `glue`, and
-`GET api.php?action=domain.nameservers&domain=…` returns the delegation state. Calls are logged as
-`api_nameservers` (in addition to `ns_delegated`/`ns_delegation_removed`).
+in the console), not an ordinary record row: `NS` is not accepted by `record.*`. It takes 2–4 external
+name servers (a name server cannot live under the name itself; glue records are not supported),
+validates with `ns_validate()`, then publishes through `ns_apply()`; `clear=1` or `nameservers=[]`
+(or `nameservers=[]` in JSON) publishes the empty set through `ns_clear()` and returns the name to the
+registry's DNS. The usual rules apply: active name, suffix with `allow_ns`, a provider that accepts NS,
+not frozen, no transfer running. While delegated, `record.*` still refuses changes; the registry's own
+records are taken down when the delegation is published and have to be entered again after clearing.
+`action=domains` now includes `nameservers`, and `GET api.php?action=domain.nameservers&domain=…`
+returns the delegation state. Calls are logged as `api_nameservers` (in addition to
+`ns_delegated`/`ns_delegation_removed`).
 
 The OAuth open platform mirrors this: `POST /open/v1/domains.php` with the `domains.write` scope
 registers a name using the same helper; `GET /open/v1/domains.php` still needs the `domains` scope.

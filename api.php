@@ -10,7 +10,7 @@ declare(strict_types=1);
  *                           domain=… name=@ type=A value=1.2.3.4 [index=0]
  *   GET  api.php?action=domain.nameservers&domain=…
  *   POST api.php?action=domain.nameservers&domain=…&nameservers=ns1.example.com,ns2.example.com
- *                           (or clear=1; optional glue=ns1.domain=203.0.113.7)
+ *                           (or clear=1; external name servers only, no glue)
  *   POST api.php?action=domain.create
  *                           name=myname.kz.ci&ip=1.2.3.4  (or records=[…]; see account/api.php)
  *
@@ -187,7 +187,6 @@ if (in_array($action, ['domain.nameservers', 'domains.nameservers', 'domain.ns',
         'domain'       => (string)$changed['domain']['name'],
         'delegated'    => !empty($state['delegated']),
         'nameservers'  => $state['nameservers'],
-        'glue'         => $state['glue'],
         'domain_info'  => $changed['shape'],
     ]);
 }

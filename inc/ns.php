@@ -5,8 +5,9 @@ declare(strict_types=1);
  * freedns.my - own name servers (delegation) for the suffixes whose upstream allows it.
  *
  * When a holder switches on his own name servers, the registry stops answering for that name: the
- * records it pushed upstream are removed and only the NS records (plus glue for name servers inside the
- * name itself) are published. From then on the name resolves through the holder's own DNS service.
+ * records it pushed upstream are removed and only the NS records are published. From then on the name
+ * resolves through the holder's own DNS service. Name servers must live outside the delegated name
+ * (glue records are not supported), which covers the usual external DNS providers.
  * Switching back removes the delegation - the records have to be entered again, because they were taken
  * down when the delegation started.
  */
@@ -61,33 +62,15 @@ function ns_of_domain(array $domain): array
     return $out;
 }
 
-/** The glue records of one name: host => [ipv4, ipv6]. */
-function ns_glue_of_domain(array $domain): array
-{
-    $out = [];
-    foreach (preg_split('/[\r\n]+/', (string)($domain['glue'] ?? '')) ?: [] as $line) {
-        $line = trim($line);
-        if ($line === '' || !str_contains($line, '=')) {
-            continue;
-        }
-        [$host, $value] = explode('=', $line, 2);
-        $host  = strtolower(trim($host, " \t."));
-        $value = trim($value);
-        if ($host === '' || $value === '') {
-            continue;
-        }
-        $out[$host][] = $value;
-    }
-
-    return $out;
-}
-
 /**
  * Checks a submitted delegation and returns the cleaned data.
  *
- * @return array{ok: bool, error: string, nameservers: string, glue: string}
+ * Glue is not supported: a name server that lives inside the delegated name itself cannot be reached
+ * without it, so it is refused with a message pointing at external name servers instead.
+ *
+ * @return array{ok: bool, error: string, nameservers: string}
  */
-function ns_validate(array $domain, array $nameservers, array $glueHosts, array $glueValues): array
+function ns_validate(array $domain, array $nameservers): array
 {
     $name = strtolower((string)$domain['name']);
     $zone = strtolower((string)$domain['zone']);
@@ -99,20 +82,17 @@ function ns_validate(array $domain, array $nameservers, array $glueHosts, array 
             continue;
         }
         if (!whois_valid_domain($host)) {
-            return ['ok' => false, 'error' => t('val.ns_host', $host), 'nameservers' => '', 'glue' => ''];
+            return ['ok' => false, 'error' => t('val.ns_host', $host), 'nameservers' => ''];
         }
         if ($host === $name || !str_contains($host, '.')) {
-            return ['ok' => false, 'error' => t('val.ns_host', $host), 'nameservers' => '', 'glue' => ''];
+            return ['ok' => false, 'error' => t('val.ns_host', $host), 'nameservers' => ''];
         }
-        /*
-         * Never let a name point back at this registry: that would resolve in a circle. Glue hosts
-         * inside the delegated name itself (ns1.myname.xyz.ci) are the documented exception - they
-         * live under one of our zones too, but they are the holder's own name and are published as
-         * glue together with the NS set, not answered by the registry's name servers.
-         */
-        $insideName = str_ends_with($host, '.' . $name);
-        if (!$insideName && ($host === 'ns1.' . $zone || $host === 'ns2.' . $zone || whois_own_zone($host) !== '')) {
-            return ['ok' => false, 'error' => t('val.ns_ours'), 'nameservers' => '', 'glue' => ''];
+        if (str_ends_with($host, '.' . $name)) {
+            return ['ok' => false, 'error' => t('val.ns_inside', $host), 'nameservers' => ''];
+        }
+        // Never let a name point back at this registry: that would resolve in a circle.
+        if ($host === 'ns1.' . $zone || $host === 'ns2.' . $zone || whois_own_zone($host) !== '') {
+            return ['ok' => false, 'error' => t('val.ns_ours'), 'nameservers' => ''];
         }
         if (!in_array($host, $clean, true)) {
             $clean[] = $host;
@@ -120,60 +100,17 @@ function ns_validate(array $domain, array $nameservers, array $glueHosts, array 
     }
 
     if (count($clean) < 2) {
-        return ['ok' => false, 'error' => t('val.ns_few'), 'nameservers' => '', 'glue' => ''];
+        return ['ok' => false, 'error' => t('val.ns_few'), 'nameservers' => ''];
     }
     if (count($clean) > 4) {
-        return ['ok' => false, 'error' => t('val.ns_many'), 'nameservers' => '', 'glue' => ''];
+        return ['ok' => false, 'error' => t('val.ns_many'), 'nameservers' => ''];
     }
 
-    // Glue: only for name servers that live inside the delegated name itself.
-    $glueLines = [];
-    foreach ($glueHosts as $index => $hostRaw) {
-        $host  = strtolower(trim((string)$hostRaw, " \t\n\r."));
-        $value = trim((string)($glueValues[$index] ?? ''));
-        if ($host === '' && $value === '') {
-            continue;
-        }
-        if ($host === '' || $value === '') {
-            return ['ok' => false, 'error' => t('val.ns_glue_pair'), 'nameservers' => '', 'glue' => ''];
-        }
-        if (!str_ends_with($host, '.' . $name)) {
-            return ['ok' => false, 'error' => t('val.ns_glue_inside', $host, $name), 'nameservers' => '', 'glue' => ''];
-        }
-        if (!in_array($host, $clean, true)) {
-            return ['ok' => false, 'error' => t('val.ns_glue_listed', $host), 'nameservers' => '', 'glue' => ''];
-        }
-        $type = str_contains($value, ':') ? 'AAAA' : 'A';
-        if ($type === 'A' && !filter_var($value, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
-            return ['ok' => false, 'error' => t('val.ns_glue_ip', $value), 'nameservers' => '', 'glue' => ''];
-        }
-        if ($type === 'AAAA' && !filter_var($value, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
-            return ['ok' => false, 'error' => t('val.ns_glue_ip', $value), 'nameservers' => '', 'glue' => ''];
-        }
-        $glueLines[] = $host . '=' . $value;
-    }
-
-    // A name server inside the name needs at least one glue address, otherwise nothing can find it.
-    foreach ($clean as $host) {
-        if (!str_ends_with($host, '.' . $name)) {
-            continue;
-        }
-        $found = false;
-        foreach ($glueLines as $line) {
-            if (str_starts_with($line, $host . '=')) {
-                $found = true;
-            }
-        }
-        if (!$found) {
-            return ['ok' => false, 'error' => t('val.ns_glue_needed', $host), 'nameservers' => '', 'glue' => ''];
-        }
-    }
-
-    return ['ok' => true, 'error' => '', 'nameservers' => implode("\n", $clean), 'glue' => implode("\n", $glueLines)];
+    return ['ok' => true, 'error' => '', 'nameservers' => implode("\n", $clean)];
 }
 
-/** Publishes the delegation (NS records plus glue) and takes the registry's own records down. */
-function ns_apply(array $domain, string $nameservers, string $glue): array
+/** Publishes the delegation (NS records) and takes the registry's own records down. */
+function ns_apply(array $domain, string $nameservers): array
 {
     $domainId = (int)$domain['id'];
     $name     = (string)$domain['name'];
@@ -225,33 +162,14 @@ function ns_apply(array $domain, string $nameservers, string $glue): array
             $records[] = ['sub' => '', 'type' => 'NS', 'value' => $host];
         }
     }
-    foreach (preg_split('/[\r\n]+/', $glue) ?: [] as $line) {
-        $line = trim($line);
-        if ($line === '' || !str_contains($line, '=')) {
-            continue;
-        }
-        [$host, $value] = explode('=', $line, 2);
-        $host = strtolower(trim($host, " \t."));
-        if ($host === '' || !str_ends_with($host, '.' . strtolower($name))) {
-            continue;
-        }
-        // The glue lives one label below the name: ns1.myname.example -> sub "ns1".
-        $sub     = substr($host, 0, -(strlen($name) + 1));
-        $records[] = [
-            'sub'   => $sub,
-            'type'  => str_contains($value, ':') ? 'AAAA' : 'A',
-            'value' => trim($value),
-        ];
-    }
-
     $sync = publish_sync_domain($domainId, $name, $zone, $records, false);
     if (!$sync['ok']) {
         return ['ok' => false, 'error' => $sync['error'], 'log' => $sync['log'] ?? []];
     }
 
     publish_store_mapping($domainId, $sync['rows']);
-    db_query('UPDATE domains SET delegated = 1, nameservers = ?, glue = ?, updated_at = NOW() WHERE id = ?',
-        [$nameservers, $glue === '' ? null : $glue, $domainId]);
+    db_query('UPDATE domains SET delegated = 1, nameservers = ?, glue = NULL, updated_at = NOW() WHERE id = ?',
+        [$nameservers, $domainId]);
     log_action('ns_delegated', 'domain', $domainId,
         $name . ' -> ' . str_replace("\n", ', ', $nameservers));
 

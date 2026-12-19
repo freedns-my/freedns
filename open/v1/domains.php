@@ -68,7 +68,6 @@ $shape = static function (array $domain): array {
         'proxied'    => (int)($domain['proxied'] ?? 0) === 1,
         'delegated'  => (int)($domain['delegated'] ?? 0) === 1,
         'nameservers' => function_exists('ns_of_domain') ? ns_of_domain($domain) : [],
-        'glue'       => (object)(function_exists('ns_glue_of_domain') ? ns_glue_of_domain($domain) : []),
         'reserved'   => (int)($domain['reserved'] ?? 0) === 1,
         'records'    => $records,
         'created_at' => (string)($domain['created_at'] ?? ''),

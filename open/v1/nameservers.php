@@ -5,15 +5,14 @@ declare(strict_types=1);
  * freedns.my - open platform: name-server delegation (custom NS) of one name.
  *
  *   GET    /open/v1/nameservers.php?name=abc.xyz.ci                          scope: domains
- *   POST   /open/v1/nameservers.php?name=abc.xyz.ci  nameservers=ns1.a,ns2.b [glue=ns1.abc.xyz.ci=203.0.113.7]
- *                                                                             scope: nameservers.write
+ *   POST   /open/v1/nameservers.php?name=abc.xyz.ci  nameservers=ns1.a,ns2.b     scope: nameservers.write
  *   POST   /open/v1/nameservers.php?name=abc.xyz.ci  clear=1                  scope: nameservers.write
  *   DELETE /open/v1/nameservers.php?name=abc.xyz.ci                          scope: nameservers.write
  *
  * This goes through exactly the same function as the console (api_domain_nameservers -> ns_validate/
- * ns_apply/ns_clear), so the 2-4 name-server rule, glue, suffix/provider checks, immediate publish and
- * the "records go down while delegated" rule are all the same. Reading the current state only needs the
- * domains scope; changing it needs the separate nameservers.write scope.
+ * ns_apply/ns_clear), so the 2-4 external-name-server rule, suffix/provider checks, immediate publish
+ * and the "records go down while delegated" rule are all the same. Glue is not supported. Reading the
+ * current state only needs the domains scope; changing it needs the separate nameservers.write scope.
  */
 
 require dirname(__DIR__, 2) . '/inc/bootstrap.php';
@@ -106,6 +105,5 @@ op_send([
     'domain'       => (string)$changed['domain']['name'],
     'delegated'    => !empty($state['delegated']),
     'nameservers'  => $state['nameservers'],
-    'glue'         => $state['glue'],
     'domain_info'  => $changed['shape'],
 ]);

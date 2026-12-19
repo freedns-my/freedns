@@ -172,7 +172,6 @@ function api_domain_shape(array $domain): array
         'proxied'   => (int)($domain['proxied'] ?? 0) === 1,
         'delegated' => (int)($domain['delegated'] ?? 0) === 1,
         'nameservers' => function_exists('ns_of_domain') ? ns_of_domain($domain) : [],
-        'glue'      => (object)(function_exists('ns_glue_of_domain') ? ns_glue_of_domain($domain) : []),
         'records'   => $records,
         'created_at' => (string)($domain['created_at'] ?? ''),
     ];
@@ -208,14 +207,12 @@ function api_nameserver_state(array $domain): array
 {
     $id   = (int)($domain['id'] ?? 0);
     $zone = (string)($domain['zone'] ?? '');
-    $glue = function_exists('ns_glue_of_domain') ? ns_glue_of_domain($domain) : [];
 
     return [
         'delegated'                => function_exists('ns_domain_delegated')
             ? ns_domain_delegated($id)
             : ((int)($domain['delegated'] ?? 0) === 1),
         'nameservers'              => function_exists('ns_of_domain') ? ns_of_domain($domain) : [],
-        'glue'                     => $glue === [] ? new stdClass() : $glue,
         'zone_allows_nameservers'  => function_exists('ns_zone_allows') && ns_zone_allows($zone),
         'zone_dns_frozen'          => function_exists('zone_dns_frozen') && zone_dns_frozen($zone),
     ];
@@ -284,92 +281,10 @@ function api_string_list($value): array
 }
 
 /**
- * Glue addresses in any of the shapes the API accepts.
- *
- *   "ns1.example.com=203.0.113.7\nns1.example.com=2001:db8::7"
- *   ["ns1.example.com=203.0.113.7"]
- *   ["ns1.example.com" => "203.0.113.7"]
- *   [{"host":"ns1.example.com","value":"203.0.113.7"}]
- *
- * Returns two parallel lists, the shape ns_validate() expects.
- *
- * @return array{0: string[], 1: string[]}
- */
-function api_glue_pairs($raw): array
-{
-    $hosts = [];
-    $values = [];
-    $add = static function (string $host, $value) use (&$hosts, &$values): void {
-        $host = trim($host, " \t\n\r.");
-        if ($host === '' || $value === null || $value === '') {
-            return;
-        }
-        if (is_array($value)) {
-            foreach ($value as $one) {
-                if (is_scalar($one)) {
-                    $one = trim((string)$one);
-                    if ($one !== '') {
-                        $hosts[] = $host;
-                        $values[] = $one;
-                    }
-                }
-            }
-
-            return;
-        }
-        if (!is_scalar($value)) {
-            return;
-        }
-        foreach (preg_split('/[\s,;]+/', trim((string)$value)) ?: [] as $one) {
-            $one = trim($one);
-            if ($one !== '') {
-                $hosts[] = $host;
-                $values[] = $one;
-            }
-        }
-    };
-    $addLine = static function (string $line) use ($add): void {
-        if (str_contains($line, '=')) {
-            [$host, $value] = explode('=', $line, 2);
-            $add($host, $value);
-        }
-    };
-
-    if (is_string($raw)) {
-        foreach (preg_split('/[\r\n]+/', $raw) ?: [] as $line) {
-            $addLine(trim($line));
-        }
-
-        return [$hosts, $values];
-    }
-    if (!is_array($raw)) {
-        return [$hosts, $values];
-    }
-
-    foreach ($raw as $key => $value) {
-        if (is_int($key)) {
-            if (is_string($value)) {
-                $addLine(trim($value));
-            } elseif (is_array($value)) {
-                $host = (string)($value['host'] ?? $value['name'] ?? $value['ns'] ?? '');
-                $ips  = $value['value'] ?? $value['ip'] ?? $value['address'] ?? $value['ips'] ?? null;
-                if ($host !== '') {
-                    $add($host, $ips);
-                }
-            }
-        } else {
-            /* Associative JSON object / glue[host]=address form. */
-            $add((string)$key, $value);
-        }
-    }
-
-    return [$hosts, $values];
-}
-
-/**
  * Changes (or clears) the delegation of one name through the same validation and publish path as
  * account/nameservers.php. NS records are a property of the name, not ordinary rows: setting them
  * takes the registry's own records down, and while delegated action=record.* refuses changes.
+ * Name servers must be external (glue inside the name is not supported).
  *
  * @return array{ok: bool, error: string, message: string, status: int, cleared?: bool, domain?: array, state?: array, shape?: array}
  */
@@ -454,14 +369,12 @@ function api_domain_nameservers(array $domain, array $input, string $source = 'A
             400);
     }
 
-    $glueRaw = $input['glue'] ?? ($_REQUEST['glue'] ?? null);
-    [$glueHosts, $glueValues] = api_glue_pairs($glueRaw);
-    $check = ns_validate($domain, $names, $glueHosts, $glueValues);
+    $check = ns_validate($domain, $names);
     if (empty($check['ok'])) {
         return $fail('invalid_nameservers', (string)($check['error'] ?? 'Invalid name servers.'), 400);
     }
 
-    $result = ns_apply($domain, (string)$check['nameservers'], (string)$check['glue']);
+    $result = ns_apply($domain, (string)$check['nameservers']);
     if (empty($result['ok'])) {
         return $fail('publish_failed', (string)($result['error'] ?? 'The name servers could not be published.'), 502);
     }

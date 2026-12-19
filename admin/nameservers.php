@@ -35,7 +35,7 @@ suffixes this registry hands out itself cannot, because the registry is the auth
 </p>
 <p class="hint">
 While a name is delegated the registry no longer answers for it: the records it pushed are removed and
-only the NS records plus glue stay upstream. The holder can switch back at any time, but the records have
+only the NS records stay upstream (name servers must live outside the name; glue is not supported). The holder can switch back at any time, but the records have
 to be entered again afterwards.
 </p>
 
