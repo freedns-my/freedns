@@ -104,8 +104,14 @@ function ns_validate(array $domain, array $nameservers, array $glueHosts, array 
         if ($host === $name || !str_contains($host, '.')) {
             return ['ok' => false, 'error' => t('val.ns_host', $host), 'nameservers' => '', 'glue' => ''];
         }
-        // Never let a name point back at this registry: that would resolve in a circle.
-        if ($host === 'ns1.' . $zone || $host === 'ns2.' . $zone || whois_own_zone($host) !== '') {
+        /*
+         * Never let a name point back at this registry: that would resolve in a circle. Glue hosts
+         * inside the delegated name itself (ns1.myname.xyz.ci) are the documented exception - they
+         * live under one of our zones too, but they are the holder's own name and are published as
+         * glue together with the NS set, not answered by the registry's name servers.
+         */
+        $insideName = str_ends_with($host, '.' . $name);
+        if (!$insideName && ($host === 'ns1.' . $zone || $host === 'ns2.' . $zone || whois_own_zone($host) !== '')) {
             return ['ok' => false, 'error' => t('val.ns_ours'), 'nameservers' => '', 'glue' => ''];
         }
         if (!in_array($host, $clean, true)) {
