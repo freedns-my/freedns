@@ -30,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'clear') {
         $result = ns_clear($domain);
         if ($result['ok']) {
-            flash(t('ns.cleared'), 'ok');
+            flash(ns_cleared_message((string)$domain['zone']), 'ok');
             redirect(url('account/nameservers.php?zone=' . urlencode((string)$domain['zone'])));
         }
         $errors[] = $result['error'];

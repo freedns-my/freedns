@@ -1053,3 +1053,73 @@ existing row is reset to `pending` with a new request code and the submitted rec
   be resolved by the browser against the current directory and land on `/account/account/...`.
 * For the same reason the GitHub callback is built with `lang_url('en', ...)`: it must be the one canonical
   address registered at GitHub, whatever language the visitor is reading.
+
+---
+
+## 17. Zerexa Domains (partner registrar, DNS and sign-in)
+
+Zerexa Domains (`https://nic.fj.kg`) is integrated as a **partner**, not as another Cloudflare-style
+publishing provider: FreeDNS registers names through the partner API (`/api/freednsmy/*`), and Zerexa DNS
+hosts their records. The partner token is server-side only and lives in the `settings` table.
+
+### Files
+
+| File | Purpose |
+| --- | --- |
+| `inc/zerexa.php` | partner HTTP client, registration/idempotent lookup, DNS record sync, NS delegation, deletion, `fj.kg` lifetime ledger, root import and read-only connection check |
+| `admin/zerexa.php` | partner token / root import / test / ledger (owner only) |
+| `admin/zerexa-login.php` | "Continue with Zerexa" OAuth client configuration |
+| `inc/zerexa-login.php`, `account/zerexa-callback.php` | OAuth 2.0 + PKCE sign-in and account linking |
+| `upgrade-zerexa.sql` | `domains.provider_email`, `zerexa_once_grants`, `users.zerexa_*`, default settings |
+
+### Enabling
+
+1. Import `upgrade-zerexa.sql` (idempotent).
+2. Open **Back office -> Zerexa domains**. The API base is `https://nic.fj.kg`, the partner id is
+   `freednsmy`; paste the partner Bearer token, tick **Enable**, save and press **Test the connection**
+   (read-only: public suffix list + partner quota).
+3. Press **Import / update selected suffixes** with the roots you want. All 27 Zerexa roots are imported
+   in the live deployment: the 17 dot-containing roots plus the 10 single-label Handshake roots. Existing
+   zones on another provider are never changed.
+4. Optional per-root tweaks (open/closed, title) stay on the usual **Zones** page; the publisher is shown
+   and changed on **DNS**.
+
+### Behaviour
+
+* **Limits:** `fj.kg` is limited to **one registration per FreeDNS account for life**. The claim is
+  written in `zerexa_once_grants` in the same transaction that reserves the name and is never cleared by
+  deletion, rejection, an e-mail change or account closure (only an operator can remove a row directly in
+  the database). Every other Zerexa suffix is unlimited.
+* **Allowance:** Zerexa names do not consume the ordinary FreeDNS quota, daily/hourly allowance or
+  renewal cycle (`expires_at` stays `NULL`). The per-IP anti-abuse brake still applies to non-merchants.
+* **Owner e-mail:** the address Zerexa knows is frozen in `domains.provider_email` at registration; a
+  later change of the holder's FreeDNS e-mail does not lock the registry out of the name.
+* **Records:** A, AAAA, CNAME, TXT, MX, CAA and SRV; TTL 60–86400; at most 200 per name. MX/SRV carry the
+  priority separately at Zerexa; CAA content is the complete `flag tag "value"` text. Apex CNAME is
+  allowed and flattened by Zerexa. NS/SOA/PTR are not editable through this integration. No local
+  `dns_records` mapping is kept — the remote API is the source of truth, and each sync verifies the
+  read-back with retries because Zerexa DNS is eventually consistent.
+* **Name servers:** `ns_apply` / `ns_clear` call partner `/update` directly instead of publishing NS
+  records. Restoring Zerexa DNS republishes the records already stored in the console.
+* **Delete/suspend:** deleting a name calls partner `/delete`; rejecting only removes names this registry
+  created; suspension removes records and restores Zerexa DNS while leaving the registration in place.
+* **Idempotence:** retries ask `/domain` first (unless a previous attempt already stored a provider
+  marker), and a registration that timed out after succeeding is adopted rather than rejected.
+
+### Sign in with Zerexa
+
+Open **Back office -> Zerexa sign-in**. The operator must first ask Zerexa to create an OAuth client for
+freedns.my with the exact redirect URI shown on the page
+(`https://freedns.my/account/zerexa-callback.php`), scopes `openid profile email`, and a client secret.
+Paste the client id and secret, save and press **Check the Zerexa client**.
+
+Once configured and enabled, the login page shows **Continue with Zerexa** (VC and classic interfaces).
+The first sign-in creates a local active account when `zerexa_login_allow_signup` is on; an existing
+account with the same **verified** e-mail is linked instead. Unverified e-mail addresses are refused.
+Signing in through Zerexa does not require an invitation, matching GitHub/Cloudflare/NodeLoc/vc.ci, but
+maintenance mode and `user_registration_open` are respected. Existing accounts can link/unlink under
+**My account -> Linked accounts**; unlinking is refused when it would leave an account with no password
+and no other linked sign-in method.
+
+Without a client id and secret the button stays hidden and no callback can be started. As of 2026-12-19
+the partner side is live; the OAuth client for freedns.my has not yet been created at Zerexa.

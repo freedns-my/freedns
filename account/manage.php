@@ -73,7 +73,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash(t('val.ns_own'), 'error');
         } elseif ($action === 'ns_clear') {
             $result = ns_clear($domain);
-            flash(!empty($result['ok']) ? t('ns.cleared') : (string)($result['error'] ?? t('val.save_error')),
+            flash(!empty($result['ok']) ? ns_cleared_message((string)$domain['zone']) : (string)($result['error'] ?? t('val.save_error')),
                 !empty($result['ok']) ? 'ok' : 'error');
         } else {
             $check = ns_validate(
@@ -120,7 +120,7 @@ if ($action === 'undelegate') {
         if (empty($clear['ok'])) {
             $errors[] = (string)($clear['error'] ?? 'could not switch');
         } else {
-            flash(t('ns.switched_back'), 'ok');
+            flash(ns_cleared_message((string)$domain['zone']), 'ok');
             redirect(url('account/manage.php?id=' . (int)$domain['id']));
         }
     }
@@ -354,6 +354,7 @@ $fdNsCustom  = $fdNsReady && ns_domain_delegated((int)($fdDom['id'] ?? 0));
 $fdNsServers = $fdNsReady ? ns_effective_of_domain($fdDom) : [];
 $fdNsCustomServers = $fdNsCustom ? ns_of_domain($fdDom) : [];
 $fdNsProvider = function_exists('ns_zone_provider_label') ? ns_zone_provider_label((string)($fdDom['zone'] ?? '')) : '';
+$fdNsIsZerexa = function_exists('zerexa_is_zone') && zerexa_is_zone((string)($fdDom['zone'] ?? ''));
 $fdNsAllows  = $fdNsReady && ns_zone_allows((string)($fdDom['zone'] ?? '')) && $fdDomStatus === 'active'
     && !(function_exists('zone_dns_frozen') && zone_dns_frozen((string)($fdDom['zone'] ?? '')));
 $fdNsZh      = function_exists('lang') && is_zh();
@@ -406,8 +407,10 @@ $fdNsZh      = function_exists('lang') && is_zh();
           <?= csrf_field() ?>
           <input type="hidden" name="action" value="ns_apply">
           <p class="vc-note"><?= h($fdNsZh
-              ? '填 2–4 个外部名称服务器主机名（如 Cloudflare 的名称服务器；名称服务器不能在本域名下面）。保存后解析记录会交给你的 DNS 服务，注册局不再代为解析（切回默认后需要重新填写记录）。'
-              : 'Enter 2–4 external name-server host names (for example Cloudflare\'s; a name server cannot live under this name). Your own DNS service takes over the records; restore the default to come back (records must be entered again).') ?></p>
+              ? ($fdNsIsZerexa
+                  ? '填 2–4 个外部名称服务器主机名（如 Cloudflare 的名称服务器；名称服务器不能在本域名下面）。保存后解析记录会交给你的 DNS 服务，注册局不再代为解析；恢复默认后会自动重新发布控制台现有记录。'
+                  : '填 2–4 个外部名称服务器主机名（如 Cloudflare 的名称服务器；名称服务器不能在本域名下面）。保存后解析记录会交给你的 DNS 服务，注册局不再代为解析（切回默认后需要重新填写记录）。')
+              : 'Enter 2–4 external name-server host names (for example Cloudflare\'s; a name server cannot live under this name). Your own DNS service takes over the records; restore the default to come back' . ($fdNsIsZerexa ? ' (the console records are republished automatically).' : ' (records must be entered again).')) ?></p>
           <div class="fd-ns-grid">
             <?php for ($fdI = 0; $fdI < 4; $fdI++): ?>
             <input type="text" name="ns[]" maxlength="190" autocomplete="off"
@@ -489,7 +492,7 @@ $fdNsZh      = function_exists('lang') && is_zh();
     <?= csrf_field() ?>
     <input type="hidden" name="id" value="<?= (int)$domain['id'] ?>">
     <input type="hidden" name="action" value="undelegate">
-    <p class="small"><?= h(t('ns.switch_warning')) ?></p>
+    <p class="small"><?= h(ns_switch_warning_text((string)$domain['zone'])) ?></p>
     <p><input type="submit" value="<?= h(t('ns.switch_to_ours')) ?>"></p>
   </form>
 </div>

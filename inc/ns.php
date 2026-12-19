@@ -328,3 +328,30 @@ function ns_zone_provider_label(string $zoneName): string
 
     return (string)publish_provider_label(publish_provider($zoneName));
 }
+
+/**
+ * Wording for "delegation removed".  Zerexa keeps the console's record set and republishes it when
+ * the name returns to Zerexa DNS, so the generic "fill them in again" notice would be untrue there.
+ */
+function ns_cleared_message(string $zoneName): string
+{
+    if (function_exists('zerexa_is_zone') && zerexa_is_zone($zoneName)) {
+        return (function_exists('is_zh') && is_zh())
+            ? '已恢复由 Zerexa DNS 托管，控制台现有解析记录已重新发布。'
+            : 'The delegation was removed: the name answers through Zerexa DNS again and the existing records were republished.';
+    }
+
+    return t('ns.cleared');
+}
+
+/** The warning shown before switching a delegated name back to the registry's DNS. */
+function ns_switch_warning_text(string $zoneName): string
+{
+    if (function_exists('zerexa_is_zone') && zerexa_is_zone($zoneName)) {
+        return (function_exists('is_zh') && is_zh())
+            ? '切换回 Zerexa DNS 后，控制台里现有的解析记录会自动重新发布，无需手工重填。'
+            : 'Switching back to Zerexa DNS automatically republishes the records currently stored in the console; nothing has to be typed in again.';
+    }
+
+    return t('ns.switch_warning');
+}

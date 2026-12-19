@@ -78,6 +78,8 @@ $requiredFiles = [
     'alert-cron.php', 'upgrade-alerts.sql',
     'account/shared.php', 'zh/account/shared.php', 'upgrade-sharing.sql',
     'whois.php', 'zh/whois.php',
+    'inc/zerexa.php', 'inc/zerexa-login.php', 'admin/zerexa.php', 'admin/zerexa-login.php',
+    'account/zerexa-callback.php', 'upgrade-zerexa.sql',
 ];
 $missingFiles = [];
 foreach ($requiredFiles as $file) {
@@ -151,12 +153,13 @@ $requiredColumns = [
                           'allow_ns'],
     'domains'         => ['name', 'label', 'zone', 'language', 'reserved', 'proxied', 'delegated',
                           'nameservers', 'glue', 'status', 'request_code', 'provider_ref', 'provider_owned',
-                          'registrant_email', 'ddns_token', 'ddns_updated_at'],
+                          'provider_email', 'registrant_email', 'ddns_token', 'ddns_updated_at'],
     'records'         => ['domain_id', 'sub', 'type', 'value', 'ttl', 'position', 'proxied'],
     'change_requests' => ['domain_id', 'status', 'snapshot', 'pending_domain', 'submitted_at'],
     'reserved_names'  => ['zone', 'label', 'note', 'created_by', 'created_at'],
     'users'           => ['username', 'username_lower', 'email', 'email_lower', 'password_hash',
                           'has_password', 'github_id', 'github_login', 'github_linked_at',
+                          'zerexa_id', 'zerexa_email', 'zerexa_linked_at',
                           'quota_unlimited', 'quota_limit', 'quota_bonus', 'star_bonus_at',
                           'star_bonus_repo', 'status',
                           'verify_token', 'reset_token', 'created_at'],
@@ -213,6 +216,7 @@ $columnFixes = [
     'zones.dnshe_secret'              => 'ALTER TABLE zones ADD COLUMN dnshe_secret VARCHAR(190) DEFAULT NULL AFTER dnshe_key;',
     'domains.provider_ref'            => 'ALTER TABLE domains ADD COLUMN provider_ref VARCHAR(64) DEFAULT NULL AFTER request_code;',
     'domains.provider_owned'          => 'ALTER TABLE domains ADD COLUMN provider_owned TINYINT(1) NOT NULL DEFAULT 0 AFTER provider_ref;',
+    'domains.provider_email'          => 'ALTER TABLE domains ADD COLUMN provider_email VARCHAR(190) DEFAULT NULL AFTER provider_owned;',
     'zones.allow_ns'                  => 'ALTER TABLE zones ADD COLUMN allow_ns TINYINT(1) NOT NULL DEFAULT 0 AFTER allow_subdomains;',
     'domains.delegated'               => 'ALTER TABLE domains ADD COLUMN delegated TINYINT(1) NOT NULL DEFAULT 0 AFTER proxied;',
     'domains.nameservers'             => 'ALTER TABLE domains ADD COLUMN nameservers VARCHAR(512) DEFAULT NULL AFTER delegated;',
@@ -225,6 +229,9 @@ $columnFixes = [
     'zones.cf_account_id'             => 'ALTER TABLE zones ADD COLUMN cf_account_id VARCHAR(64) DEFAULT NULL AFTER cf_zone_id;',
     'users.totp_secret'               => 'ALTER TABLE users ADD COLUMN totp_secret VARCHAR(64) DEFAULT NULL AFTER github_linked_at;',
     'users.totp_at'                   => 'ALTER TABLE users ADD COLUMN totp_at DATETIME DEFAULT NULL AFTER totp_secret;',
+    'users.zerexa_id'                 => 'ALTER TABLE users ADD COLUMN zerexa_id VARCHAR(64) DEFAULT NULL, ADD UNIQUE KEY uniq_users_zerexa (zerexa_id);',
+    'users.zerexa_email'              => 'ALTER TABLE users ADD COLUMN zerexa_email VARCHAR(190) DEFAULT NULL;',
+    'users.zerexa_linked_at'          => 'ALTER TABLE users ADD COLUMN zerexa_linked_at DATETIME DEFAULT NULL;',
     'admins.totp_secret'              => 'ALTER TABLE admins ADD COLUMN totp_secret VARCHAR(64) DEFAULT NULL AFTER gate_pass;',
     'admins.totp_at'                  => 'ALTER TABLE admins ADD COLUMN totp_at DATETIME DEFAULT NULL AFTER totp_secret;',
     'records.type'                    => "ALTER TABLE records MODIFY COLUMN type ENUM('A','AAAA','CNAME','TXT','MX','SRV','CAA','PTR','NS') NOT NULL;",
@@ -351,6 +358,21 @@ $tableFixes = [
         . "  created_at DATETIME     NOT NULL,\n"
         . "  PRIMARY KEY (id),\n"
         . "  KEY idx_whois_ip_time (ip, created_at)\n"
+        . ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;",
+    'zerexa_once_grants' => "CREATE TABLE IF NOT EXISTS zerexa_once_grants (\n"
+        . "  id         INT UNSIGNED NOT NULL AUTO_INCREMENT,\n"
+        . "  user_id    INT UNSIGNED NOT NULL,\n"
+        . "  zone       VARCHAR(190) NOT NULL,\n"
+        . "  email      VARCHAR(190) NOT NULL,\n"
+        . "  label      VARCHAR(63)  NOT NULL,\n"
+        . "  fqdn       VARCHAR(190) NOT NULL,\n"
+        . "  domain_id  INT UNSIGNED DEFAULT NULL,\n"
+        . "  created_at DATETIME NOT NULL,\n"
+        . "  PRIMARY KEY (id),\n"
+        . "  UNIQUE KEY uniq_zerexa_once (user_id, zone),\n"
+        . "  KEY idx_zerexa_once_email (email, zone),\n"
+        . "  KEY idx_zerexa_once_fqdn (fqdn),\n"
+        . "  KEY idx_zerexa_once_domain (domain_id)\n"
         . ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;",
 ];
 $missingTables = [];

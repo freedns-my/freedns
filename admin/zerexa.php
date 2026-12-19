@@ -138,10 +138,6 @@ if (zerexa_claims_ready()) {
 }
 
 page_header($L('Zerexa Domains', 'Zerexa 域名'));
-
-$list = static function (string $key): string {
-    return function_exists('admin_url') ? admin_url($key) : url('admin/' . $key);
-};
 ?>
 <h1><?= h($L('Zerexa Domains', 'Zerexa 域名')) ?></h1>
 
@@ -221,10 +217,9 @@ $list = static function (string $key): string {
 <h2><?= h($L('Zerexa suffixes', 'Zerexa 后缀')) ?></h2>
 <p class="small">
   <?= h($L(
-      'The list comes from the public GET /api/domains endpoint. Dot-containing suffix roots are checked by default; '
-      . 'single-label Handshake roots can be imported too, but they may behave differently in the forms (and admin/zones.php '
-      . 'may object to editing them), so enable them only after testing.',
-      '列表来自公开的 GET /api/domains。默认勾选含点的后缀；无点 Handshake 根也可导入，但表单/后台编辑行为可能不同，建议测试后再启用。'
+      'The list comes from the public GET /api/domains endpoint. All advertised roots are checked by default; '
+      . 'uncheck any you do not want to import or update. Single-label Handshake roots are supported too.',
+      '列表来自公开的 GET /api/domains。默认勾选全部已公布后缀；不想导入/更新的请取消勾选。无点 Handshake 根同样支持。'
   )) ?>
 </p>
 
@@ -248,7 +243,7 @@ $list = static function (string $key): string {
     <?php
       $root = (string)$r['root'];
       $have = $zonesByRoot[$root] ?? null;
-      $defaultChecked = !empty($r['has_dot']);
+      $defaultChecked = true;
     ?>
     <tr>
       <td><input type="checkbox" name="roots[]" value="<?= h($root) ?>" class="zerexa-root-check"<?= $defaultChecked ? ' checked' : '' ?>></td>

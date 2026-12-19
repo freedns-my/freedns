@@ -29,9 +29,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $maxPerEmail   = (int)($_POST['max_domains_per_email'] ?? 0);
         $sortOrder     = (int)($_POST['sort_order'] ?? 0);
 
-        if (!preg_match('/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/', $name)
+        /* A suffix normally has at least two labels, but Handshake roots such as "3fmc" are single-label
+         * TLDs; they are valid zones too. */
+        if (!preg_match('/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/', $name)
             || strlen($name) > 190) {
-            $errors[] = 'The zone name must be a domain name such as freedns.my or asia.ci.';
+            $errors[] = 'The zone name must be a domain name such as freedns.my or asia.ci (a single-label Handshake suffix is accepted too).';
         } else {
             $clash = db_one('SELECT id FROM zones WHERE name = ? AND id <> ?', [$name, $id]);
             if ($clash !== null) {

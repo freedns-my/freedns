@@ -17,6 +17,7 @@ office and what should be tested after an upgrade. The site itself does not link
 | 8 | `upgrade-mailroute.sql` | mail forwarding: `mail_routes`, `zones.cf_account_id` |
 | 9 | `upgrade-abuse.sql` | abuse reports: `abuse_reports` |
 | 10 | `upgrade-totp.sql` | two-factor: `users.totp_*`, `admins.totp_*` |
+| 11 | `upgrade-zerexa.sql` | Zerexa partner: `domains.provider_email`, `zerexa_once_grants`, `users.zerexa_*`, default settings |
 
 Easier: open `/selftest.php` (owner only). It lists every missing table and column, tick them all and press
 **Apply the selected statements** - the repair runs each statement on its own and reports the result.
@@ -30,6 +31,10 @@ A second run that says "duplicate column" or "already exists" is harmless.
    `privacy_text` / `privacy_text_zh` and put your real contact details in.
 3. **Shop** - check the three numbers: `star_bonus_amount`, `promo_bonus_amount`, `promo_max_total`.
 4. **DNS** - every suffix needs its publishing service (Cloudflare or DNSHE) and its credentials.
+5. **Zerexa** - import `upgrade-zerexa.sql`, paste the partner token under *Zerexa domains*, test and
+   import the suffixes; see README section 17. Sign-in additionally needs a Zerexa OAuth client for
+   freedns.my (redirect `https://freedns.my/account/zerexa-callback.php`), configured under
+   *Zerexa sign-in*.
 
 ## 3. Outside permissions
 
@@ -53,6 +58,9 @@ A second run that says "duplicate column" or "already exists" is harmless.
 | two-factor | switch it on with a **test account**, sign out and in | the six-digit code is asked for |
 | export / closing | download the data with a test account | the file holds account, names, records, tickets, chat |
 | bulk records | back office → **Bulk records**, export and paste back | the preview matches, applying changes nothing |
+
+| Zerexa registration | back office -> **Zerexa domains** -> test; register a test name under a Zerexa suffix | active; records visible at Zerexa; `fj.kg` refuses a second name in the same account even after deleting the first |
+| Zerexa sign-in | back office -> **Zerexa sign-in** -> check; sign in with a Zerexa account | first sign-in creates/links a local account; unverified e-mail is refused; link/unlink works in *Linked accounts* |
 
 ## 5. Rolling back
 

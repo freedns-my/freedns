@@ -103,7 +103,7 @@ function zerexa_once_zones(): array
         }
     }
 
-    return array_keys($out);
+    return array_map('strval', array_keys($out));
 }
 
 function zerexa_root_is_once(string $zoneName): bool
@@ -1502,7 +1502,7 @@ function zerexa_import_roots(array $roots): array
     }
 
     $once = zerexa_once_zones();
-    $ordered = array_keys($pick);
+    $ordered = array_map('strval', array_keys($pick));
     usort($ordered, static function (string $a, string $b) use ($once): int {
         $fa = in_array($a, $once, true) ? 0 : 1;
         $fb = in_array($b, $once, true) ? 0 : 1;
