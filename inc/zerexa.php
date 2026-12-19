@@ -116,6 +116,26 @@ function zerexa_root_limit(string $zoneName): int
     return zerexa_root_is_once($zoneName) ? 1 : 0;
 }
 
+/** Small helper line shown under a suffix picker when a Zerexa root is selected. */
+function zerexa_zone_ui_note(string $zoneName): string
+{
+    $zoneName = strtolower(trim($zoneName));
+    if ($zoneName === '' || !zerexa_is_zone($zoneName)) {
+        return '';
+    }
+    if (zerexa_root_is_once($zoneName)) {
+        return zerexa_text(
+            '每个账号终身只能注册 1 个 ' . $zoneName . '；其它 Zerexa 后缀不限量，也不占 FreeDNS 普通名额。',
+            $zoneName . ': one registration per account for life; the other Zerexa suffixes are unlimited and do not use the ordinary FreeDNS allowance.'
+        );
+    }
+
+    return zerexa_text(
+        '由 Zerexa Domains 提供，不占 FreeDNS 普通名额，永久有效。',
+        'Provided through Zerexa Domains; it does not use the ordinary FreeDNS allowance and never expires.'
+    );
+}
+
 function zerexa_zones_provider_ready(): bool
 {
     static $ready = null;

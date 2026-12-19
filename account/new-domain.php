@@ -272,7 +272,6 @@ $rows = array_slice($rows, 0, 4);
 
 $zoneName = $values['zone'];
 $provider = $zoneName !== '' ? instant_provider_label($zoneName) : '';
-$isZerexaZone = $zoneName !== '' && function_exists('zerexa_is_zone') && zerexa_is_zone($zoneName);
 $quotaNote = instant_quota_note($user);
 $zoneLimit = 0;
 if ($zoneName !== '' && isset($zones[$zoneName]) && function_exists('zone_max_domains_per_email')) {
@@ -312,12 +311,10 @@ if ($zoneName !== '' && isset($zones[$zoneName]) && function_exists('zone_max_do
               $zoneGroups = ['freedns' => '', 'dnshe' => '', 'zerexa' => ''];
               foreach ($zones as $name => $zone) {
                   $zoneOwner = function_exists('zone_public_owner') ? zone_public_owner((string)$name) : ((int)($zone['third_party'] ?? 0) === 1 ? 'third_party' : 'freedns');
-                  $zoneTag = '';
-                  if ($zoneOwner === 'zerexa' && function_exists('zerexa_root_is_once') && zerexa_root_is_once((string)$name)) {
-                      $zoneTag = $txt(' · 限 1 次', ' · 1/account');
-                  }
+                  $zoneNote = ($zoneOwner === 'zerexa' && function_exists('zerexa_zone_ui_note')) ? zerexa_zone_ui_note((string)$name) : '';
                   $groupKey = $zoneOwner === 'zerexa' ? 'zerexa' : (($zoneOwner === 'dnshe' || $zoneOwner === 'third_party') ? 'dnshe' : 'freedns');
-                  $zoneGroups[$groupKey] .= '<option value="' . h((string)$name) . '"' . ((string)$name === $zoneName ? ' selected' : '') . '>.' . h((string)$name) . h($zoneTag) . '</option>';
+                  $zoneGroups[$groupKey] .= '<option value="' . h((string)$name) . '"' . ((string)$name === $zoneName ? ' selected' : '')
+                      . ($zoneNote !== '' ? ' data-note="' . h($zoneNote) . '"' : '') . '>.' . h((string)$name) . '</option>';
               }
               $zoneGroupTitles = [
                   'freedns' => $txt('FreeDNS 后缀', 'FreeDNS'),
@@ -334,6 +331,7 @@ if ($zoneName !== '' && isset($zones[$zoneName]) && function_exists('zone_max_do
             </select>
           </div>
           <p class="hint"><?= h($txt('只能是字母、数字和中间的短横线；提交后立即校验并开通。', 'Letters, digits and inner dashes only; it is checked and issued the moment you submit.')) ?></p>
+          <p class="hint" id="zone-note" hidden></p>
           <div id="availability" class="vc-availability" aria-live="polite"></div>
         </div>
       </div>
@@ -379,10 +377,6 @@ if ($zoneName !== '' && isset($zones[$zoneName]) && function_exists('zone_max_do
           <tr><th><?= h(t('account.email')) ?></th><td class="mono"><?= h((string)($user['email'] ?? '')) ?></td></tr>
           <?php if ($quotaNote !== ''): ?><tr><th><?= h($txt('名额', 'Allowance')) ?></th><td><?= h($quotaNote) ?></td></tr><?php endif; ?>
           <?php if ($zoneLimit > 0): ?><tr><th><?= h($txt('每个后缀上限', 'Per suffix')) ?></th><td><?= (int)$zoneLimit ?></td></tr><?php endif; ?>
-          <?php if ($isZerexaZone): ?><tr><th>Zerexa</th><td><?= h($txt(
-              'Zerexa 后缀不占用上面的本站名额；其它 Zerexa 后缀不限量，fj.kg 每个账号终身限 1 个（删除或被拒也不恢复）。',
-              'Zerexa suffixes do not consume the FreeDNS allowance above; every Zerexa suffix other than fj.kg is unlimited, and fj.kg is limited to one per account for life (not restored after deletion or rejection).'
-          )) ?></td></tr><?php endif; ?>
           <?php if ($provider !== ''): ?><tr><th>DNS</th><td><?= h($provider) ?></td></tr><?php endif; ?>
         </tbody></table>
         <p class="hint"><?= h($txt('开通后名字立即归到这个账号下，解析记录会同步到服务商。', 'Once issued the name belongs to this account and its records are pushed to the provider.')) ?></p>
@@ -409,7 +403,16 @@ if ($zoneName !== '' && isset($zones[$zoneName]) && function_exists('zone_max_do
   var label = document.getElementById('label');
   var zone = document.getElementById('zone');
   var box = document.getElementById('availability');
+  var note = document.getElementById('zone-note');
   if (!label || !zone || !box) { return; }
+  function syncNote() {
+    if (!note) { return; }
+    var opt = zone.options[zone.selectedIndex];
+    var text = opt ? (opt.getAttribute('data-note') || '') : '';
+    note.textContent = text;
+    note.hidden = text === '';
+  }
+  syncNote();
   var timer = 0;
   function check() {
     var v = label.value.trim(), z = zone.value;
@@ -427,6 +430,7 @@ if ($zoneName !== '' && isset($zones[$zoneName]) && function_exists('zone_max_do
   function later() { clearTimeout(timer); timer = setTimeout(check, 420); }
   label.addEventListener('input', later);
   label.addEventListener('blur', check);
+  zone.addEventListener('change', syncNote);
   zone.addEventListener('change', check);
 })();
 </script>

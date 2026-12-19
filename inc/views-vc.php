@@ -566,14 +566,13 @@ function vcs_hero(string $siteTitle, int $domainCount, array $zones): string
         $selected = $name === $firstOpen ? ' selected' : '';
         $suffixLabel = '.' . $name;
         $meta = $zoneMeta[$name] ?? 'freedns';
-        /* The provider is shown by the optgroup label; repeating [Zerexa] / [DNSHE] inside the
-         * selected value made the dropdown unnecessarily wide and cluttered.  Only the one
-         * genuinely different rule (fj.kg, once per account) stays visible in the value. */
-        if ($meta === 'zerexa' && function_exists('zerexa_root_is_once') && zerexa_root_is_once($name)) {
-            $suffixLabel .= $zh ? ' · 限 1 次' : ' · 1/account';
-        }
+        /* Option values stay as short as ".awa.bz": the optgroup already names the provider, and
+         * the Zerexa rule (fj.kg once per account / allowance) is shown in the helper line below
+         * the bar, so nothing lengthens or clutters the selected value. */
+        $zoneNote = ($meta === 'zerexa' && function_exists('zerexa_zone_ui_note')) ? zerexa_zone_ui_note($name) : '';
         $groupKey = $meta === 'zerexa' ? 'zerexa' : (($meta === 'dnshe' || $meta === 'third_party') ? 'dnshe' : 'freedns');
-        $zoneGroups[$groupKey] .= '<option value="' . h($name) . '"' . $selected . '>' . h($suffixLabel) . '</option>';
+        $zoneGroups[$groupKey] .= '<option value="' . h($name) . '"' . $selected
+            . ($zoneNote !== '' ? ' data-note="' . h($zoneNote) . '"' : '') . '>' . h($suffixLabel) . '</option>';
     }
     $groupTitles = [
         'freedns' => $zh ? 'FreeDNS 后缀' : 'FreeDNS',
@@ -672,6 +671,7 @@ function vcs_hero(string $siteTitle, int $domainCount, array $zones): string
         . '<button class="btn btn-primary" type="submit">'
         . h($zh ? '检查是否可用' : 'Check availability') . '</button>'
         . '</form>'
+        . '<p class="hero-zone-note" id="vcs-zone-note" hidden></p>'
         . '<div class="hero-check" id="vcs-check" hidden></div>'
         . $checkDataTag
         . $emptyNote

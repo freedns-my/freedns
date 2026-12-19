@@ -36,7 +36,14 @@
    * selection on reload/back; without this the heading could say "yourname.kz.ci" while the select
    * shows another suffix. */
   var exampleEl = hero.querySelector('.lede .mono');
+  var noteEl = document.getElementById('vcs-zone-note');
   function syncExample() {
+    if (zoneSel && noteEl) {
+      var opt = zoneSel.options[zoneSel.selectedIndex];
+      var note = opt ? (opt.getAttribute('data-note') || '') : '';
+      noteEl.textContent = note;
+      noteEl.hidden = note === '';
+    }
     if (!exampleEl || !zoneSel) {
       return;
     }
