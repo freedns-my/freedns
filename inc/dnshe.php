@@ -256,6 +256,23 @@ function dnshe_label(string $name, string $zoneName): string
     return str_ends_with($name, '.' . $zone) ? substr($name, 0, -(strlen($zone) + 1)) : $name;
 }
 
+/**
+ * Splits a local MX value ("10 mail.example.net") into the priority and target that DNSHE's API
+ * expects separately.  Without this, the whole string was sent as content and DNSHE refused it
+ * with "please enter a valid target hostname" (MX records therefore never reached mapping).
+ *
+ * @return array{priority: ?int, target: string}
+ */
+function dnshe_mx_parts(string $value): array
+{
+    $value = trim($value);
+    if (preg_match('/^(\d+)\s+(.+)$/', $value, $match) === 1) {
+        return ['priority' => (int)$match[1], 'target' => trim($match[2])];
+    }
+
+    return ['priority' => null, 'target' => $value];
+}
+
 /** Finds the DNSHE subdomain object of one name, or null. */
 function dnshe_find_subdomain(string $zoneName, string $label): ?array
 {
@@ -394,13 +411,16 @@ function dnshe_sync_domain(int $domainId, string $name, string $zoneName, array 
         if ($type === '' || $value === '') {
             continue;
         }
-        $key = strtolower($sub === '' ? '@' : $sub) . '|' . $type . '|' . $value;
+        $keyValue = $type === 'MX' ? dnshe_mx_parts($value)['target'] : $value;
+        $priority = $type === 'MX' ? dnshe_mx_parts($value)['priority'] : null;
+        $key = strtolower($sub === '' ? '@' : $sub) . '|' . $type . '|' . $keyValue;
         if (isset($keep[$key])) {
             continue;
         }
         $keep[$key] = true;
         $want[] = [
-            'sub' => $sub, 'type' => $type, 'value' => $value,
+            'sub' => $sub, 'type' => $type, 'value' => $value, 'key_value' => $keyValue,
+            'priority' => $priority,
             'ttl' => isset($record['ttl']) ? max(60, min(86400, (int)$record['ttl'])) : $ttl,
         ];
     }
@@ -419,7 +439,8 @@ function dnshe_sync_domain(int $domainId, string $name, string $zoneName, array 
         $rKeyName = strtolower($rName === '' ? '@' : $rName);
         $rType  = strtoupper((string)($remote['type'] ?? ''));
         $rValue = (string)($remote['content'] ?? '');
-        $rKey   = $rKeyName . '|' . $rType . '|' . $rValue;
+        $rKeyValue = $rType === 'MX' ? dnshe_mx_parts($rValue)['target'] : $rValue;
+        $rKey   = $rKeyName . '|' . $rType . '|' . $rKeyValue;
         if (isset($keep[$rKey])) {
             continue;
         }
@@ -444,8 +465,12 @@ function dnshe_sync_domain(int $domainId, string $name, string $zoneName, array 
     $byKey = [];
     foreach ($current['records'] as $row) {
         $rowName = strtolower(trim((string)($row['name'] ?? '')));
+        $rowValue = (string)($row['content'] ?? '');
+        if (strtoupper((string)($row['type'] ?? '')) === 'MX') {
+            $rowValue = dnshe_mx_parts($rowValue)['target'];
+        }
         $byKey[($rowName === '' ? '@' : $rowName) . '|' . strtoupper((string)($row['type'] ?? '')) . '|'
-            . (string)($row['content'] ?? '')] = $row;
+            . $rowValue] = $row;
     }
 
     $rows = [];
@@ -454,7 +479,7 @@ function dnshe_sync_domain(int $domainId, string $name, string $zoneName, array 
         $type  = (string)$item['type'];
         $value = (string)$item['value'];
         $nameKey = strtolower($sub === '' ? '@' : $sub);
-        $key = $nameKey . '|' . $type . '|' . $value;
+        $key = $nameKey . '|' . $type . '|' . (string)$item['key_value'];
         $fqdn = $sub === '' ? $name : $sub . '.' . $name;
 
         if (isset($byKey[$key])) {
@@ -466,13 +491,17 @@ function dnshe_sync_domain(int $domainId, string $name, string $zoneName, array 
         }
 
         $sendName = $sub === '' ? '@' : $sub;
-        $answer = dnshe_request('dns_records', 'create', [
+        $createParams = [
             'subdomain_id' => $ref,
             'type'         => $type,
             'name'         => $sendName,
-            'content'      => $value,
+            'content'      => (string)$item['key_value'],
             'ttl'          => (int)$item['ttl'],
-        ], 'POST', $zoneName);
+        ];
+        if ($item['priority'] !== null) {
+            $createParams['priority'] = (int)$item['priority'];
+        }
+        $answer = dnshe_request('dns_records', 'create', $createParams, 'POST', $zoneName);
         $log[] = 'create ' . $fqdn . ' ' . $type . ': ' . ($answer['ok'] ? 'ok' : (string)($answer['error'] ?? 'failed'));
         if (!$answer['ok']) {
             return ['ok' => false, 'error' => 'Creating ' . $fqdn . ' (' . $type . ') failed: ' . (string)($answer['error'] ?? 'unknown'), 'created' => (int)$result['created'], 'updated' => 0, 'deleted' => (int)$result['deleted'], 'rows' => [], 'log' => $log];
