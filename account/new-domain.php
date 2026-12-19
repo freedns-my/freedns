@@ -390,12 +390,6 @@ if ($zoneName !== '' && isset($zones[$zoneName]) && function_exists('zone_max_do
           )) ?></td></tr><?php endif; ?>
           <?php if ($provider !== ''): ?><tr><th>DNS</th><td><?= h($provider) ?></td></tr><?php endif; ?>
         </tbody></table>
-        <?php if ($zones !== [] && array_filter(array_keys($zones), static fn($z) => function_exists('zerexa_is_zone') && zerexa_is_zone((string)$z)) !== []): ?>
-        <p class="hint"><?= h($txt(
-            'Zerexa 后缀不占用上表的本站名额；其它 Zerexa 后缀不限量，fj.kg 每个账号终身限 1 个（删除或被拒也不恢复）。',
-            'Zerexa suffixes do not consume the FreeDNS allowance above; every Zerexa suffix except fj.kg is unlimited, and fj.kg is limited to one per account for life (not restored after deletion or rejection).'
-        )) ?></p>
-        <?php endif; ?>
         <p class="hint"><?= h($txt('开通后名字立即归到这个账号下，解析记录会同步到服务商。', 'Once issued the name belongs to this account and its records are pushed to the provider.')) ?></p>
         <p><a class="btn btn-outline btn-sm" href="<?= h(url('account/domains.php')) ?>"><?= h($txt('查看我的域名', 'See my names')) ?></a></p>
       </div>
