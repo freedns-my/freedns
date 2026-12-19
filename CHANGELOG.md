@@ -22,7 +22,8 @@
   - 首页/后缀目录/WHOIS/登录页展示 Zerexa 标签；`inc/partners-blurbs.php` 更新 fj.kg 政策文案。
   - 后缀选择按服务商分组（FreeDNS / DNSHE / Zerexa Domains）；英雄区示例随下拉联动；Zerexa 27 个后缀仅开放 11 个标准 DNS 根（其它第三方、Handshake、超长后缀默认关闭，可在后台重新开启），首页目录隐藏已关闭的 Zerexa 后缀。
 - **删除**：—
-- **修复**：—
+- **修复**
+  - DNSHE：MX 记录改为把优先级与目标主机分开提交（`priority` + `content`），回读时按目标主机匹配；修复此前 DNSHE 后缀的 MX 记录一直无法发布、`dns_records` 中 0 条 MX 的问题。已在 nl0.net / is.nl0.net 实测通过。
 
 ## V1 —— vc.ci → freedns.my 品牌迁移
 
