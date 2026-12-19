@@ -6,8 +6,9 @@ declare(strict_types=1);
  *
  * The policy was introduced on 2026-12-06. Accounts created before the cutoff keep what they had:
  * their names never expire and they are not limited by the registration quota. Accounts created on or
- * after the cutoff get a fixed starting quota (3 names) and every name they register is valid for
- * renewal_days (360 by default). A name is renewed manually from the console, free of charge; before it
+ * after the cutoff get a fixed starting quota (10 names by default) and every name they register is valid for
+ * renewal_days (360 by default). Names under the suffixes in renewal_permanent_zones() are exempt from the
+ * renewal cycle for every account, whatever its age. A name is renewed manually from the console, free of charge; before it
  * expires the holder gets three warnings (30/7/1 days by default). When a name is not renewed in time it
  * is suspended - its records are removed from the DNS provider, so the name stops resolving - and after
  * the grace period it is deleted and the label returns to the pool.
@@ -51,6 +52,33 @@ function renewal_cutoff(): string
     }
 
     return $cutoff;
+}
+
+/**
+ * Suffixes whose names never enter the renewal cycle, whichever account registers them.  The list is
+ * configurable in settings ("permanent_zones", comma/space separated); the three suffixes below are the
+ * default for this registry.
+ *
+ * @return string[]
+ */
+function renewal_permanent_zones(): array
+{
+    $raw = strtolower(trim((string)setting('permanent_zones', 'new.tg,bbroot.com,ccwu.cc')));
+    $out = [];
+    foreach (preg_split('/[,\s]+/', $raw) ?: [] as $zone) {
+        $zone = trim($zone, " \t\n\r\0\x0B.");
+        if ($zone !== '') {
+            $out[$zone] = true;
+        }
+    }
+
+    return array_keys($out);
+}
+
+/** True when a name under this suffix is always permanent, regardless of who registers it. */
+function renewal_zone_is_permanent(string $zoneName): bool
+{
+    return in_array(strtolower(trim($zoneName)), renewal_permanent_zones(), true);
 }
 
 function renewal_days(): int
@@ -108,9 +136,10 @@ function user_domain_policy(array $user): string
 }
 
 /** The expires_at value for a name this account registers now; null means "never expires". */
-function renewal_expiry_for_user(array $user): ?string
+function renewal_expiry_for_user(array $user, string $zoneName = ''): ?string
 {
-    if (!renewal_enabled() || user_policy_permanent($user)) {
+    if (!renewal_enabled() || user_policy_permanent($user)
+        || ($zoneName !== '' && renewal_zone_is_permanent($zoneName))) {
         return null;
     }
 
@@ -446,12 +475,29 @@ function renewal_apply_legacy_policy(): array
 {
     $cutoff = renewal_cutoff();
     $days   = renewal_days();
+    $permZones = renewal_permanent_zones();
 
     $legacy = (int)db_value('SELECT COUNT(*) FROM users WHERE created_at < ?', [$cutoff], 0);
     db_query(
         'UPDATE users SET policy_permanent = 1, quota_unlimited = 1, quota_limit = NULL WHERE created_at < ?',
         [$cutoff]
     );
+
+    $zonePermanent = 0;
+    if (renewal_columns_ready() && $permZones !== []) {
+        $ph = implode(',', array_fill(0, count($permZones), '?'));
+        db_query(
+            "UPDATE domains SET expires_at = NULL, renewal_notices = ''
+              WHERE status NOT IN ('rejected', 'deleted') AND zone IN ($ph)",
+            $permZones
+        );
+        $zonePermanent = (int)db_value(
+            "SELECT COUNT(*) FROM domains
+              WHERE status NOT IN ('rejected', 'deleted') AND zone IN ($ph)",
+            $permZones,
+            0
+        );
+    }
 
     $permanent = 0;
     if (renewal_columns_ready()) {
@@ -462,20 +508,24 @@ function renewal_apply_legacy_policy(): array
                 AND d.expires_at IS NOT NULL",
             []
         );
-        $permanent = (int)db_value(
-            "SELECT COUNT(*) FROM domains d JOIN users u ON LOWER(u.email_lower) = LOWER(d.registrant_email)
-              WHERE u.policy_permanent = 1 AND d.status NOT IN ('rejected', 'deleted')",
-            [],
-            0
-        );
-
+        $permSql = '';
+        $permParams = [];
+        if ($permZones !== []) {
+            $permSql = ' AND d.zone NOT IN (' . implode(',', array_fill(0, count($permZones), '?')) . ')';
+            $permParams = $permZones;
+        }
         db_query(
             'UPDATE domains d JOIN users u ON LOWER(u.email_lower) = LOWER(d.registrant_email)
                 SET d.expires_at = DATE_ADD(COALESCE(d.created_at, NOW()), INTERVAL ' . $days . ' DAY)
               WHERE u.policy_permanent = 0 AND d.expires_at IS NULL
                 AND d.status NOT IN (\'rejected\', \'deleted\')
-                AND d.zone NOT IN (SELECT z.name FROM zones z WHERE z.provider = \'zerexa\')',
-            []
+                AND d.zone NOT IN (SELECT z.name FROM zones z WHERE z.provider = \'zerexa\')' . $permSql,
+            $permParams
+        );
+        $permanent = (int)db_value(
+            "SELECT COUNT(*) FROM domains WHERE expires_at IS NULL AND status NOT IN ('rejected', 'deleted')",
+            [],
+            0
         );
     }
 
@@ -484,7 +534,7 @@ function renewal_apply_legacy_policy(): array
     set_setting('quota_grandfather_at', $cutoff);
     log_action('policy_cutoff_applied', 'settings', null,
         'legacy accounts before ' . $cutoff . ': ' . $legacy . '; permanent names: ' . $permanent
-        . '; renewable names: ' . $renewable);
+        . ' (always-permanent suffixes: ' . $zonePermanent . '); renewable names: ' . $renewable);
 
     return ['legacy' => $legacy, 'permanent' => $permanent, 'renewable' => $renewable];
 }

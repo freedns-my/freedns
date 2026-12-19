@@ -422,8 +422,11 @@ function instant_reserve(array $user, array $validated): array
                 $domainId = 0;
                 $email = (string)($user['email'] ?? '');
                 $isZerexa = function_exists('zerexa_is_zone') && zerexa_is_zone($zoneName);
-                // Zerexa names are permanent; they do not enter FreeDNS's renewal cycle.
-                $fdExpiry = $isZerexa ? null : (function_exists('renewal_expiry_for_user') ? renewal_expiry_for_user($user) : null);
+                // Zerexa names and the always-permanent suffixes do not enter the renewal cycle.
+                $isPermanentZone = function_exists('renewal_zone_is_permanent') && renewal_zone_is_permanent((string)$zoneName);
+                $fdExpiry = ($isZerexa || $isPermanentZone)
+                    ? null
+                    : (function_exists('renewal_expiry_for_user') ? renewal_expiry_for_user($user, (string)$zoneName) : null);
                 $reuse = $validated['reuse'];
 
                 if ($reuse !== null) {
@@ -609,7 +612,7 @@ function instant_publish(int $domainId): array
 }
 
 /**
- * A short quota line for the page: "2 of 3 names used for this address", or '' when quotas are off.
+ * A short quota line for the page: "2 of 10 names used for this address", or '' when quotas are off.
  */
 function instant_quota_note(array $user): string
 {

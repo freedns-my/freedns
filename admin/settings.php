@@ -14,7 +14,8 @@ $textKeys = ['site_title', 'site_subtitle', 'contact_email', 'instant_zones', 'm
     'max_domains_per_email', 'max_domains_per_user_per_day', 'max_domains_per_user_per_hour', 'max_requests_per_ip_per_day', 'max_records_per_domain', 'default_ttl',
     'api_rate_limit',
     'listing_page_size', 'max_user_registrations_per_ip_per_day', 'register_daily_limit', 'invite_github_url', 'admin_gate_slug',
-    'whois_external_per_hour', 'whois_cache_minutes', 'github_client_id', 'quota_per_email', 'github_min_age_years',
+    'whois_external_per_hour', 'whois_cache_minutes', 'github_client_id', 'quota_per_email', 'quota_new_user_limit',
+    'permanent_zones', 'github_min_age_years',
     'star_repo', 'star_bonus_amount', 'star_cache_minutes',
     'renewal_days', 'renewal_interval_days', 'renewal_cutoff', 'renewal_grace_days', 'renewal_notice_days', 'upgrade_repo',
     'ddns_zones', 'domain_delete_empty_days',
@@ -452,6 +453,13 @@ under <em>Behaviour</em> stays in force as well, so both have to allow the reque
 Accounts may deviate from this: on <a href="users.php">Users</a> a single account can be set to
 <em>unlimited</em> or to its own number.
 </p>
+<label for="quota_new_user_limit">Starting quota for accounts created after the policy start</label>
+<input type="text" id="quota_new_user_limit" name="quota_new_user_limit" maxlength="4"
+       value="<?= (int)quota_new_user_limit() ?>">
+<p class="hint">
+Default 10. Until the policy start configured in the STAR shop, new accounts use the total limit above;
+from that moment this starting quota applies.
+</p>
 
 <table>
   <tr><th>Accounts with unlimited quota</th><td>
@@ -476,7 +484,7 @@ you already have keep registering as before. It only ever raises a quota.
 <h2>Domain renewal and permanent quota</h2>
 <p class="hint">
   Accounts created <strong>before</strong> the policy start keep unlimited quota and permanent names.
-  Accounts created later start with the quota above (3 names) and every name they register is valid for
+  Accounts created later start with the starting quota (10 names by default) and every name they register is valid for
   <em>renewal days</em>; the holder renews it for free from the console. Before the expiry the holder is
   mailed at the configured day marks; after it the name is suspended (records removed, so it stops
   resolving) and after the grace period it is deleted and the label returns to the pool. The permanent
@@ -492,6 +500,12 @@ you already have keep registering as before. It only ever raises a quota.
 <input type="text" id="renewal_interval_days" name="renewal_interval_days" maxlength="4" value="<?= (int)renewal_interval_days() ?>">
 <label for="renewal_cutoff">Policy start - accounts created before this moment keep permanent names (Y-m-d H:i:s)</label>
 <input type="text" id="renewal_cutoff" name="renewal_cutoff" maxlength="19" value="<?= h(renewal_cutoff()) ?>">
+<label for="permanent_zones">Suffixes whose names are always permanent for every account (comma separated)</label>
+<input type="text" id="permanent_zones" name="permanent_zones" maxlength="500" value="<?= h(implode(',', renewal_permanent_zones())) ?>">
+<p class="hint">
+Names under these suffixes skip the renewal cycle for every account, regardless of the policy cutoff. Leave empty
+to disable. Current: <code><?= h(implode(', ', renewal_permanent_zones()) ?: '(none)') ?></code>.
+</p>
 <label for="renewal_grace_days">Grace period after the expiry, in days</label>
 <input type="text" id="renewal_grace_days" name="renewal_grace_days" maxlength="3" value="<?= (int)renewal_grace_days() ?>">
 <label for="renewal_notice_days">Warning mail days before the expiry (comma separated)</label>

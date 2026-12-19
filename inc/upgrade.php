@@ -4,7 +4,7 @@ declare(strict_types=1);
 /**
  * freedns.my - the permanent-quota upgrade.
  *
- * A new account starts with the normal registration quota (3 names by default). The limit is lifted
+ * A new account starts with the normal registration quota (10 names by default). The limit is lifted
  * permanently when all three conditions hold:
  *
  *   1. a GitHub account is linked to the console account;

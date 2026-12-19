@@ -97,8 +97,8 @@ page_header($zh ? '永久配额' : 'Permanent quota');
   <div class="vc-card-body">
     <p><strong><?= h($zh ? '你是老用户。' : 'You are a legacy account.') ?></strong></p>
     <p class="vc-note"><?= h($zh
-        ? '你的账号创建于 2026-12-06 以前，域名永久有效，注册配额不限。这条新规则（' . (int)renewal_days() . ' 天续期 + 3 个初始配额）只适用于之后注册的账号。'
-        : 'Your account was created before 2026-12-06. Your names never expire and your registration quota is unlimited; the new ' . (int)renewal_days() . '-day renewal / 3-name quota policy only applies to accounts created later.') ?></p>
+        ? '你的账号创建于 2026-12-06 以前，域名永久有效，注册配额不限。这条新规则（' . (int)renewal_days() . ' 天续期 + ' . (int)quota_new_user_limit() . ' 个初始配额）只适用于之后注册的账号。'
+        : 'Your account was created before 2026-12-06. Your names never expire and your registration quota is unlimited; the new ' . (int)renewal_days() . '-day renewal / ' . (int)quota_new_user_limit() . '-name quota policy only applies to accounts created later.') ?></p>
   </div>
 </div>
 <?php elseif ($done): ?>
@@ -119,8 +119,8 @@ page_header($zh ? '永久配额' : 'Permanent quota');
   </div>
   <div class="vc-card-body">
     <p class="vc-note"><?= h($zh
-        ? '新账号默认可以注册 3 个域名。绑定 GitHub、绑定 NodeLoc，并给注册局的 GitHub 仓库点 Star，就能把配额升级为永久不限（域名仍需 ' . (int)renewal_days() . ' 天续期）。'
-        : 'New accounts start with 3 names. Link GitHub, link NodeLoc and star the registry repository on GitHub, and the quota becomes permanently unlimited (names still renew every ' . (int)renewal_days() . ' days).') ?></p>
+        ? '新账号默认可以注册 ' . (int)quota_new_user_limit() . ' 个域名。绑定 GitHub、绑定 NodeLoc，并给注册局的 GitHub 仓库点 Star，就能把配额升级为永久不限（域名仍需 ' . (int)renewal_days() . ' 天续期）。'
+        : 'New accounts start with ' . (int)quota_new_user_limit() . ' names. Link GitHub, link NodeLoc and star the registry repository on GitHub, and the quota becomes permanently unlimited (names still renew every ' . (int)renewal_days() . ' days).') ?></p>
 
     <?php $starLoginBanner = (string)($user['github_login'] ?? ''); ?>
     <?php if ($githubLinked && $starLoginBanner !== ''): ?>

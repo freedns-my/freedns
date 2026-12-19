@@ -2029,7 +2029,7 @@ return [
     'the global default' => '全局默认值',
     'the master entry again.' => '再次进入主条目。',
     'the name exists but the provider refused the records' => '该名称存在，但提供者拒绝记录',
-    'the policy start keep unlimited quota and permanent names. Accounts created later start with the quota above (3 names) and every name they register is valid for' => '该策略开始保留无限的配额和永久名称。稍后创建的帐户从上述配额（3 个名称）开始，并且他们注册的每个名称都有效',
+    'the policy start keep unlimited quota and permanent names. Accounts created later start with the starting quota (10 names by default) and every name they register is valid for' => '该策略开始保留无限的配额和永久名称。稍后创建的帐户从起始配额（默认 10 个名称）开始，并且他们注册的每个名称都有效',
     'the provider already held the name, request refused' => '提供商已持有该名称，请求被拒绝',
     'the quota is switched off globally' => '配额已全局关闭',
     'the request row was not written' => '请求行未写入',
@@ -2200,4 +2200,8 @@ return [
     'Verify with Rainyun (needs the platform key)' => '向雨云验证（需平台密钥）',
     'Pick an available node' => '选择一个可用节点',
     'Create a plan?' => '创建套餐',
+    'Starting quota for accounts created after the policy start' => '策略开始后创建的帐户的初始配额',
+    'Suffixes whose names are always permanent for every account (comma separated)' => '无论哪个帐户都永久有效的后缀（用逗号分隔）',
+    'New-user starting quota (after the policy start)' => '新用户初始配额（策略开始后）',
+    'Names under these suffixes skip the renewal cycle for every account, regardless of the policy cutoff. Leave empty to disable. Current:' => '这些后缀下的名称无论哪个帐户都会跳过续订周期，不受策略截止时间影响。留空表示禁用。当前：',
 ];

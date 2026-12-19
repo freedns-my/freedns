@@ -816,10 +816,10 @@ function quota_enabled(): bool
 
 function quota_default_limit(): int
 {
-    return max(1, min(1000, (int)setting('quota_per_email', '3')));
+    return max(1, min(1000, (int)setting('quota_per_email', '10')));
 }
 
-/** The date from which new accounts start with the fixed three-name quota. */
+/** The date from which new accounts start with the fixed starting quota (ten names by default). */
 function quota_policy_start(): string
 {
     $raw = trim((string)setting('quota_new_user_start', '2027-12-01 00:00:00'));
@@ -835,7 +835,9 @@ function quota_policy_has_started(): bool
 
 function quota_new_user_limit(): int
 {
-    return max(1, min(1000, (int)setting('quota_new_user_limit', '3')));
+    $raw = trim((string)setting('quota_new_user_limit', '10'));
+
+    return max(1, min(1000, $raw === '' ? 10 : (int)$raw));
 }
 
 /** STAR price of one extra permanent slot in the quota shop. */
@@ -951,7 +953,8 @@ function quota_for_email(string $email): array
         ];
     }
 
-    // From the published date on, a new account starts with exactly three slots plus anything it bought
+    // From the published date on, a new account starts with the fixed quota (ten slots by default) plus
+    // anything it bought
     // or earned; older accounts keep the quota they already have.
     $policyStart = quota_policy_start();
     $createdAt   = trim((string)($user['created_at'] ?? ''));

@@ -30,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ready) {
             'star_new_discount_after', 'star_new_user_policy_start', 'star_old_discount',
             'star_domain_permanent_price', 'star_coupon_cap', 'star_free_max_stars',
             'nodeloc_epay_pid', 'nodeloc_epay_endpoint', 'nodeloc_epay_energy_per_unit',
-            'quota_star_price', 'quota_new_user_start', 'invite_reward_stars',
+            'quota_star_price', 'quota_new_user_start', 'quota_new_user_limit', 'invite_reward_stars',
             'welcome_voucher_count', 'welcome_voucher_hours',
             'nodeloc_epay_notify', 'nodeloc_epay_return', 'nodeloc_epay_type',
         ];
@@ -244,6 +244,8 @@ page_header('STAR shop');
   <input type="text" name="quota_star_price" size="6" value="<?= h((string)setting('quota_star_price', '1')) ?>">
   <label>New-user quota policy start (Y-m-d H:i:s)</label>
   <input type="text" name="quota_new_user_start" size="22" value="<?= h((string)setting('quota_new_user_start', '2027-12-01 00:00:00')) ?>">
+  <label>New-user starting quota (after the policy start)</label>
+  <input type="text" name="quota_new_user_limit" size="6" value="<?= (int)quota_new_user_limit() ?>">
   <label>Invite reward (STAR per successful invite)</label>
   <input type="text" name="invite_reward_stars" size="6" value="<?= h((string)setting('invite_reward_stars', '1')) ?>">
   <label>Welcome vouchers for new users</label>

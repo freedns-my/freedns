@@ -199,7 +199,7 @@ foreach ($domains as $candidate) {
 }
 $quotaInfo     = quota_for_email((string)$user['email']);
 $quotaPrice    = quota_star_price();
-$quotaPolicyAt = quota_policy_start();
+$quotaNewLimit = function_exists('quota_new_user_limit') ? quota_new_user_limit() : 10;
 $inviteCode    = function_exists('shop_invite_code') ? shop_invite_code($user) : '';
 $inviteLink    = $inviteCode !== '' && function_exists('shop_invite_url') ? shop_invite_url($inviteCode) : '';
 $inviteStats   = $inviteCode !== '' && function_exists('shop_referral_stats') ? shop_referral_stats($inviteCode) : ['people' => 0, 'active' => 0, 'pending' => 0];
@@ -353,8 +353,8 @@ page_header($txt('STAR 商城', 'STAR shop'));
   </div>
   <div class="vc-card-body">
     <p class="vc-note"><?= h($txt(
-        '自 ' . $quotaPolicyAt . ' 起，新用户默认只有 3 个域名配额；可用 STAR 在这里增加配额，邀请好友获得 STAR 后再来购买。',
-        'From ' . $quotaPolicyAt . ', new accounts start with 3 domain slots. Buy more slots here with STARs; invite friends to earn STARs and come back.')) ?></p>
+        '新用户默认有 ' . (int)$quotaNewLimit . ' 个域名配额；可用 STAR 在这里增加配额，邀请好友获得 STAR 后再来购买。',
+        'New accounts start with ' . (int)$quotaNewLimit . ' domain slots. Buy more slots here with STARs; invite friends to earn STARs and come back.')) ?></p>
     <?php if (!empty($quotaInfo['unlimited'])): ?>
       <p><span class="vc-pill vc-pill-ok"><?= h($txt('配额无限', 'Unlimited quota')) ?></span>
         <?= h($txt('当前账号不受配额限制。', 'This account is not limited by quota.')) ?></p>
