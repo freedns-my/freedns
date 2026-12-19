@@ -108,6 +108,8 @@ function nav_admin(): array
 
         'vcci.php'             => 'vc.ci sign-in',
         'cloudflare-login.php' => 'Cloudflare sign-in',
+        'zerexa.php'           => 'Zerexa domains',
+        'zerexa-login.php'     => 'Zerexa sign-in',
         'developers.php'       => 'Developer requests',
         'faq.php'              => 'FAQ',
         'faq-i18n.php'         => 'FAQ translations',
@@ -138,7 +140,8 @@ function nav_admin_groups(): array
         'Servers'  => ['servers.php', 'holds.php'],
         'Money'    => ['finance.php', 'ads.php', 'shop.php', 'redeem-codes.php', 'market.php', 'partners.php', 'reviews.php'],
         'Platform' => ['openplatform.php', 'messages.php', 'settings.php', 'logs.php', 'export.php', 'ui-browser.php'],
-        'Extras'   => ['dns-providers.php', 'vcci.php', 'cloudflare-login.php', 'developers.php', 'faq.php', 'faq-i18n.php'],
+        'Extras'   => ['dns-providers.php', 'vcci.php', 'cloudflare-login.php',
+                       'zerexa.php', 'zerexa-login.php', 'developers.php', 'faq.php', 'faq-i18n.php'],
         'Blog'     => ['/blog/admin/index.php', '/blog/admin/comments.php',
                        '/blog/admin/authors.php', '/blog/admin/message.php'],
     ];
@@ -935,6 +938,9 @@ function vc_directory(): string
         } elseif ($ownerKind === 'dnshe') {
             $dnsLabel = 'DNSHE';
             $dnsClass = 'is-dnshe';
+        } elseif ($ownerKind === 'zerexa') {
+            $dnsLabel = 'Zerexa Domains';
+            $dnsClass = 'is-zerexa';
         } else {
             $dnsLabel = 'FreeDNS';
             $dnsClass = 'is-freedns';
@@ -964,7 +970,9 @@ function vc_directory(): string
             . '<div class="vc-dir-meta">'
             . '<span>' . h($zh ? '已注册 ' : '') . $count . h($zh ? ' 个' : ' names') . '</span>'
             . ($perPerson > 0
-                ? '<span>' . h($zh ? '每人上限 ' : 'up to ') . $perPerson . h($zh ? ' 个' : ' per address') . '</span>'
+                ? '<span>' . (function_exists('zerexa_root_is_once') && zerexa_root_is_once($name)
+                    ? h($zh ? '每账号终身限 1 个' : '1 per account for life')
+                    : h($zh ? '每人上限 ' : 'up to ') . $perPerson . h($zh ? ' 个' : ' per address')) . '</span>'
                 : '')
             . '</div>'
             . ($name === 'vc.ci'
@@ -1144,6 +1152,7 @@ function vc_admin_icon(string $page): string
         'blocklist' => 'security', 'chat' => 'messages', 'mail-accounts' => 'email', 'mail' => 'email',
         'vault' => 'password', 'legacy-mail' => 'forwarding', 'forward-requests' => 'forwarding',
         'holds' => 'close', 'export' => 'forwarding', 'ui-browser' => 'theme', 'vcci' => 'connections',
+        'zerexa' => 'connections', 'zerexa-login' => 'connections',
         'developers' => 'apps', 'faq' => 'messages', 'faq-i18n' => 'theme',
         'comments' => 'messages', 'authors' => 'profile', 'message' => 'messages',
     ];

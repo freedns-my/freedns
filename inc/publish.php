@@ -10,6 +10,8 @@ declare(strict_types=1);
  *                and deleted in the zone by name;
  *   dnshe      - an API key plus secret per suffix (or the general pair); the registry registers the
  *                subdomain object first and then writes the records under it.
+ *   zerexa     - the partner token in the settings table; the registry registers the name and manages
+ *                its records and name servers through the Zerexa partner API.
  *
  * The rest of the application only calls the publish_* functions here, so adding a third service means
  * writing one module and one branch, not touching the review queue.
@@ -21,7 +23,7 @@ function publish_provider(string $zoneName): string
     $zone     = zone_by_name($zoneName);
     $explicit = $zone === null ? '' : strtolower(trim((string)($zone['provider'] ?? '')));
 
-    if (in_array($explicit, ['cloudflare', 'dnshe', 'spaceship', 'anyns'], true)) {
+    if (in_array($explicit, ['cloudflare', 'dnshe', 'spaceship', 'anyns', 'zerexa'], true)) {
         return $explicit;
     }
 
@@ -47,6 +49,9 @@ function publish_provider_label(string $provider): string
     if ($provider === 'anyns') {
         return 'ANYNS';
     }
+    if ($provider === 'zerexa') {
+        return 'Zerexa Domains';
+    }
 
     return 'not published automatically';
 }
@@ -67,6 +72,9 @@ function publish_zone_ready(string $zoneName): bool
     }
     if ($provider === 'anyns') {
         return anyns_zone_ready($zoneName);
+    }
+    if ($provider === 'zerexa') {
+        return function_exists('zerexa_zone_ready') && zerexa_zone_ready($zoneName);
     }
 
     return false;
@@ -108,6 +116,9 @@ function publish_sync_domain(int $domainId, string $name, string $zoneName, arra
     if ($sp === 'anyns') {
         return anyns_sync_domain($domainId, $name, $zoneName, $records, $proxied);
     }
+    if ($sp === 'zerexa') {
+        return zerexa_sync_domain($domainId, $name, $zoneName, $records, $proxied);
+    }
 
     return cf_sync_domain($domainId, $name, $zoneName, $records, $proxied ? true : false);
 }
@@ -127,6 +138,9 @@ function publish_remove_domain(int $domainId, string $zoneName, bool $releaseNam
     }
     if ($sp2 === 'anyns') {
         return anyns_remove_domain($domainId, $zoneName, $releaseName);
+    }
+    if ($sp2 === 'zerexa') {
+        return zerexa_remove_domain($domainId, $zoneName, $releaseName);
     }
 
     return cf_remove_domain($domainId, $zoneName);
@@ -161,6 +175,10 @@ function publish_store_mapping(int $domainId, array $rows): void
 
         return;
     }
+    if ($provider === 'zerexa') {
+        // The remote API is the source of truth; no local remote-id mapping is kept.
+        return;
+    }
 
     cf_store_mapping($domainId, $rows);
 }
@@ -186,6 +204,9 @@ function publish_name_records(string $zoneName, string $fqdn): array
     }
     if ($sp3 === 'anyns') {
         return anyns_name_records($zoneName, $fqdn);
+    }
+    if ($sp3 === 'zerexa') {
+        return zerexa_name_records($zoneName, $fqdn);
     }
 
     $result = cf_name_records($zoneName, $fqdn);
@@ -216,6 +237,14 @@ function publish_name_available(string $zoneName, string $fqdn): array
     }
 
     $provider = publish_provider($zoneName);
+
+    if ($provider === 'zerexa') {
+        try {
+            return zerexa_name_available($zoneName, $fqdn);
+        } catch (Throwable $e) {
+            return ['ok' => false, 'available' => null, 'reason' => $e->getMessage(), 'checked' => ''];
+        }
+    }
 
     if ($provider === 'dnshe' && function_exists('dnshe_request')) {
         try {
@@ -350,10 +379,23 @@ function publish_reconcile_all(): array
             $summary['ok'] = false;
         }
     }
+    if (function_exists('zerexa_enabled') && zerexa_enabled()) {
+        $zerexa = zerexa_reconcile_all();
+        $summary['checked'] += (int)$zerexa['checked'];
+        $summary['changed'] += (int)$zerexa['changed'];
+        $summary['failed']  += (int)$zerexa['failed'];
+        foreach ((array)($zerexa['errors'] ?? []) as $message) {
+            $summary['messages'][] = 'Zerexa: ' . $message;
+        }
+        if ((int)$zerexa['failed'] > 0) {
+            $summary['ok'] = false;
+        }
+    }
 
     if (!cf_enabled() && !dnshe_enabled()
         && !(function_exists('spaceship_enabled') && spaceship_enabled())
-        && !(function_exists('anyns_enabled') && anyns_enabled())) {
+        && !(function_exists('anyns_enabled') && anyns_enabled())
+        && !(function_exists('zerexa_enabled') && zerexa_enabled())) {
         $summary['ok'] = false;
         $summary['messages'][] = 'No publishing service is switched on.';
     }

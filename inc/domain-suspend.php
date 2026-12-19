@@ -26,7 +26,28 @@ function suspend_domain_clear_records(int $domainId, string $reason = '', string
     try {
         $provider = function_exists('publish_provider') ? publish_provider($zone) : '';
         $providerRef = (int)($domain['provider_ref'] ?? 0);
-        if (function_exists('publish_zone_ready') && publish_zone_ready($zone)
+        if ($provider === 'zerexa' && function_exists('zerexa_remove_domain')) {
+            /* Zerexa: first put a delegated name back on Zerexa DNS, then delete its records.  The
+             * generic route below would call publish_sync_domain() while the row is already
+             * suspended - Zerexa sync refuses that - and would leave custom NS in place. */
+            if (function_exists('ns_domain_delegated') && ns_domain_delegated($domainId)
+                && function_exists('zerexa_ns_reset')) {
+                $reset = zerexa_ns_reset($domain);
+                if (empty($reset['ok'])) {
+                    $result['error'] = 'provider: ' . (string)($reset['error'] ?? 'could not restore Zerexa DNS');
+                }
+            }
+            $removed = zerexa_remove_domain($domainId, $zone, false);
+            if (!empty($removed['ok'])) {
+                $result['remote'] = true;
+                if (function_exists('publish_forget_mapping')) {
+                    publish_forget_mapping($domainId);
+                }
+            } else {
+                $result['error'] = ($result['error'] !== '' ? $result['error'] . '; ' : '')
+                    . 'provider: ' . (string)($removed['error'] ?? 'unknown');
+            }
+        } elseif (function_exists('publish_zone_ready') && publish_zone_ready($zone)
             && !($provider === 'dnshe' && $providerRef <= 0)) {
             $sync = publish_sync_domain($domainId, $name, $zone, [], false);
             if (!empty($sync['ok'])) {

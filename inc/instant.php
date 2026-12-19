@@ -181,6 +181,23 @@ function instant_failure_kind(string $error): string
  */
 function instant_limit_errors(array $user, string $zoneName, ?array $zone = null): array
 {
+    /* Zerexa names are allocated by a partner, not out of the FreeDNS allowance: the ordinary
+     * per-suffix, quota, daily and hourly limits do not apply.  What does apply is the lifetime cap
+     * for a "once" suffix (fj.kg), for every account including merchants, plus the per-IP brake. */
+    if (function_exists('zerexa_is_zone') && zerexa_is_zone($zoneName)) {
+        $errors = function_exists('zerexa_once_limit_errors')
+            ? zerexa_once_limit_errors($user, $zoneName)
+            : [];
+        $merchant = function_exists('user_is_merchant') && user_is_merchant($user);
+        $maxPerIp = max(1, (int)(function_exists('setting') ? setting('max_requests_per_ip_per_day', '5') : 5));
+        if (!$merchant && function_exists('count_requests_from_ip')
+            && count_requests_from_ip(client_ip()) >= $maxPerIp) {
+            $errors[] = t('val.limit_ip');
+        }
+
+        return $errors;
+    }
+
     if (function_exists('user_is_merchant') && user_is_merchant($user)) {
         return [];   // merchants keep their unlimited allowance
     }
@@ -404,7 +421,9 @@ function instant_reserve(array $user, array $validated): array
 
                 $domainId = 0;
                 $email = (string)($user['email'] ?? '');
-                $fdExpiry = function_exists('renewal_expiry_for_user') ? renewal_expiry_for_user($user) : null;
+                $isZerexa = function_exists('zerexa_is_zone') && zerexa_is_zone($zoneName);
+                // Zerexa names are permanent; they do not enter FreeDNS's renewal cycle.
+                $fdExpiry = $isZerexa ? null : (function_exists('renewal_expiry_for_user') ? renewal_expiry_for_user($user) : null);
                 $reuse = $validated['reuse'];
 
                 if ($reuse !== null) {
@@ -438,6 +457,26 @@ function instant_reserve(array $user, array $validated): array
                 }
 
                 replace_records($domainId, (array)$validated['records']);
+
+                if ($isZerexa) {
+                    /* Freeze the address Zerexa knows this name by.  A later change of the holder's
+                     * FreeDNS e-mail must not lock the registry out of the upstream name. */
+                    if (function_exists('zerexa_provider_email_ready') && zerexa_provider_email_ready()) {
+                        db_query('UPDATE domains SET provider_email = ? WHERE id = ?', [$email, $domainId]);
+                    }
+                    if (function_exists('zerexa_root_is_once') && zerexa_root_is_once($zoneName)) {
+                        $claim = function_exists('zerexa_once_claim')
+                            ? zerexa_once_claim($user, $zoneName, $name, $label, $domainId)
+                            : ['ok' => false, 'error' => 'The lifetime-limit ledger is unavailable.'];
+                        if (empty($claim['ok'])) {
+                            if ($pdo->inTransaction()) {
+                                $pdo->rollBack();
+                            }
+
+                            return ['ok' => false, 'domain_id' => 0, 'error' => (string)($claim['error'] ?? t('val.quota_exceeded', '1', '1'))];
+                        }
+                    }
+                }
                 $pdo->commit();
 
                 return ['ok' => true, 'domain_id' => $domainId, 'error' => ''];

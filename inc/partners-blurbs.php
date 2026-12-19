@@ -57,8 +57,8 @@ function partner_blurbs(): array
             'zh' => '面向软件项目的免费 .is-a.software 子域名，通过 GitHub 注册。',
         ],
         'https://nic.fj.kg/' => [
-            'en' => 'Free fj.kg subdomains with NS delegation, up to five per email address.',
-            'zh' => '免费 fj.kg 二级域名，支持 NS 委派，每个邮箱最多 5 个。',
+            'en' => 'Free fj.kg and other Zerexa Domains suffixes with NS delegation; on freedns.my fj.kg is limited to one per account and the other suffixes are unlimited.',
+            'zh' => '免费 fj.kg 等 Zerexa Domains 二级域名，支持 NS 委派；在 freedns.my 上 fj.kg 每个账号限 1 个，其它后缀不限量。',
         ],
         'https://yunamo.com/' => [
             'en' => 'Free yunamo.com subdomains you can point at any host, with no card required.',

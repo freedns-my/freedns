@@ -4,15 +4,21 @@ declare(strict_types=1);
 /**
  * freedns.my - console: the outside accounts that can sign in here.
  *
- * The outside providers, one page: GitHub, NodeLoc and Cloudflare. Each shows whether it is linked and offers
- * the one action that makes sense - link it, or unlink it. Linking is a normal OAuth round trip back to this
- * page.
+ * The outside providers, one page: GitHub, NodeLoc, Cloudflare and Zerexa. Each shows whether it is linked
+ * and offers the one action that makes sense - link it, or unlink it. Linking is a normal OAuth round trip
+ * back to this page.
  *
  * GitHub requires an account that is at least github_min_age_years() old (1 by default); the check runs in
  * the GitHub callback, so a fresh account is refused there with a plain message.
  */
 
 require dirname(__DIR__) . '/inc/bootstrap.php';
+
+/* The bootstrap normally loads inc/zerexa-login.php; this guard keeps the Zerexa block working during
+ * a staggered deploy and never changes behaviour once that require is in place. */
+if (!function_exists('zerexa_login_unlink_block_reason')) {
+    require_once dirname(__DIR__) . '/inc/zerexa-login.php';
+}
 
 fd_start_session();
 
@@ -46,6 +52,21 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         flash($L('The Cloudflare account was unlinked.', '已解绑 Cloudflare 账户。'), 'ok');
         redirect('connections.php');
     }
+    if ($which === 'zerexa') {
+        $block = function_exists('zerexa_login_unlink_block_reason')
+            ? zerexa_login_unlink_block_reason($fresh)
+            : 'unavailable';
+        if ($block !== '') {
+            $message = function_exists('zerexa_login_unlink_block_text')
+                ? zerexa_login_unlink_block_text($block, $zh)
+                : $L('Zerexa sign-in is not ready: import upgrade-zerexa.sql first.', 'Zerexa 登录尚未就绪：请先导入 upgrade-zerexa.sql。');
+            flash($message, 'error');
+            redirect('connections.php');
+        }
+        zerexa_login_unbind((int)$fresh['id']);
+        flash($L('The Zerexa account was unlinked.', '已解绑 Zerexa 账户。'), 'ok');
+        redirect('connections.php');
+    }
 }
 
 $fresh = db_one('SELECT * FROM users WHERE id = ?', [(int)$user['id']]) ?? $user;
@@ -59,6 +80,12 @@ $nodelocAt  = trim((string)($fresh['nodeloc_linked_at'] ?? ''));
 $cloudflareOn   = trim((string)($fresh['cloudflare_id'] ?? '')) !== '';
 $cloudflareMail = trim((string)($fresh['cloudflare_email'] ?? ''));
 $cloudflareAt   = trim((string)($fresh['cloudflare_linked_at'] ?? ''));
+$zerexaOn   = trim((string)($fresh['zerexa_id'] ?? '')) !== '';
+$zerexaMail = trim((string)($fresh['zerexa_email'] ?? ''));
+$zerexaAt   = trim((string)($fresh['zerexa_linked_at'] ?? ''));
+$zerexaBlock = ($zerexaOn && function_exists('zerexa_login_unlink_block_reason'))
+    ? zerexa_login_unlink_block_reason($fresh)
+    : '';
 
 $hasPassword = user_has_password($fresh);
 
@@ -176,6 +203,46 @@ page_header($L('Linked accounts', '关联账户'));
   <a class="btn" href="<?= h(url('account/cloudflare-callback.php?do=link')) ?>"><?= h($L('Link a Cloudflare account', '绑定 Cloudflare 账户')) ?></a>
 <?php else: ?>
   <span class="hint"><?= h($L('Cloudflare sign-in is not configured.', 'Cloudflare 登录尚未配置。')) ?></span>
+<?php endif; ?>
+</p>
+
+<hr>
+
+<h2>Zerexa</h2>
+<table>
+  <tr>
+    <th><?= h($L('State', '状态')) ?></th>
+    <td>
+      <?php if ($zerexaOn): ?>
+        <span class="ok"><?= h($L('linked', '已绑定')) ?></span>
+        <?= $zerexaMail !== '' ? '<code>' . h($zerexaMail) . '</code>' : '' ?>
+        <?= $zerexaAt !== '' ? '<span class="small">(' . h($zerexaAt) . ')</span>' : '' ?>
+      <?php else: ?>
+        <span class="hint"><?= h($L('not linked', '未绑定')) ?></span>
+      <?php endif; ?>
+    </td>
+  </tr>
+</table>
+
+<p>
+<?php if ($zerexaOn): ?>
+  <?php if ($zerexaBlock === 'no_password_no_other'): ?>
+  <span class="hint"><?= h($L(
+      'This account has no password and no other linked sign-in method: set a password first, otherwise you would be locked out.',
+      '该账号没有密码，也没有其他已绑定登录方式：请先设置密码，否则解绑后将无法登录。'
+  )) ?></span><br>
+  <?php endif; ?>
+  <form method="post" action="<?= h(url('account/connections.php')) ?>" style="display:inline">
+    <?= csrf_field() ?>
+    <input type="hidden" name="unlink" value="zerexa">
+    <input type="submit" value="<?= h($L('Unlink Zerexa', '解绑 Zerexa')) ?>">
+  </form>
+<?php elseif (function_exists('zerexa_login_columns_ready') && !zerexa_login_columns_ready()): ?>
+  <span class="hint"><?= h($L('The Zerexa columns are missing: import upgrade-zerexa.sql first.', '数据库缺少 Zerexa 字段：请先导入 upgrade-zerexa.sql。')) ?></span>
+<?php elseif (function_exists('zerexa_login_available') && zerexa_login_available()): ?>
+  <a class="btn" href="<?= h(url('account/zerexa-callback.php?do=link')) ?>"><?= h($L('Link a Zerexa account', '绑定 Zerexa 账户')) ?></a>
+<?php else: ?>
+  <span class="hint"><?= h($L('Zerexa sign-in is not configured.', 'Zerexa 登录尚未配置。')) ?></span>
 <?php endif; ?>
 </p>
 

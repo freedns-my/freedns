@@ -261,7 +261,7 @@ function merchant_guard_request(): void
     $inAccount = str_contains($script, '/account/');
     $authPages = ['login', 'forgot', 'reset', 'logout', 'verify'];
     $closedPages = ['register', 'github', 'nodeloc', 'nodeloc-callback', 'vcci', 'vcci-callback',
-                    'cloudflare-callback'];
+                    'cloudflare-callback', 'zerexa-callback'];
 
     if (fd_merchant_host()) {
         if ($inAccount) {

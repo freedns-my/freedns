@@ -85,7 +85,7 @@ function fd_console_mode(): string
     }
     /* Sign-in and callback pages belong to the public / auth shell, never to Preview or NEW UI. */
     if (in_array($base, ['login', 'register', 'forgot', 'reset', 'verify', 'logout',
-        'vcci-callback', 'nodeloc-callback', 'github', 'cloudflare-callback'], true)) {
+        'vcci-callback', 'nodeloc-callback', 'github', 'cloudflare-callback', 'zerexa-callback'], true)) {
         return 'full';
     }
 

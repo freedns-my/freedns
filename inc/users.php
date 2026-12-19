@@ -889,9 +889,11 @@ function quota_used(string $email): int
     }
 
     try {
+        $exclude = function_exists('zerexa_zone_exclusion_sql') ? zerexa_zone_exclusion_sql('zone') : '';
+
         return (int)db_value(
             "SELECT COUNT(*) FROM domains WHERE LOWER(registrant_email) = ?
-             AND status IN ('pending', 'active', 'suspended')",
+             AND status IN ('pending', 'active', 'suspended')" . $exclude,
             [strtolower($email)],
             0
         );

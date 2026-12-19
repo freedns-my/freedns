@@ -304,6 +304,17 @@ foreach ($source as $record) {
 }
 $blankRows = max(3, 10 - count($editorRows));
 
+/* Only offer the record types the suffix's provider really accepts.  Zerexa, for example, takes
+ * A/AAAA/CNAME/TXT/MX/CAA/SRV but not PTR; saving a type it will refuse only fails later. */
+$fdRecordTypes = record_types();
+$fdProviderTypes = function_exists('zone_record_types') ? zone_record_types((string)$domain['zone']) : [];
+if ($fdProviderTypes !== []) {
+    $fdSupported = array_values(array_intersect($fdRecordTypes, $fdProviderTypes));
+    if ($fdSupported !== []) {
+        $fdRecordTypes = $fdSupported;
+    }
+}
+
 page_header(t('account.manage_heading'));
 $fdZhM = function_exists('lang') && is_zh();
 $fdDom = $domainRow ?? ($domain ?? []);
@@ -544,7 +555,7 @@ $fdNsZh      = function_exists('lang') && is_zh();
     </td>
     <td>
       <select name="row_type[]">
-        <?php foreach (record_types() as $type): ?>
+        <?php foreach ($fdRecordTypes as $type): ?>
         <option value="<?= h($type) ?>"<?= strtoupper((string)$row['type']) === $type ? ' selected' : '' ?>>
           <?= h($type) ?>
         </option>
@@ -566,7 +577,7 @@ $fdNsZh      = function_exists('lang') && is_zh();
                placeholder="<?= h(t('manage.name_placeholder')) ?>"></td>
     <td>
       <select name="new_type[]">
-        <?php foreach (record_types() as $type): ?>
+        <?php foreach ($fdRecordTypes as $type): ?>
         <option value="<?= h($type) ?>"><?= h($type) ?></option>
         <?php endforeach; ?>
       </select>

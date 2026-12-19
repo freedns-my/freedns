@@ -199,6 +199,10 @@ page_header(t('whois.heading'));
     <div style="margin-top:6px"><?= h($isZh
         ? '该后缀由 DNSHE 提供，并已授权 FreeDns 注册其二级域名。'
         : 'This suffix is provided by DNSHE and FreeDns is authorised to register names under it.') ?></div>
+  <?php elseif ($suffixOwner === 'zerexa'): ?>
+    <div style="margin-top:6px"><?= h($isZh
+        ? '该后缀由 Zerexa Domains（nic.fj.kg）提供；FreeDns 通过合作商 API 代注册，解析记录由 Zerexa DNS 托管。'
+        : 'This suffix is provided through Zerexa Domains (nic.fj.kg); FreeDns registers names through the partner API and Zerexa DNS hosts the records.') ?></div>
   <?php endif; ?>
 </div>
 <?php endif; ?>

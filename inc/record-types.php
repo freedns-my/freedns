@@ -31,6 +31,7 @@ function provider_record_types(): array
         ],
         'anyns' => ['A', 'AAAA', 'TXT', 'MX', 'CNAME', 'CAA', 'SRV'],
         'dnshe' => ['A', 'AAAA', 'TXT', 'MX', 'CNAME', 'CAA', 'SRV', 'NS', 'PTR'],
+        'zerexa' => ['A', 'AAAA', 'TXT', 'MX', 'CNAME', 'CAA', 'SRV'],
     ];
 }
 

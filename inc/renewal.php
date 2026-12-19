@@ -473,7 +473,8 @@ function renewal_apply_legacy_policy(): array
             'UPDATE domains d JOIN users u ON LOWER(u.email_lower) = LOWER(d.registrant_email)
                 SET d.expires_at = DATE_ADD(COALESCE(d.created_at, NOW()), INTERVAL ' . $days . ' DAY)
               WHERE u.policy_permanent = 0 AND d.expires_at IS NULL
-                AND d.status NOT IN (\'rejected\', \'deleted\')',
+                AND d.status NOT IN (\'rejected\', \'deleted\')
+                AND d.zone NOT IN (SELECT z.name FROM zones z WHERE z.provider = \'zerexa\')',
             []
         );
     }

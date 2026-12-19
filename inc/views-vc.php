@@ -567,6 +567,11 @@ function vcs_hero(string $siteTitle, int $domainCount, array $zones): string
             $suffixLabel .= $zh ? ' [DNSHE 第三方]' : ' [DNSHE third-party]';
         } elseif (($zoneMeta[$name] ?? '') === 'dnshe') {
             $suffixLabel .= $zh ? ' [DNSHE]' : ' [DNSHE]';
+        } elseif (($zoneMeta[$name] ?? '') === 'zerexa') {
+            $suffixLabel .= ' [Zerexa]';
+            if (function_exists('zerexa_root_is_once') && zerexa_root_is_once($name)) {
+                $suffixLabel .= $zh ? ' · 每账号限一次' : ' · once per account';
+            }
         }
         $zoneOptions .= '<option value="' . h($name) . '"' . $selected . '>' . h($suffixLabel) . '</option>';
     }

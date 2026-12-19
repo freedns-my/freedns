@@ -126,6 +126,13 @@ function ns_apply(array $domain, string $nameservers): array
         return ['ok' => false, 'error' => t('val.ns_publish')];
     }
 
+    // Zerexa keeps its own authoritative NS setting: partner /update changes the delegation
+    // directly, so the generic "publish NS records" route (which Zerexa DNS does not accept) is
+    // bypassed here.
+    if (function_exists('publish_provider') && publish_provider($zone) === 'zerexa' && function_exists('zerexa_ns_apply')) {
+        return zerexa_ns_apply($domain, $nameservers);
+    }
+
     // The provider has to be able to publish NS records at all. DNSHE and ANYNS cannot, so a
     // delegation there would be saved and then silently dropped at publish time - refuse it here
     // instead, with a message that says why.
@@ -186,6 +193,10 @@ function ns_clear(array $domain): array
 
     if (!ns_domain_delegated($domainId)) {
         return ['ok' => true, 'error' => ''];
+    }
+
+    if (function_exists('publish_provider') && publish_provider($zone) === 'zerexa' && function_exists('zerexa_ns_clear')) {
+        return zerexa_ns_clear($domain);
     }
 
     // Publish the (empty) registry record set: that removes the NS and glue records we pushed.
@@ -262,6 +273,7 @@ function ns_zone_default_servers(string $zoneName): array
             'dnshe'      => ['a.ns.dnshe.org', 'b.ns.dnshe.org'],
             'spaceship'  => ['launch1.spaceship.net', 'launch2.spaceship.net'],
             'anyns'      => ['ns1.freedns.my', 'ns2.freedns.my'],
+            'zerexa'     => ['ns1.dns.zerexa.net', 'ns2.dns.zerexa.net'],
         ];
         if ($zone === 'pvf.cc') {
             $byProvider['anyns'] = ['ns1.freedns.my', 'ns2.freedns.my'];
@@ -300,6 +312,7 @@ function ns_zone_provider_label(string $zoneName): string
         'dnshe.org'      => 'DNSHE',
         'cloudflare.com' => 'Cloudflare',
         'spaceship.net'  => 'Spaceship',
+        'zerexa.net'     => 'Zerexa Domains',
     ];
     foreach (ns_zone_default_servers($zoneName) as $host) {
         foreach ($known as $suffix => $label) {

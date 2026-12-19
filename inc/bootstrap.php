@@ -76,6 +76,7 @@ require FD_INC . '/maintenance.php';
 require FD_INC . '/ads.php';
 require FD_INC . '/cloudflare.php';
 require FD_INC . '/dnshe.php';
+require_once FD_INC . '/zerexa.php';
 require FD_INC . '/publish.php';
 require FD_INC . '/instant.php';
 require FD_INC . '/domain-delete.php';
@@ -161,6 +162,7 @@ require_once FD_INC . '/vcci.php';
 /* vc.ci domain migration (read-only against the vc.ci database) */
 require_once FD_INC . '/vcci-migrate.php';
 require_once FD_INC . '/nodeloc.php';
+require_once FD_INC . '/zerexa-login.php';
 require_once FD_INC . '/cloudflare-oauth.php';
 
 /* record type matrix and developer gating */

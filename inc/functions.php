@@ -1008,8 +1008,14 @@ function zone_public_owner(string $zoneName): string
     if (in_array($name, $free, true)) {
         return 'freedns';
     }
-    if (function_exists('publish_provider') && publish_provider($name) === 'dnshe') {
-        return 'dnshe';
+    if (function_exists('publish_provider')) {
+        $provider = publish_provider($name);
+        if ($provider === 'dnshe') {
+            return 'dnshe';
+        }
+        if ($provider === 'zerexa') {
+            return 'zerexa';
+        }
     }
 
     return 'freedns';
@@ -1107,6 +1113,10 @@ function max_records_per_domain(?string $zoneName = null): int
         }
 
         return $cap;
+    }
+
+    if ($provider === 'zerexa') {
+        return 200;   // Zerexa DNS accepts at most 200 editable records per name.
     }
 
     /* Far beyond any real zone, but keeps the arithmetic in the editor sane. */
@@ -2611,6 +2621,11 @@ function validate_record_set(
             continue;
         }
 
+        if ($zoneName !== '' && function_exists('record_type_supported') && !record_type_supported($type, $zoneName)) {
+            $errors[] = t('rec.type_unsupported', $type);
+            continue;
+        }
+
         $value = normalize_record_value($type, $value);
         $key   = $sub . '|' . $type . '|' . strtolower($value);
         if (isset($seen[$key])) {
@@ -2984,8 +2999,11 @@ function limit_chars(string $text, int $max): string
 function count_domains_for_email(string $email, ?string $zone = null): int
 {
     if ($zone === null) {
+        $exclude = function_exists('zerexa_zone_exclusion_sql') ? zerexa_zone_exclusion_sql('zone') : '';
+
         return (int)db_value(
-            "SELECT COUNT(*) FROM domains WHERE LOWER(registrant_email) = LOWER(?) AND status IN ('pending', 'active', 'suspended')",
+            "SELECT COUNT(*) FROM domains WHERE LOWER(registrant_email) = LOWER(?) AND status IN ('pending', 'active', 'suspended')"
+                . $exclude,
             [$email],
             0
         );
@@ -3017,10 +3035,12 @@ function count_domains_for_user_today(array $user): int
         return 0;
     }
 
+    $exclude = function_exists('zerexa_zone_exclusion_sql') ? zerexa_zone_exclusion_sql('zone') : '';
+
     return (int)db_value(
         "SELECT COUNT(*) FROM domains
           WHERE LOWER(registrant_email) = LOWER(?) AND DATE(created_at) = CURDATE()
-            AND status <> 'deleted'",
+            AND status <> 'deleted'" . $exclude,
         [$email],
         0
     );
@@ -3034,11 +3054,13 @@ function count_domains_for_user_last_hour(array $user): int
         return 0;
     }
 
+    $exclude = function_exists('zerexa_zone_exclusion_sql') ? zerexa_zone_exclusion_sql('zone') : '';
+
     return (int)db_value(
         "SELECT COUNT(*) FROM domains
           WHERE LOWER(registrant_email) = LOWER(?)
             AND created_at >= DATE_SUB(NOW(), INTERVAL 1 HOUR)
-            AND status <> 'deleted'",
+            AND status <> 'deleted'" . $exclude,
         [$email],
         0
     );

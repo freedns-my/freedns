@@ -177,7 +177,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // Which service publishes this suffix (empty = not published automatically).
             if (dnshe_columns_ready()) {
                 $provider = strtolower(trim((string)($_POST['provider'][$zoneName] ?? '')));
-                if (!in_array($provider, ['', 'cloudflare', 'dnshe', 'spaceship', 'anyns'], true)) {
+                if (!in_array($provider, ['', 'cloudflare', 'dnshe', 'spaceship', 'anyns', 'zerexa'], true)) {
                     $provider = '';
                 }
                 if ((string)($zone['provider'] ?? '') !== $provider) {
@@ -544,6 +544,7 @@ none. Leave a token field empty to keep the stored one, or tick <em>clear</em> t
         <option value="dnshe"<?= $chosen === 'dnshe' ? ' selected' : '' ?>>DNSHE</option>
         <option value="spaceship"<?= $chosen === 'spaceship' || ($chosen === '' && $current === 'spaceship') ? ' selected' : '' ?>>Spaceship</option>
         <option value="anyns"<?= $chosen === 'anyns' || ($chosen === '' && $current === 'anyns') ? ' selected' : '' ?>>ANYNS</option>
+        <option value="zerexa"<?= $chosen === 'zerexa' || ($chosen === '' && $current === 'zerexa') ? ' selected' : '' ?>>Zerexa Domains</option>
       </select>
       <div class="small"><?= h(publish_provider_label($current)) ?>
         <?= publish_zone_ready($zoneName) ? '<span class="ok">ready</span>' : '<span class="err">not ready</span>' ?></div>

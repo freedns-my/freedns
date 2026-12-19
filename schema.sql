@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS domains (
   request_code     VARCHAR(20)  NOT NULL,
   provider_ref     VARCHAR(64)  DEFAULT NULL,
   provider_owned   TINYINT(1)   NOT NULL DEFAULT 0,
+  provider_email   VARCHAR(190) DEFAULT NULL,
   ref_code         VARCHAR(32)  DEFAULT NULL,
   registrant_name  VARCHAR(190) NOT NULL,
   registrant_email VARCHAR(190) NOT NULL,
@@ -83,6 +84,25 @@ CREATE TABLE IF NOT EXISTS domains (
   KEY idx_domain_email (registrant_email),
   KEY idx_domain_label (label),
   KEY idx_domain_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Lifetime claims for Zerexa suffixes that may be registered only once per FreeDNS account (fj.kg).
+-- The claim is written when the local name is reserved and is never cleared by deletion, rejection,
+-- an e-mail change or account closure.
+CREATE TABLE IF NOT EXISTS zerexa_once_grants (
+  id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id    INT UNSIGNED NOT NULL,
+  zone       VARCHAR(190) NOT NULL,
+  email      VARCHAR(190) NOT NULL,
+  label      VARCHAR(63)  NOT NULL,
+  fqdn       VARCHAR(190) NOT NULL,
+  domain_id  INT UNSIGNED DEFAULT NULL,
+  created_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uniq_zerexa_once (user_id, zone),
+  KEY idx_zerexa_once_email (email, zone),
+  KEY idx_zerexa_once_fqdn (fqdn),
+  KEY idx_zerexa_once_domain (domain_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Live DNS records. "sub" is empty for the registered name itself (the apex) and holds a
@@ -346,6 +366,9 @@ CREATE TABLE IF NOT EXISTS users (
   cloudflare_id  VARCHAR(64)  DEFAULT NULL,
   cloudflare_email VARCHAR(190) DEFAULT NULL,
   cloudflare_linked_at DATETIME DEFAULT NULL,
+  zerexa_id      VARCHAR(64)  DEFAULT NULL,
+  zerexa_email   VARCHAR(190) DEFAULT NULL,
+  zerexa_linked_at DATETIME   DEFAULT NULL,
   quota_unlimited TINYINT(1)  NOT NULL DEFAULT 0,
   quota_limit     SMALLINT UNSIGNED DEFAULT NULL,
   quota_bonus     SMALLINT UNSIGNED NOT NULL DEFAULT 0,
@@ -373,6 +396,7 @@ CREATE TABLE IF NOT EXISTS users (
   UNIQUE KEY uniq_user_email (email_lower),
   UNIQUE KEY uniq_user_github (github_id),
   UNIQUE KEY uniq_users_cloudflare (cloudflare_id),
+  UNIQUE KEY uniq_users_zerexa (zerexa_id),
   KEY idx_user_status (status),
   KEY idx_user_verify (verify_token),
   KEY idx_user_reset (reset_token)

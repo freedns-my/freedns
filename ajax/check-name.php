@@ -134,6 +134,7 @@ $registerUrl = $registerUrl($zone, $label);
 $provider    = function_exists('publish_provider') ? (string)publish_provider($zone) : '';
 $providerLabel = function_exists('publish_provider_label') ? (string)publish_provider_label($provider) : $provider;
 $isDnshe     = $provider === 'dnshe';
+$isZerexa    = $provider === 'zerexa';
 
 /* ------------------------------------------------------------------ 1. the registry's own table */
 
@@ -235,6 +236,33 @@ if ($available === false) {
         ]);
     }
 
+    if ($isZerexa) {
+        $send([
+            'available' => false,
+            'message' => $zh ? $fqdn . ' 已被占用' : $fqdn . ' is taken',
+            'detail' => $zh
+                ? '这个域名已在 Zerexa Domains 注册，不在 FreeDns 名下；请到 Zerexa 查询或联系其支持。'
+                : 'This name is registered at Zerexa Domains and is not held by FreeDns; look it up there or contact their support.',
+            'via' => 'zerexa',
+            'via_label' => $zh ? '已在 Zerexa Domains 注册' : 'Registered at Zerexa Domains',
+            'provider' => 'zerexa',
+            'provider_label' => 'Zerexa Domains',
+            'whois' => [
+                'domain' => $fqdn,
+                'status' => '',
+                'registered_at' => '',
+                'updated_at' => '',
+                'records' => 0,
+                'types' => [],
+                'provider' => 'Zerexa Domains',
+                'text' => $fqdn . "\n\nThis name is registered at Zerexa Domains (nic.fj.kg); FreeDns only manages its own names.\n",
+                'url' => 'https://nic.fj.kg/api/whois?domain=' . rawurlencode($fqdn),
+            ],
+            'register_url' => $registerUrl,
+            'whois_url' => $whoisUrl,
+        ]);
+    }
+
     $send([
         'available' => false,
         'message' => $zh ? $fqdn . ' 已被占用' : $fqdn . ' is taken',
@@ -266,12 +294,17 @@ if ($available === false) {
 }
 
 if ($available === true) {
+    $availableDetail = $isZerexa
+        ? ($zh
+            ? '由 Zerexa Domains 提供，注册后由 Zerexa DNS 托管解析；不占用本站普通名额。'
+            : 'Provided through Zerexa Domains and hosted by Zerexa DNS; it does not consume the ordinary FreeDNS allowance.')
+        : ($zh
+            ? '免费注册，续期免费；注册后立即开通，解析记录马上生效。'
+            : 'Free to register and free to renew; the name is issued right away and its records go live at once.');
     $send([
         'available' => true,
         'message' => $zh ? $fqdn . ' 可以注册' : $fqdn . ' is available',
-        'detail' => $zh
-            ? '免费注册，续期免费；注册后立即开通，解析记录马上生效。'
-            : 'Free to register and free to renew; the name is issued right away and its records go live at once.',
+        'detail' => $availableDetail,
         'via' => null,
         'via_label' => $zh ? '可用 · 免费注册' : 'Available · free to register',
         'provider' => $provider,

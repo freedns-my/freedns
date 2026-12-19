@@ -272,6 +272,7 @@ $rows = array_slice($rows, 0, 4);
 
 $zoneName = $values['zone'];
 $provider = $zoneName !== '' ? instant_provider_label($zoneName) : '';
+$isZerexaZone = $zoneName !== '' && function_exists('zerexa_is_zone') && zerexa_is_zone($zoneName);
 $quotaNote = instant_quota_note($user);
 $zoneLimit = 0;
 if ($zoneName !== '' && isset($zones[$zoneName]) && function_exists('zone_max_domains_per_email')) {
@@ -310,7 +311,18 @@ if ($zoneName !== '' && isset($zones[$zoneName]) && function_exists('zone_max_do
             <select name="zone" id="zone" aria-label="<?= h($txt('后缀', 'Suffix')) ?>">
               <?php foreach ($zones as $name => $zone): ?>
               <?php $zoneOwner = function_exists('zone_public_owner') ? zone_public_owner((string)$name) : ((int)($zone['third_party'] ?? 0) === 1 ? 'third_party' : 'freedns'); ?>
-              <option value="<?= h((string)$name) ?>"<?= (string)$name === $zoneName ? ' selected' : '' ?>>.<?= h((string)$name) ?><?= $zoneOwner === 'third_party' ? h($txt(' [DNSHE 第三方]', ' [DNSHE third-party]')) : ($zoneOwner === 'dnshe' ? h($txt(' [DNSHE]', ' [DNSHE]')) : '') ?></option>
+              <?php
+                $zoneTag = '';
+                if ($zoneOwner === 'zerexa') {
+                    $zoneTag = ' [Zerexa]' . (function_exists('zerexa_root_is_once') && zerexa_root_is_once((string)$name)
+                        ? $txt(' · 每账号限一次', ' · once per account') : '');
+                } elseif ($zoneOwner === 'third_party') {
+                    $zoneTag = $txt(' [DNSHE 第三方]', ' [DNSHE third-party]');
+                } elseif ($zoneOwner === 'dnshe') {
+                    $zoneTag = ' [DNSHE]';
+                }
+              ?>
+              <option value="<?= h((string)$name) ?>"<?= (string)$name === $zoneName ? ' selected' : '' ?>>.<?= h((string)$name) ?><?= h($zoneTag) ?></option>
               <?php endforeach; ?>
             </select>
           </div>
@@ -360,8 +372,18 @@ if ($zoneName !== '' && isset($zones[$zoneName]) && function_exists('zone_max_do
           <tr><th><?= h(t('account.email')) ?></th><td class="mono"><?= h((string)($user['email'] ?? '')) ?></td></tr>
           <?php if ($quotaNote !== ''): ?><tr><th><?= h($txt('名额', 'Allowance')) ?></th><td><?= h($quotaNote) ?></td></tr><?php endif; ?>
           <?php if ($zoneLimit > 0): ?><tr><th><?= h($txt('每个后缀上限', 'Per suffix')) ?></th><td><?= (int)$zoneLimit ?></td></tr><?php endif; ?>
+          <?php if ($isZerexaZone): ?><tr><th>Zerexa</th><td><?= h($txt(
+              'Zerexa 后缀不占用上面的本站名额；其它 Zerexa 后缀不限量，fj.kg 每个账号终身限 1 个（删除或被拒也不恢复）。',
+              'Zerexa suffixes do not consume the FreeDNS allowance above; every Zerexa suffix other than fj.kg is unlimited, and fj.kg is limited to one per account for life (not restored after deletion or rejection).'
+          )) ?></td></tr><?php endif; ?>
           <?php if ($provider !== ''): ?><tr><th>DNS</th><td><?= h($provider) ?></td></tr><?php endif; ?>
         </tbody></table>
+        <?php if ($zones !== [] && array_filter(array_keys($zones), static fn($z) => function_exists('zerexa_is_zone') && zerexa_is_zone((string)$z)) !== []): ?>
+        <p class="hint"><?= h($txt(
+            'Zerexa 后缀不占用上表的本站名额；其它 Zerexa 后缀不限量，fj.kg 每个账号终身限 1 个（删除或被拒也不恢复）。',
+            'Zerexa suffixes do not consume the FreeDNS allowance above; every Zerexa suffix except fj.kg is unlimited, and fj.kg is limited to one per account for life (not restored after deletion or rejection).'
+        )) ?></p>
+        <?php endif; ?>
         <p class="hint"><?= h($txt('开通后名字立即归到这个账号下，解析记录会同步到服务商。', 'Once issued the name belongs to this account and its records are pushed to the provider.')) ?></p>
         <p><a class="btn btn-outline btn-sm" href="<?= h(url('account/domains.php')) ?>"><?= h($txt('查看我的域名', 'See my names')) ?></a></p>
       </div>

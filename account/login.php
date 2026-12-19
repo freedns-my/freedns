@@ -14,6 +14,12 @@ declare(strict_types=1);
 
 require dirname(__DIR__) . '/inc/bootstrap.php';
 
+/* The bootstrap normally loads inc/zerexa-login.php; this guard keeps the button working during a
+ * staggered deploy and never changes behaviour once that require is in place. */
+if (!function_exists('zerexa_login_available')) {
+    require_once dirname(__DIR__) . '/inc/zerexa-login.php';
+}
+
 fd_start_session();
 
 $merchantHost = function_exists('fd_merchant_host') && fd_merchant_host();
@@ -165,6 +171,7 @@ $hasGithub = github_available();
 $hasVcci   = vcci_configured() && vcci_columns_ready();
 $hasNodeloc = nodeloc_configured() && nodeloc_columns_ready();
 $hasCloudflare = cfl_available();
+$hasZerexa = function_exists('zerexa_login_available') && zerexa_login_available();
 
 page_header(t('account.login_heading'));
 ?>
@@ -226,7 +233,7 @@ page_header(t('account.login_heading'));
 </form>
 
 <?php if ($vcSkin): ?>
-  <?php if ($hasGithub || $hasNodeloc || $hasVcci || $hasCloudflare): ?>
+  <?php if ($hasGithub || $hasNodeloc || $hasVcci || $hasCloudflare || $hasZerexa): ?>
   <div class="auth-sep"><span><?= h($zh ? '或' : 'or') ?></span></div>
   <div class="auth-providers">
     <?php if ($hasGithub): ?>
@@ -251,6 +258,12 @@ page_header(t('account.login_heading'));
     <a class="btn-oauth" href="<?= h(url('account/cloudflare-callback.php?do=login')) ?>">
       <img class="oauth-logo" src="<?= h(app_base_url() . '/assets/logo-cloudflare.svg') ?>" alt="" width="28" height="28" decoding="async">
       <span><?= h($zh ? '使用 Cloudflare 继续' : 'Continue with Cloudflare') ?></span>
+    </a>
+    <?php endif; ?>
+    <?php if ($hasZerexa): ?>
+    <a class="btn-oauth" href="<?= h(url('account/zerexa-callback.php?do=login')) ?>">
+      <img class="oauth-logo" src="<?= h(app_base_url() . '/assets/logo-zerexa.svg') ?>" alt="" width="28" height="28" decoding="async">
+      <span><?= h($zh ? '通过 Zerexa 登录' : 'Continue with Zerexa') ?></span>
     </a>
     <?php endif; ?>
   </div>
@@ -309,6 +322,16 @@ page_header(t('account.login_heading'));
       ? '如果你有 Cloudflare 账户，可以直接用它登录本站；第一次登录会自动建号（邮箱已注册时请先登录再绑定）。'
       : 'If you have a Cloudflare account you can sign in with it. The first sign-in creates a local account (if the e-mail is already registered, sign in first and link it).') ?></p>
   <p><a href="<?= h(url('account/cloudflare-callback.php?do=login')) ?>"><?= h($zh ? '用 Cloudflare 登录' : 'Sign in with Cloudflare') ?></a></p>
+  </p>
+  <?php endif; ?>
+
+  <?php if ($hasZerexa): ?>
+  <p>
+  <h3><?= h($zh ? '通过 Zerexa 登录' : 'Continue with Zerexa') ?></h3>
+  <p><?= h($zh
+      ? '如果你有 Zerexa Domains 账户，可以直接用它登录本站；第一次登录会自动建号，邮箱已验证且本站已有同邮箱账号时会直接绑定，之后可在控制台绑定或解绑。'
+      : 'If you have a Zerexa Domains account you can sign in with it. The first sign-in creates a local account; a verified e-mail that already has an account here is linked instead, and you can link or unlink it later in the console.') ?></p>
+  <p><a href="<?= h(url('account/zerexa-callback.php?do=login')) ?>"><?= h($zh ? '通过 Zerexa 登录' : 'Continue with Zerexa') ?></a></p>
   </p>
   <?php endif; ?>
 

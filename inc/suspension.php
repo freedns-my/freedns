@@ -152,6 +152,7 @@ function fd_auth_request_path(): bool
         '/account/vcci.php',
         '/account/vcci-callback.php',
         '/account/cloudflare-callback.php',
+        '/account/zerexa-callback.php',
     ];
 
     return in_array(fd_relative_request_path(), $paths, true);
@@ -206,6 +207,7 @@ function fd_suspended_request_allowed(string $path, string $method): bool
         '/account/vcci.php',
         '/account/vcci-callback.php',
         '/account/cloudflare-callback.php',
+        '/account/zerexa-callback.php',
     ], true)) {
         return false;
     }
