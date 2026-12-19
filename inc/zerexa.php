@@ -1047,17 +1047,21 @@ function zerexa_sync_domain(int $domainId, string $name, string $zoneName, array
     }
 
     // ---- 6. verify the remote set now contains everything we want ------------------------------
+    // ---- 6. verify the remote set now contains everything we want ------------------------------
+    // Zerexa DNS is eventually consistent: a read immediately after the last write can still be one
+    // record behind.  Re-read after a short pause rather than failing a write that actually landed.
     $verifyRows = is_array($lastRemoteRaw) ? $lastRemoteRaw : null;
     $verifyError = '';
-    if ($verifyRows === null) {
-        $verify = zerexa_dns_records($email, $name);
-        if (!empty($verify['ok'])) {
+    $missing = [];
+    for ($try = 0; $try < 3; $try++) {
+        if ($verifyRows === null) {
+            $verify = zerexa_dns_records($email, $name);
+            if (empty($verify['ok'])) {
+                $verifyError = (string)($verify['error'] ?? 'unknown');
+                break;
+            }
             $verifyRows = $verify['records'];
-        } else {
-            $verifyError = (string)($verify['error'] ?? 'unknown');
         }
-    }
-    if ($verifyRows !== null) {
         $have = [];
         foreach ($verifyRows as $row) {
             if (!is_array($row)) {
@@ -1069,14 +1073,27 @@ function zerexa_sync_domain(int $domainId, string $name, string $zoneName, array
             }
             $have[zerexa_record_sig($norm['sub'], $norm['type'], $norm['value'])] = true;
         }
+        $missing = [];
         foreach ($want as $sig => $item) {
             if (!isset($have[$sig])) {
-                return $finish(array_merge($result, ['error' => 'Zerexa accepted the request but ' . $item['type'] . ' ' . $item['value'] . ' is not present on read-back.']));
+                $missing[$sig] = $item;
             }
         }
-        $log[] = 'verified ' . count($want) . ' record(s) at Zerexa';
-    } else {
+        if ($missing === []) {
+            break;
+        }
+        if ($try < 2) {
+            usleep(1200000);
+            $verifyRows = null;
+        }
+    }
+    if ($verifyRows === null) {
         $log[] = 'could not verify the record set after writing: ' . $verifyError;
+    } elseif ($missing !== []) {
+        $first = reset($missing);
+        return $finish(array_merge($result, ['error' => 'Zerexa accepted the request but ' . $first['type'] . ' ' . $first['value'] . ' is not present after ' . count($want) . ' record(s) were read back.']));
+    } else {
+        $log[] = 'verified ' . count($want) . ' record(s) at Zerexa';
     }
 
     return $finish(array_merge($result, ['ok' => true]));
