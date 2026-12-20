@@ -147,6 +147,18 @@ function ns_apply(array $domain, string $nameservers): array
     if ((string)$domain['status'] !== 'active') {
         return ['ok' => false, 'error' => t('val.ns_not_active')];
     }
+    /*
+     * Applying the same delegation again is a no-op. Clients sometimes retry a slow request or
+     * submit the form twice; without this check every retry would read all records and re-write
+     * the same NS set at the provider. Check the saved state before making any API request.
+     */
+    $freshDomain = db_one('SELECT id, delegated, nameservers, glue FROM domains WHERE id = ?', [$domainId]);
+    if ($freshDomain !== null
+        && (int)($freshDomain['delegated'] ?? 0) === 1
+        && trim((string)($freshDomain['glue'] ?? '')) === ''
+        && ns_same_delegation((string)($freshDomain['nameservers'] ?? ''), $nameservers)) {
+        return ['ok' => true, 'error' => '', 'created' => 0, 'updated' => 0, 'deleted' => 0];
+    }
     if (!publish_zone_ready($zone)) {
         return ['ok' => false, 'error' => t('val.ns_publish')];
     }
@@ -165,18 +177,6 @@ function ns_apply(array $domain, string $nameservers): array
     $nsTypes    = function_exists('provider_record_types_for') ? provider_record_types_for($nsProvider) : [];
     if ($nsProvider !== '' && !in_array('NS', $nsTypes, true)) {
         return ['ok' => false, 'error' => t('val.ns_provider', publish_provider_label($nsProvider))];
-    }
-    /*
-     * Applying the same delegation again is a no-op. Clients sometimes retry a slow request or
-     * submit the form twice; without this check every retry would read all records and re-write
-     * the same NS set at the provider. Check the saved state before making any API request.
-     */
-    $freshDomain = db_one('SELECT id, delegated, nameservers, glue FROM domains WHERE id = ?', [$domainId]);
-    if ($freshDomain !== null
-        && (int)($freshDomain['delegated'] ?? 0) === 1
-        && trim((string)($freshDomain['glue'] ?? '')) === ''
-        && ns_same_delegation((string)($freshDomain['nameservers'] ?? ''), $nameservers)) {
-        return ['ok' => true, 'error' => '', 'created' => 0, 'updated' => 0, 'deleted' => 0];
     }
     // The delegation itself, in the shape the publishing layer expects.
     /* A name keeps working only if the provider accepts the new NS set. It refuses any write to a name that
