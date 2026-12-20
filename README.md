@@ -103,6 +103,12 @@ carrier-grade NAT (`100.64/10`), benchmarking (`198.18/15`), multicast, reserved
 * Every query uses PDO prepared statements.
 * CSRF tokens on all POST forms, session id regenerated on sign-in, `HttpOnly` + `SameSite=Lax` cookies,
   and sign-out requires a one-purpose token (the CSRF token never travels in a URL).
+* A pending two-factor step is enforced globally before page code: password/social sign-in alone cannot use
+  reviews, ratings, chat, advertisements, account-linking callbacks or any other endpoint that reads
+  `current_user()` directly. Only the TOTP page, sign-out/password-recovery pages and stateless bearer-token
+  endpoints are exempt from `fd_totp_pending_guard()`.
+* The webroot contains no backups, exports or deployment archives; `.htaccess`, `security_shield_check()` and
+  the documented nginx rules deny backup suffixes, archives, scripts and `/storage/` or `/tools/` paths.
 * Sign-in throttling: 8 failures per 15 minutes for the same address *and* account, five times higher for
   an address or an account alone, so an attacker cannot lock a legitimate administrator out.
 * The self-service pages (request code + e-mail) are throttled separately per address and code.

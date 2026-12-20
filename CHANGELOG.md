@@ -10,6 +10,7 @@
 ## V384（未发布）—— 安全事件修复：公开备份与部署包、代理 IP 头伪造
 
 - **修复**
+  - 修复 TOTP 二次验证绕过：`user_login()` 在验证器码通过前已写入完整 `FD_USER_SESSION`，评论、平台评分、广告、聊天、market giveaway、账户绑定回调等页面直接使用 `current_user()` 却未走 `console_session_guard()`。新增 `fd_totp_pending_guard()` 并在 `inc/bootstrap.php` 末尾全局执行：除 TOTP 页面、登录/登出/密码找回/邮箱验证以及无 Cookie 的 Bearer API/OAuth token/userinfo 外，待验证会话一律在页面代码前重定向到 `/totp.php`；各语言前缀同等处理，管理后台仍由 `require_admin` 自己管。用一次性 QA 账户实测：仅密码登录后 GET 评论/推广/评分/GitHub 绑定及 POST 评论全部 302 到 TOTP，输入有效 TOTP 后恢复 200，评论表零新增，测试用户与测试审计已清理。
   - 2026-12-20 安全审计确认：网站根目录遗留 432 个未跟踪/被忽略的备份、历史源码和部署 ZIP；旧 nginx 规则只拦“以 .bak 结尾”，实际文件名是 `*.php.bak-*`、`*.php.good`、`*.removed-*`、`freedns-*.zip` 等，可被直接下载。已将全部文件移出 webroot 并归档到服务器 `/root/freedns-artifacts-quarantine-20261220/`（root 私有、含 SHA-256 清单），清理 Cloudflare 边缘缓存；未发现外部访问日志命中这些真实文件路径（以源站日志为限，Cloudflare 边缘日志不可见）。
   - `inc/security-shield.php`、`.htaccess`：应用层与 Apache 配置同步拦截 `.bak*`/`.backup*`/`.good`/`.removed*` 备份、压缩包、脚本、导出/静态配置后缀，以及 `/storage/`、`/tools/`；防止换服务器或重建站点时规则退化。
   - `inc/functions.php`：`trust_proxy` 开启时不再无条件信任转发头。`client_ip()` 只在 `REMOTE_ADDR` 属于 Cloudflare 官方出口 CIDR 时才读取 `CF-Connecting-IP` / `X-Forwarded-For` / `X-Real-IP`，并校验结果为合法 IP；`request_is_https()`、`detected_base_url()`、`fd_merchant_host()` 共用 `fd_proxy_headers_trusted()`。阻止直连源站伪造 IP 绕过 flood、封禁与登录/注册限流。
