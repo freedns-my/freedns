@@ -457,10 +457,14 @@ function dnshe_sync_domain(int $domainId, string $name, string $zoneName, array 
         usleep(120000);
     }
 
-    // Re-read after the deletes so creates do not race the provider's state.
-    $current = dnshe_records_of_subdomain($ref, $zoneName, $label);
-    if (!$current['ok']) {
-        return ['ok' => false, 'error' => $current['error'], 'created' => 0, 'updated' => 0, 'deleted' => (int)$result['deleted'], 'rows' => [], 'log' => $log];
+    // Re-read only when records were actually removed, so creates do not race the provider's state.
+    // With nothing deleted the list above is still current, and skipping the second request saves one
+    // API call on every clean publish, renewal and delegation.
+    if ((int)$result['deleted'] > 0) {
+        $current = dnshe_records_of_subdomain($ref, $zoneName, $label);
+        if (!$current['ok']) {
+            return ['ok' => false, 'error' => $current['error'], 'created' => 0, 'updated' => 0, 'deleted' => (int)$result['deleted'], 'rows' => [], 'log' => $log];
+        }
     }
     $byKey = [];
     foreach ($current['records'] as $row) {

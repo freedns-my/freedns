@@ -109,6 +109,31 @@ function ns_validate(array $domain, array $nameservers): array
     return ['ok' => true, 'error' => '', 'nameservers' => implode("\n", $clean)];
 }
 
+/**
+ * True when two NS lists (newline/comma separated) contain the same set of host names.
+ * Order, case and a trailing dot do not matter.
+ */
+function ns_same_delegation(string $stored, string $requested): bool
+{
+    $clean = static function (string $value): array {
+        $out = [];
+        foreach (preg_split('/[\s,;]+/', strtolower(trim($value))) ?: [] as $host) {
+            $host = rtrim(trim($host), '.');
+            if ($host !== '') {
+                $out[$host] = true;
+            }
+        }
+        $hosts = array_keys($out);
+        sort($hosts);
+
+        return $hosts;
+    };
+    $a = $clean($stored);
+    $b = $clean($requested);
+
+    return $a !== [] && $a === $b;
+}
+
 /** Publishes the delegation (NS records) and takes the registry's own records down. */
 function ns_apply(array $domain, string $nameservers): array
 {
@@ -140,6 +165,18 @@ function ns_apply(array $domain, string $nameservers): array
     $nsTypes    = function_exists('provider_record_types_for') ? provider_record_types_for($nsProvider) : [];
     if ($nsProvider !== '' && !in_array('NS', $nsTypes, true)) {
         return ['ok' => false, 'error' => t('val.ns_provider', publish_provider_label($nsProvider))];
+    }
+    /*
+     * Applying the same delegation again is a no-op. Clients sometimes retry a slow request or
+     * submit the form twice; without this check every retry would read all records and re-write
+     * the same NS set at the provider. Check the saved state before making any API request.
+     */
+    $freshDomain = db_one('SELECT id, delegated, nameservers, glue FROM domains WHERE id = ?', [$domainId]);
+    if ($freshDomain !== null
+        && (int)($freshDomain['delegated'] ?? 0) === 1
+        && trim((string)($freshDomain['glue'] ?? '')) === ''
+        && ns_same_delegation((string)($freshDomain['nameservers'] ?? ''), $nameservers)) {
+        return ['ok' => true, 'error' => '', 'created' => 0, 'updated' => 0, 'deleted' => 0];
     }
     // The delegation itself, in the shape the publishing layer expects.
     /* A name keeps working only if the provider accepts the new NS set. It refuses any write to a name that

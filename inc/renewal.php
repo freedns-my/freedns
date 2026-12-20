@@ -272,7 +272,14 @@ function renew_domain(array $domain): array
     );
 
     $fresh = db_one('SELECT * FROM domains WHERE id = ?', [$id]);
-    if ($fresh !== null && (string)$fresh['status'] === 'active') {
+    /*
+     * Only a suspended name was switched back on here and needs its records restored. An active
+     * name keeps its published records untouched; renewing only moves the expiry date, so
+     * republishing would spend provider requests for no DNS change (and must not overwrite a
+     * delegation's NS records either).
+     */
+    $wasSuspended = (string)($domain['status'] ?? '') === 'suspended';
+    if ($wasSuspended && $fresh !== null && (string)$fresh['status'] === 'active') {
         $records = function_exists('domain_records') ? domain_records($id) : [];
         $sync    = publish_sync_domain(
             $id,
