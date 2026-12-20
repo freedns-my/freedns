@@ -203,7 +203,7 @@ function pr_excerpt(string $body, int $limit = 190): string
     if ($body === '') {
         return '';
     }
-    $text = strip_tags(pr_markdown($body));
+    $text = preg_replace('/<[^>]+>/', ' ', pr_markdown($body)) ?? '';
     $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
     $text = trim(preg_replace('/\s+/u', ' ', $text) ?? '');
     if (mb_strlen($text) <= $limit) {
@@ -258,20 +258,21 @@ function pr_upsert_list_row(array $item): bool
         $state = 'closed';
     }
     $mergedAt = pr_iso_to_local($item['merged_at'] ?? null);
+    $now = date('Y-m-d H:i:s');
 
     db_query(
         "INSERT INTO prs
             (number, title, body, author_login, author_avatar, state, merged, draft, labels_json,
              head_ref, head_sha, base_ref, html_url, created_at, updated_at, closed_at, merged_at,
              synced_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON DUPLICATE KEY UPDATE
             title = VALUES(title), body = VALUES(body), author_login = VALUES(author_login),
             author_avatar = VALUES(author_avatar), state = VALUES(state), merged = VALUES(merged),
             draft = VALUES(draft), labels_json = VALUES(labels_json), head_ref = VALUES(head_ref),
             head_sha = VALUES(head_sha), base_ref = VALUES(base_ref), html_url = VALUES(html_url),
             created_at = VALUES(created_at), updated_at = VALUES(updated_at),
-            closed_at = VALUES(closed_at), merged_at = VALUES(merged_at), synced_at = NOW()",
+            closed_at = VALUES(closed_at), merged_at = VALUES(merged_at), synced_at = VALUES(synced_at)",
         [
             $number,
             mb_substr($title !== '' ? $title : ('PR #' . $number), 0, 500),
@@ -290,6 +291,7 @@ function pr_upsert_list_row(array $item): bool
             pr_iso_to_local($item['updated_at'] ?? null),
             pr_iso_to_local($item['closed_at'] ?? null),
             $mergedAt,
+            $now,
         ]
     );
 
@@ -412,10 +414,11 @@ function pr_sync_detail(int $number, bool $force = false): array
         return ['ok' => true, 'skipped' => true, 'error' => ''];
     }
 
-    $fail = static function (string $message) use ($number): array {
+    $now = date('Y-m-d H:i:s');
+    $fail = static function (string $message) use ($number, $now): array {
         try {
-            db_query('UPDATE prs SET detail_attempt_at = NOW(), detail_error = ? WHERE number = ?',
-                [mb_substr($message, 0, 250), $number]);
+            db_query('UPDATE prs SET detail_attempt_at = ?, detail_error = ? WHERE number = ?',
+                [$now, mb_substr($message, 0, 250), $number]);
         } catch (Throwable $e) {
             // best effort
         }
@@ -423,7 +426,7 @@ function pr_sync_detail(int $number, bool $force = false): array
     };
 
     try {
-        db_query('UPDATE prs SET detail_attempt_at = NOW() WHERE number = ?', [$number]);
+        db_query('UPDATE prs SET detail_attempt_at = ? WHERE number = ?', [$now, $number]);
         $repoPath = pr_repo_path();
         $basePath = '/repos/' . $repoPath . '/pulls/' . $number;
 
@@ -581,7 +584,7 @@ function pr_sync_detail(int $number, bool $force = false): array
                     commits_count = ?, additions = ?, deletions = ?, changed_files = ?,
                     github_comments_count = ?, github_review_comments_count = ?,
                     files_json = ?, commits_json = ?, github_discussion_count = ?,
-                    detail_synced_at = NOW(), detail_attempt_at = NOW(), detail_error = NULL
+                    detail_synced_at = ?, detail_attempt_at = ?, detail_error = NULL
                  WHERE number = ?",
                 [
                     mb_substr($title !== '' ? $title : ('PR #' . $number), 0, 500),
@@ -609,6 +612,8 @@ function pr_sync_detail(int $number, bool $force = false): array
                     $filesJson,
                     $commitsJson,
                     count($discussionRows),
+                    $now,
+                    $now,
                     $number,
                 ]
             );
@@ -922,33 +927,34 @@ function pr_comment_add(int $prNumber, array $user, string $body): array
         return $fail('too_long', 'That comment is too long (4000 characters at most).');
     }
 
+    $now = date('Y-m-d H:i:s');
     try {
         $recent = (int)db_value(
-            'SELECT COUNT(*) FROM pr_comments WHERE user_id = ? AND created_at > DATE_SUB(NOW(), INTERVAL 10 SECOND)',
-            [$userId], 0
+            'SELECT COUNT(*) FROM pr_comments WHERE user_id = ? AND created_at > ?',
+            [$userId, date('Y-m-d H:i:s', time() - 10)], 0
         );
         if ($recent > 0) {
             return $fail('rate', 'Please wait a few seconds before posting again.');
         }
         $hourly = (int)db_value(
-            'SELECT COUNT(*) FROM pr_comments WHERE user_id = ? AND created_at > DATE_SUB(NOW(), INTERVAL 1 HOUR)',
-            [$userId], 0
+            'SELECT COUNT(*) FROM pr_comments WHERE user_id = ? AND created_at > ?',
+            [$userId, date('Y-m-d H:i:s', time() - 3600)], 0
         );
         if ($hourly >= 30) {
             return $fail('rate', 'You have posted many comments in the last hour; try again later.');
         }
         $duplicate = db_one(
             'SELECT id FROM pr_comments WHERE user_id = ? AND pr_number = ? AND body = ?
-             AND created_at > DATE_SUB(NOW(), INTERVAL 5 MINUTE) LIMIT 1',
-            [$userId, $prNumber, $body]
+             AND created_at > ? LIMIT 1',
+            [$userId, $prNumber, $body, date('Y-m-d H:i:s', time() - 300)]
         );
         if ($duplicate !== null) {
             return $fail('duplicate', 'That comment was already posted.');
         }
         db_query(
             'INSERT INTO pr_comments (pr_number, user_id, body, status, created_at, created_ip)
-             VALUES (?, ?, ?, \'visible\', NOW(), ?)',
-            [$prNumber, $userId, $body, client_ip()]
+             VALUES (?, ?, ?, \'visible\', ?, ?)',
+            [$prNumber, $userId, $body, $now, client_ip()]
         );
         $id = (int)db()->lastInsertId();
     } catch (Throwable $e) {
@@ -976,14 +982,15 @@ function pr_comment_moderate(int $id, string $action, string $admin = 'admin'): 
     if ($row === null) {
         return ['ok' => false, 'error' => 'That comment does not exist.'];
     }
+    $now = date('Y-m-d H:i:s');
     try {
         if ($action === 'hide') {
-            db_query("UPDATE pr_comments SET status = 'hidden', moderated_by = ?, moderated_at = NOW() WHERE id = ?",
-                [mb_substr($admin, 0, 64), $id]);
+            db_query("UPDATE pr_comments SET status = 'hidden', moderated_by = ?, moderated_at = ? WHERE id = ?",
+                [mb_substr($admin, 0, 64), $now, $id]);
             log_action('pr_comment_hidden', 'pr', (int)$row['pr_number'], 'comment #' . $id . ' hidden by ' . $admin);
         } elseif ($action === 'restore') {
-            db_query("UPDATE pr_comments SET status = 'visible', moderated_by = ?, moderated_at = NOW() WHERE id = ?",
-                [mb_substr($admin, 0, 64), $id]);
+            db_query("UPDATE pr_comments SET status = 'visible', moderated_by = ?, moderated_at = ? WHERE id = ?",
+                [mb_substr($admin, 0, 64), $now, $id]);
             log_action('pr_comment_restored', 'pr', (int)$row['pr_number'], 'comment #' . $id . ' restored by ' . $admin);
         } elseif ($action === 'delete') {
             db_query('DELETE FROM pr_comments WHERE id = ?', [$id]);

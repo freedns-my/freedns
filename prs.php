@@ -191,8 +191,10 @@ if ($number > 0) {
     }
     echo '<div class="pr-stat-row" style="margin-top:10px">';
     if ($ghSynced) {
-        echo '<span><strong>' . (int)($pr['commits_count'] ?? 0) . '</strong> ' . h($zh ? '个提交' : 'commits') . '</span>';
-        echo '<span><strong>' . (int)($pr['changed_files'] ?? 0) . '</strong> ' . h($zh ? '个文件' : 'files') . '</span>';
+        $commitN = (int)($pr['commits_count'] ?? 0);
+        $fileN = (int)($pr['changed_files'] ?? 0);
+        echo '<span><strong>' . $commitN . '</strong> ' . h($zh ? '个提交' : ($commitN === 1 ? 'commit' : 'commits')) . '</span>';
+        echo '<span><strong>' . $fileN . '</strong> ' . h($zh ? '个文件' : ($fileN === 1 ? 'file' : 'files')) . '</span>';
         echo '<span class="pr-add">+' . (int)($pr['additions'] ?? 0) . '</span><span class="pr-del">-' . (int)($pr['deletions'] ?? 0) . '</span>';
     } else {
         echo '<span>' . h($zh ? '详细数据正在同步…' : 'Detailed stats are being synced…') . '</span>';
@@ -485,9 +487,10 @@ if ($rows === []) {
             echo '</div>';
         }
         echo '</div><div class="pr-row-count">';
-        echo '<strong>' . $localCount . '</strong> ' . h($zh ? 'FreeDNS 评论' : 'FreeDNS comments');
+        echo '<strong>' . $localCount . '</strong> ' . h($zh ? 'FreeDNS 评论' : ($localCount === 1 ? 'FreeDNS comment' : 'FreeDNS comments'));
         if ($ghDetail) {
-            echo '<br><span>' . (int)($row['github_discussion_count'] ?? 0) . ' ' . h($zh ? 'GitHub 讨论' : 'GitHub comments') . '</span>';
+            $ghCount = (int)($row['github_discussion_count'] ?? 0);
+            echo '<br><span>' . $ghCount . ' ' . h($zh ? 'GitHub 讨论' : ($ghCount === 1 ? 'GitHub comment' : 'GitHub comments')) . '</span>';
         }
         echo '</div></li>';
     }
