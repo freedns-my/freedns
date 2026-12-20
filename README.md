@@ -1087,8 +1087,10 @@ hosts their records. The partner token is server-side only and lives in the `set
 5. Public signup has its own switch, **Offer Zerexa suffixes for new registrations**
    (`settings.zerexa_registration_open`, default `0`). The API switch and the public-registration switch
    are intentionally independent. When public registration is paused, every Zerexa suffix is excluded
-   from the home/hero picker, suffix directory, availability probe, `instant_zones()` and the public API's
-   `domain.create`; direct reservation also refuses the zone under lock. Existing pending names, the API
+   from the home/hero picker, suffix directory, availability probe, `instant_zones()`, the public API's
+   `domain.create` and the legacy Flash request endpoint; direct reservation also refuses the zone under
+   lock. The live deployment additionally keeps all 27 Zerexa `zones.is_open` flags at `0`, so older code
+   paths that only read that column cannot accept a Zerexa request either. Existing pending names, the API
    token, imported roots and the `fj.kg` claims stay intact. Before opening it, run a real end-to-end
    partner registration, DNS record create/read-back and a public DNS lookup; then tick the public
    registration switch and confirm each wanted suffix is open on **Zones**.

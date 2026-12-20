@@ -103,6 +103,11 @@ switch ($screen) {
                 $errors[] = $zh ? '后缀不存在。' : 'That suffix does not exist.';
             } elseif ((int)$zoneRow['is_open'] !== 1) {
                 $errors[] = $zh ? '该后缀目前不接受申请。' : 'That suffix is not accepting requests.';
+            } elseif (strtolower((string)($zoneRow['provider'] ?? '')) === 'zerexa'
+                && function_exists('zerexa_registration_enabled') && !zerexa_registration_enabled()) {
+                $errors[] = function_exists('zerexa_registration_paused_message')
+                    ? zerexa_registration_paused_message()
+                    : ($zh ? '该后缀目前不接受申请。' : 'That suffix is not accepting requests.');
             }
             if (!setting_bool('requests_open', true)) {
                 $errors[] = $zh ? '申请表单目前关闭。' : 'The request form is closed.';

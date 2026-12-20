@@ -12,7 +12,7 @@
 - **新增**
   - `inc/zerexa.php`：Zerexa 合作商 API（`/api/freednsmy/*`）客户端、注册幂等、Zerexa DNS 记录同步与回读校验、NS 委派、删除/暂停、`fj.kg` 终身名额台账、根后缀导入与只读连接测试。
   - `admin/zerexa.php`：合作商 Token/根后缀导入/连接测试/名额记录；`admin/zerexa-login.php`：Zerexa OAuth 登录配置。
-  - Zerexa 公开注册总开关 `zerexa_registration_open`（默认关闭）：`admin/zerexa.php` 可单独开启/暂停；`zone_list(true)`、`instant_zones()`、公开可用性检查、预约锁内校验、首页/后缀目录/Flash 入口统一遵循。合作商 API、解析发布、已导入后缀及既有申请不受开关关闭影响。
+  - Zerexa 公开注册总开关 `zerexa_registration_open`（默认关闭）：`admin/zerexa.php` 可单独开启/暂停；`zone_list(true)`、`instant_zones()`、公开可用性检查、预约锁内校验、首页/后缀目录/Flash 列表及旧申请提交统一遵循；线上全部 27 个 Zerexa 后缀同时关闭。合作商 API、解析发布、已导入后缀及既有申请不受开关关闭影响。
   - `inc/zerexa-login.php` + `account/zerexa-callback.php`：OAuth 2.0 + PKCE（S256）登录、邮箱绑定、先登录再绑定、解绑保护、首登建号；语言/回跳恢复。
   - `upgrade-zerexa.sql`：`domains.provider_email`、`zerexa_once_grants`、`users.zerexa_id/email/linked_at`、默认设置；`schema.sql` 同步。
   - 登录页（VC/经典）、关联账户页的后端与按钮；`zh|zh-hant|ja|ko|ms/account/zerexa-callback.php` 包装页。
