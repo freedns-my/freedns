@@ -860,6 +860,11 @@ return [
         . '（セルフチェックページから実行できます）。',
     'abuse.policy'   => '迷惑行為に使われたドメインは停止または削除されます。報告が該当しない場合は理由を'
         . '示して却下し、どちらの結果も記録に残します。',
+    'abuse.contact_heading'  => 'メールで直接レジストリに連絡する',
+    'abuse.contact_intro'    => '以下のメールボックスは、nl0.net、pvf.cc、kz.ci、xyz.ci を含むすべての FreeDns サフィックスの通報とお問い合わせを受け付けます：',
+    'abuse.contact_abuse'    => '迷惑行為の報告',
+    'abuse.contact_security' => 'セキュリティの問題',
+    'abuse.contact_support'  => '一般的なお問い合わせ',
     'val.abuse_domain' => '完全なドメインを入力してください（例：something.us.ci）。',
     'val.abuse_short'  => '問題を数文で説明してください（20 文字以上）。',
     'mail.abuse_subject' => '%s に関する迷惑行為の報告',

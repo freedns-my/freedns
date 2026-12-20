@@ -69,6 +69,16 @@ page_header(t('abuse.heading'));
 ?>
 <div class="msg info"><?= h(t('abuse.intro')) ?></div>
 
+<div class="msg info" id="contact" aria-labelledby="abuse-contact-title">
+  <strong id="abuse-contact-title"><?= h(t('abuse.contact_heading')) ?></strong>
+  <p><?= h(t('abuse.contact_intro')) ?></p>
+  <p>
+    <strong><a href="mailto:abuse@freedns.my">abuse@freedns.my</a></strong> &mdash; <?= h(t('abuse.contact_abuse')) ?><br>
+    <strong><a href="mailto:security@freedns.my">security@freedns.my</a></strong> &mdash; <?= h(t('abuse.contact_security')) ?><br>
+    <strong><a href="mailto:support@freedns.my">support@freedns.my</a></strong> &mdash; <?= h(t('abuse.contact_support')) ?>
+  </p>
+</div>
+
 <?php if (!$tableReady): ?>
 <div class="msg error"><?= h(t('abuse.no_table')) ?></div>
 <?php elseif ($done): ?>

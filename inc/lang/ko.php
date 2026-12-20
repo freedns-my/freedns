@@ -520,6 +520,11 @@ return [
         . '페이지에서 실행할 수 있습니다).',
     'abuse.policy'   => '악용에 사용된 도메인은 정지되거나 삭제됩니다. 신고가 타당하지 않으면 이유를 밝혀 '
         . '거부하며, 두 결과 모두 기록으로 남습니다.',
+    'abuse.contact_heading'  => '이메일로 레지스트리에 직접 연락하기',
+    'abuse.contact_intro'    => '아래 메일함은 nl0.net, pvf.cc, kz.ci, xyz.ci를 포함한 모든 FreeDns 접미사의 신고와 문의를 받습니다:',
+    'abuse.contact_abuse'    => '악용 신고',
+    'abuse.contact_security' => '보안 문제',
+    'abuse.contact_support'  => '일반 문의',
     'legal.terms'    => '이용 약관',
     'legal.privacy'  => '개인정보 처리방침',
     'legal.intro'    => '이 등록기관의 규칙과 귀하의 데이터가 어떻게 처리되는지 쉬운 말로 설명합니다.',

@@ -608,6 +608,11 @@ return [
         . 'halaman semakan kendiri).',
     'abuse.policy'   => 'Domain yang disalahgunakan akan digantung atau dipadam. Jika laporan tidak berasas, kami '
         . 'menolaknya dengan menyatakan sebabnya, dan kedua-dua keputusan direkodkan.',
+    'abuse.contact_heading'  => 'Hubungi pendaftar terus melalui e-mel',
+    'abuse.contact_intro'    => 'Peti mel berikut menerima laporan dan pertanyaan untuk semua akhiran FreeDns, termasuk nl0.net, pvf.cc, kz.ci dan xyz.ci:',
+    'abuse.contact_abuse'    => 'laporan penyalahgunaan',
+    'abuse.contact_security' => 'isu keselamatan',
+    'abuse.contact_support'  => 'pertanyaan umum',
     'legal.terms'    => 'Terma perkhidmatan',
     'legal.privacy'  => 'Privasi',
     'legal.intro'    => 'Kami menerangkan peraturan pendaftar ini dan cara data anda dikendalikan dalam bahasa yang '

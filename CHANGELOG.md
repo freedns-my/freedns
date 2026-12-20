@@ -18,6 +18,7 @@
   - `README.md`：部署与 nginx 规则加入备份、归档、`/storage/`、`/tools/` 拒绝规则，补充根目录零备份要求及 Cloudflare real_ip 配置建议。
   - `.github/workflows/deploy.yml`：自动部署在 `git reset --hard` 后检查 `git status --porcelain=v1 --ignored`，只允许 `.user.ini`、`.well-known/` 和 `inc/config.php` 三个运行时条目；发现任何其它未跟踪/被忽略的备份、归档或导出文件就失败并拒绝重启，防止公开源码包再次在 webroot 累积。
   - 控制台定向安全提醒：新增 `inc/security-notice.php`，由 `security_notice_20261220` 设置中的 `{enabled,user_ids}` 控制受众；仅对名单内账号在 `/account/` 各页顶部显示不可关闭的红色置顶安全框，提醒更换登录密码并重置 DDNS Token，按钮一键直达 `/account/password.php` 与 `/account/ddns.php`，文案支持六种语言；名单仅保存在数据库，不进入公开仓库。
+  - 滥用举报页联系方式：`abuse.php` 在简介下方新增可点击的 `abuse@freedns.my`（滥用举报）、`security@freedns.my`（安全问题）、`support@freedns.my`（一般咨询）邮箱，并明确这些邮箱受理包括 `nl0.net`、`pvf.cc`、`kz.ci`、`xyz.ci` 在内的所有 FreeDns 后缀；新增文案已同步六种语言。
 
 ---
 
