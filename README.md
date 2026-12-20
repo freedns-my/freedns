@@ -43,6 +43,7 @@ review.
 | `domains.php` | Public list of active names with their records, search, zone filter and A–Z filter |
 | `doc.php` | Registration policy and documentation, editable in the back office, in both languages |
 | `whois.php` | **WHOIS lookup**: names of this registry from its own register, other domains through RDAP (port 43 as fallback) |
+| `prs.php` | **GitHub pull requests**: mirrored PRs, descriptions, commits, files/diffs, read-only GitHub discussion and FreeDNS-only comments |
 
 `zh/index.php`, `zh/request.php`, `zh/status.php`, `zh/manage.php`, `zh/domains.php` and `zh/doc.php` are
 thin wrappers: they set the language and include the same page logic from the site root, so links, forms
@@ -831,6 +832,36 @@ registers a name using the same helper; `GET /open/v1/domains.php` still needs t
 `/open/v1/nameservers.php` exposes the same delegation state (`domains` scope to read,
 `nameservers.write` to change or clear).
 
+### GitHub pull requests (`/prs.php`)
+
+`/prs.php` mirrors the pull requests of `freedns-my/freedns` (set `pr_repo` to change the repository) so
+visitors can read them on the registry and discuss them without a GitHub account. PRs are still opened
+and merged on GitHub. The list supports state filters (all/open/merged/closed), search and pagination;
+`/prs.php?number=2435` shows the description, commits, changed files with diffs, and the original GitHub
+comments, reviews and review comments read-only.
+
+The mirror is pulled from the public GitHub API:
+
+* on demand when `/prs.php` (or a PR detail) is opened and the cache is stale (list: 10 minutes; open PR
+  detail: 15 minutes; closed/merged PR detail: 6 hours);
+* by `tools-sync-prs.php` from cron, which refreshes the list and fills stale details one at a time.
+  Example cron line (every 10 minutes):
+  `*/10 * * * * cd /www/wwwroot/freedns.my && /www/server/php/82/bin/php tools-sync-prs.php --details=1 >> /tmp/pr-sync.log 2>&1`
+  (`--list-only`, `--details=N`, `--pr=2435`, `--force` are available). No token is required for a public
+  repository; set `pr_github_token` (or the existing `star_token`) if the repository is private or the
+  anonymous API allowance is exhausted.
+
+Tables (import `upgrade-prs.sql`): `prs` (PR metadata, cached files/commits), `pr_github_comments`
+(read-only GitHub comments/reviews/review comments) and `pr_comments` (comments written on FreeDNS).
+
+FreeDNS comments are written by signed-in registry accounts, appear immediately, are stored as plain text
+and are **never** posted back to GitHub. The author must wait 10 seconds between comments, at most 30 per
+hour, and an identical comment within 5 minutes is rejected. Owners can hide, restore or permanently
+delete comments at *Community → PR comments* (`admin/pr-comments.php`), which also shows the sync state
+and has a refresh button. The public footer and the console sidebar link to the page; the five-entry
+public header navigation is unchanged. `/zh/prs.php` (and the other language wrappers) select the page
+language; the page copy is Chinese for `zh*` and English otherwise.
+
 ## 9. Directory layout
 
 ```
@@ -841,6 +872,8 @@ freedns/
 ├── manage.php            self-service record manager (proposes changes)
 ├── domains.php           public domain list
 ├── doc.php               policy and documentation
+├── prs.php               GitHub PR mirror + FreeDNS comments
+├── tools-sync-prs.php    cron helper: refresh PR list/details
 ├── selftest.php          deployment check for the operators (sign in first)
 ├── favicon.ico           tab icon (favicon.svg, favicon-192.png, apple-touch-icon.png optional)
 ├── account/              user console (register, verify, sign in, reset, names, records, profile, export)
@@ -853,6 +886,7 @@ freedns/
 ├── upgrade-flood.sql     upgrade for the release that added the anti-flood protection
 ├── upgrade-whois.sql     upgrade for the release that added the WHOIS page
 ├── upgrade-github.sql    upgrade for the release that added GitHub sign-in
+├── upgrade-prs.sql       upgrade for the GitHub PR page and comments
 ├── upgrade-reviewer.sql  upgrade for the release that added the reviewer role
 ├── upgrade-entries.sql   upgrade for the release that added per-account entry keys
 ├── upgrade-quota.sql     upgrade for the release that added the registration quota
@@ -869,13 +903,14 @@ freedns/
 │   ├── mail.php          mail transport: SMTP client and PHP mail(), message building
 │   ├── admin_gate.php    the hidden back-office entry (secret address + pass phrase)
 │   ├── users.php         registrant accounts, sign-in, verification, password reset
+│   ├── prs.php           GitHub PR mirror, safe Markdown/diff rendering and local comments
 │   ├── auth.php          administrator authentication and audit log
 │   ├── views.php         plain text HTML layout, navigation and language switcher
 │   ├── lang/en.php       every English string of the public pages
 │   ├── lang/zh.php       the Chinese translation (same keys)
 │   └── .htaccess         denies HTTP access to this directory
 └── admin/                back office (login, index, domains, edit, decision, changes, change,
-                          zones, reserved, settings, mail, admins, logs, export, logout)
+                          zones, reserved, settings, mail, admins, logs, export, logout, pr-comments)
 ```
 
 ### Translating more languages
@@ -944,6 +979,7 @@ the same check after its reset and refuses to restart the site if any unexpected
 | already ran `upgrade-reviewer.sql`, now wants per-account entry keys | `upgrade-entries.sql` |
 | the release before the registration quota | `upgrade-quota.sql` |
 | already ran `upgrade-quota.sql`, now wants the GitHub star bonus | `upgrade-star.sql` |
+| the release before the GitHub PR page | `upgrade-prs.sql` |
 | nothing yet | `schema.sql`, through `install.php` |
 
 MySQL 5.7 has no `ADD COLUMN IF NOT EXISTS`, so run these files once; a second run reports duplicate column
@@ -1041,6 +1077,9 @@ location ^~ /admin/ {
 | `settings` | global texts (English and Chinese) and limits |
 | `audit_log` | who did what, when and from which address |
 | `login_attempts` | sign-in and self-service throttling, pruned automatically |
+| `prs` | mirrored GitHub PRs: metadata, description, cached files/patches, commits and sync timestamps |
+| `pr_github_comments` | read-only GitHub comments, reviews and review comments for each PR |
+| `pr_comments` | comments written on FreeDNS (`visible`/`hidden`), never posted back to GitHub |
 
 Statuses: `pending` → `active` / `rejected` / `suspended` / `deleted`. Only `active` records appear in the
 public list and in the exports. A rejected or deleted name can be requested again by the applicant: the

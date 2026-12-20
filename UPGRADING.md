@@ -18,6 +18,7 @@ office and what should be tested after an upgrade. The site itself does not link
 | 9 | `upgrade-abuse.sql` | abuse reports: `abuse_reports` |
 | 10 | `upgrade-totp.sql` | two-factor: `users.totp_*`, `admins.totp_*` |
 | 11 | `upgrade-zerexa.sql` | Zerexa partner: `domains.provider_email`, `zerexa_once_grants`, `users.zerexa_*`, default settings |
+| 12 | `upgrade-prs.sql` | GitHub PR mirror + FreeDNS comments: `prs`, `pr_github_comments`, `pr_comments` |
 
 Easier: open `/selftest.php` (owner only). It lists every missing table and column, tick them all and press
 **Apply the selected statements** - the repair runs each statement on its own and reports the result.
