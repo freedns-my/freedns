@@ -9,6 +9,8 @@ Rules
   * the GitHub handle in the form must equal the account that opened the issue
   * that account must be at least MIN_ACCOUNT_DAYS old
   * that account must have starred this repository
+  * an issue whose content is an invitation request but whose title misses the [invite] prefix gets
+    the prefix added automatically, followed by a short comment telling the requester
   * the address must be a mainstream mailbox; domains of our own (@freedns.my) are allowed too
   * temp-mail domains are refused outright
   * the purpose must be long enough, free of filler, and mention something concrete
@@ -83,6 +85,101 @@ BOT_MARKER = BOT_MARKER_PREFIX + "-->"
 # still created and mailed. Case and spaces do not matter ("pass tomorrow", "Pass-Tomorrow").
 BYPASS_LABELS = {"pass", "passed", "pass tomorrow", "pass-tomorrow", "pass_to_tomorrow"}
 
+INVITE_TITLE_PREFIX = "[invite] "
+
+# What an invitation-request issue looks like when the title prefix is missing. The issue form writes
+# these headings; supporting the Chinese headings matters for manually written requests too.
+INVITE_FORM_PATTERNS = [
+    ("email", r"e-?mail\s+address|e-?mail\s*地址|电子邮箱|邮箱地址|邮箱"),
+    ("handle", r"github\s+handle|github\s*用户名|github\s*账号|github\s*帐号|github\s*(?:id|name|名称)"),
+    ("purpose", r"what\s+do\s+you\s+want\s+to\s+use|用途|申请理由|申请原因|想用来|想做什么"),
+    ("consent", r"privacy\s+and\s+terms|i\s+have\s+read\s+and\s+accept\s+the\s+terms|隐私.{0,8}条款|条款.{0,8}隐私"),
+    ("star", r"repository\s+star|i\s+have\s+starred|给.{0,12}仓库.{0,8}star|已.{0,8}star|star.{0,8}仓库"),
+    ("confirm", r"confirmation|i\s+understand\s+that\s+the\s+code\s+works\s+once|确认.{0,10}邀请码|邀请码.{0,10}一次性"),
+]
+
+INVITE_TERMS = re.compile(
+    r"邀请码|邀请申请|申请邀请|求邀请|邀请注册|邀请链接|"
+    r"\binvitation\s+(?:code|request|link)s?\b|"
+    r"\binvite\s+(?:code|request|link)s?\b|"
+    r"\bplease\s+invite\b",
+    re.I,
+)
+
+INVITE_REQUEST_CUE = re.compile(
+    r"申请|求|需要|想要|想用|想申请|领取|获取|给我|发我|麻烦|请给|来个|求个|"
+    r"\b(?:please|apply|applying|request|requesting|need|needs|want|wants|get|getting|send|give|"
+    r"looking\s+for|asking\s+for)\b",
+    re.I,
+)
+
+EMAIL_PATTERN = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
+
+# Questions and "it does not work" reports mention invitation codes without being requests.
+INVITE_SUPPORT_QUESTION = re.compile(
+    r"\bhow\s+(?:do|can|to)\b|\bwhy\s+(?:can|do|is|does)\b|\bwhere\s+(?:can|do|is)\b|"
+    r"怎么|如何|为什么|哪里|能不能|可以吗|收不到|没收到|无法使用|不能用|not\s+working|doesn'?t\s+work",
+    re.I,
+)
+
+AUTO_TITLE_NOTE = (
+    "### Title updated\n\n"
+    "This issue was recognised as an invitation request, but its title did not start with `[invite]`. "
+    "The prefix was added automatically so the request can be processed.\n\n"
+    "这个 Issue 是邀请码申请，但标题没有以 `[invite]` 开头；已自动补上，接下来会按邀请流程处理。\n"
+)
+
+
+def label_names(issue) -> set:
+    """Normalised label names; a label's case, hyphen and underscore do not matter."""
+    return {
+        (label.get("name") or "").strip().lower().replace("_", " ").replace("-", " ")
+        for label in (issue.get("labels") or [])
+    }
+
+
+def is_invite_title(title: str) -> bool:
+    return str(title or "").lstrip().lower().startswith("[invite]")
+
+
+def invite_form_body(body: str) -> bool:
+    """True when the body carries enough of the invitation issue form to be recognisable."""
+    text = str(body or "")
+    if not text.strip():
+        return False
+    hits = {name for name, pattern in INVITE_FORM_PATTERNS if re.search(pattern, text, re.I)}
+
+    # The form always asks for the e-mail address and for the GitHub handle and/or the purpose.
+    # Three independent markers also identify a partially filled/customised form.
+    return ("email" in hits and bool(hits & {"handle", "purpose"})) or len(hits) >= 3
+
+
+def looks_like_invite_issue(issue) -> bool:
+    """True for invitation requests, with or without the [invite] prefix in the title."""
+    title = str(issue.get("title") or "")
+    if is_invite_title(title):
+        return True
+
+    labels = label_names(issue)
+    if "invitation" in labels:
+        return True
+
+    body = str(issue.get("body") or "")
+    if invite_form_body(body):
+        return True
+
+    # Hand-written requests: an invitation phrase plus a request cue (or a bypass label) is enough.
+    text = title + "\n" + body
+    if not INVITE_TERMS.search(text):
+        return False
+    bypass_names = {b.replace("-", " ").replace("_", " ") for b in BYPASS_LABELS}
+    if labels & bypass_names:
+        return True
+    if INVITE_SUPPORT_QUESTION.search(text) and not EMAIL_PATTERN.search(text):
+        return False
+
+    return bool(INVITE_REQUEST_CUE.search(text))
+
 
 def api(method: str, path: str, payload=None):
     data = None if payload is None else json.dumps(payload).encode()
@@ -154,6 +251,32 @@ def purpose_problem(purpose: str):
 def body_hash(body: str) -> str:
     """A short fingerprint of the form text: an edit changes it, a label does not."""
     return hashlib.sha256((body or "").encode("utf-8")).hexdigest()[:12]
+
+
+def ensure_invite_title(issue) -> bool:
+    """Add the [invite] prefix when the content is an invitation request; tell the requester once.
+
+    Returns True when the title was changed. The comment deliberately does not contain the bot's
+    verdict marker, so last_verdict() never mistakes it for a verdict.
+    """
+    number = int(issue.get("number") or 0)
+    title = str(issue.get("title") or "").strip()
+    if number <= 0 or is_invite_title(title) or not looks_like_invite_issue(issue):
+        return False
+
+    new_title = (INVITE_TITLE_PREFIX + title).strip() if title else INVITE_TITLE_PREFIX.strip()
+    status, _ = api("PATCH", "/repos/%s/issues/%s" % (REPO, number), {"title": new_title})
+    if status not in (200, 201):
+        print("could not add the [invite] prefix to #%s (HTTP %s)" % (number, status))
+        return False
+
+    issue["title"] = new_title
+    print("title fixed: %s" % new_title)
+    cstatus, _ = api("POST", "/repos/%s/issues/%s/comments" % (REPO, number), {"body": AUTO_TITLE_NOTE})
+    if cstatus not in (200, 201):
+        print("title fixed, but the notice comment failed (HTTP %s)" % cstatus)
+
+    return True
 
 
 def _user_starred(login: str):
@@ -322,7 +445,7 @@ def load_event_issue():
     if issue and issue.get("pull_request"):
         print("event belongs to a pull request; ignoring")
         return None
-    if issue and not str(issue.get("title") or "").lstrip().lower().startswith("[invite]"):
+    if issue and not looks_like_invite_issue(issue):
         print("event is not an invitation issue; ignoring")
         return None
 
@@ -359,6 +482,14 @@ def process_issue(issue, force: bool = False) -> int:
         return 0
 
     print("issue #%s by %s" % (number, author))
+    if not force and not looks_like_invite_issue(issue):
+        print("content is not an invitation request; ignoring")
+        return 0
+
+    # The event may be the opened/edited/commented issue that still misses the prefix.  Fix the title
+    # and tell the requester before the normal checks; processing continues in this same run because
+    # changes made with GITHUB_TOKEN do not start another workflow run.
+    ensure_invite_title(issue)
 
     labels = {(l.get("name") or "").strip().lower().replace("_", " ").replace("-", " ")
               for l in (issue.get("labels") or [])}
