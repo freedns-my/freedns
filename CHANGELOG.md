@@ -16,6 +16,7 @@
   - `inc/functions.php`：`trust_proxy` 开启时不再无条件信任转发头。`client_ip()` 只在 `REMOTE_ADDR` 属于 Cloudflare 官方出口 CIDR 时才读取 `CF-Connecting-IP` / `X-Forwarded-For` / `X-Real-IP`，并校验结果为合法 IP；`request_is_https()`、`detected_base_url()`、`fd_merchant_host()` 共用 `fd_proxy_headers_trusted()`。阻止直连源站伪造 IP 绕过 flood、封禁与登录/注册限流。
 - **修改**
   - `README.md`：部署与 nginx 规则加入备份、归档、`/storage/`、`/tools/` 拒绝规则，补充根目录零备份要求及 Cloudflare real_ip 配置建议。
+  - `.github/workflows/deploy.yml`：自动部署在 `git reset --hard` 后检查 `git status --porcelain=v1 --ignored`，只允许 `.user.ini`、`.well-known/` 和 `inc/config.php` 三个运行时条目；发现任何其它未跟踪/被忽略的备份、归档或导出文件就失败并拒绝重启，防止公开源码包再次在 webroot 累积。
 
 ---
 

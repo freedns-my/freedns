@@ -117,6 +117,16 @@ jobs:
             git fetch --prune origin main
             git reset --hard origin/main
 
+            # A reset does not remove untracked/ignored files. Backups, exports and ZIP bundles left
+            # in the webroot would be served as static files even though .gitignore hides them from Git.
+            # Only these three runtime entries are expected; refuse to deploy if anything else appears.
+            unexpected="$(git status --porcelain=v1 --ignored | grep -vE '^(\?\? \.user\.ini|\?\? \.well-known/|!! inc/config\.php)$' || true)"
+            if [ -n "$unexpected" ]; then
+              echo "::error::Unexpected untracked/ignored files exist in the webroot. Move backups, exports and archives outside the site before deploying:"
+              printf '%s\n' "$unexpected" | head -30
+              exit 1
+            fi
+
             echo "== after =="
             git rev-parse --short HEAD
 

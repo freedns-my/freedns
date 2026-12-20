@@ -909,7 +909,8 @@ exist. Store them outside the site root (for example under `/root/private/`, mod
 `.htaccess`, `inc/security-shield.php` and the nginx rules below deny common archive, script, backup and
 runtime-storage suffixes, but moving the files out of the webroot is still the primary control. After a
 deployment run `git status --porcelain=v1 --ignored` and make sure the only non-tracked entries are the
-expected runtime files (`.user.ini`, `.well-known/`, `inc/config.php`).
+expected runtime files (`.user.ini`, `.well-known/`, `inc/config.php`). The GitHub deployment workflow runs
+the same check after its reset and refuses to restart the site if any unexpected webroot file is present.
 
 ---
 
