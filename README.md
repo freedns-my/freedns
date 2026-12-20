@@ -109,6 +109,11 @@ carrier-grade NAT (`100.64/10`), benchmarking (`198.18/15`), multicast, reserved
   endpoints are exempt from `fd_totp_pending_guard()`.
 * The webroot contains no backups, exports or deployment archives; `.htaccess`, `security_shield_check()` and
   the documented nginx rules deny backup suffixes, archives, scripts and `/storage/` or `/tools/` paths.
+* Incident rotation notices are targeted and private: `security_notice_20261220` stores a JSON campaign
+  (`enabled` plus explicit local `user_ids`) in the database, never in Git. For those accounts only,
+  `fd_security_rotation_notice_html()` renders a non-dismissible red alert at the top of every `/account/`
+  page with one-click buttons to `/account/password.php` and `/account/ddns.php`; setting `enabled` to
+  `false` (or clearing the setting) ends the campaign.
 * Sign-in throttling: 8 failures per 15 minutes for the same address *and* account, five times higher for
   an address or an account alone, so an attacker cannot lock a legitimate administrator out.
 * The self-service pages (request code + e-mail) are throttled separately per address and code.

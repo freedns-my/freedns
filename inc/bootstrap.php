@@ -91,6 +91,7 @@ require FD_INC . '/renewal.php';
 require FD_INC . '/upgrade.php';
 require FD_INC . '/flood.php';
 require FD_INC . '/security-shield.php';
+require_once FD_INC . '/security-notice.php';
 require FD_INC . '/whois.php';
 require FD_INC . '/views.php';
 require_once FD_INC . '/views-vc.php';

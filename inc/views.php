@@ -1243,10 +1243,16 @@ function page_header(string $title): void
 {
     /* Suspended holders keep read access, and every page carries the red notice with the reason. */
     $fdSuspBanner = '';
+    $fdSecurityBanner = '';
     if (!is_admin_area() && function_exists('suspension_banner_html') && function_exists('current_user')) {
         $fdSuspUser = current_user();
         if ($fdSuspUser !== null && function_exists('user_is_suspended') && user_is_suspended($fdSuspUser)) {
             $fdSuspBanner = suspension_banner_html($fdSuspUser);
+        }
+        if ($fdSuspUser !== null && function_exists('fd_relative_request_path')
+            && str_starts_with(fd_relative_request_path(), '/account/')
+            && function_exists('fd_security_rotation_notice_html')) {
+            $fdSecurityBanner = fd_security_rotation_notice_html($fdSuspUser);
         }
     }
 
@@ -1475,6 +1481,9 @@ function page_header(string $title): void
         echo '<h2>' . h($title) . "</h2>\n";
     }
 
+    if ($fdSecurityBanner !== '') {
+        echo $fdSecurityBanner;
+    }
     if ($fdSuspBanner !== '') {
         echo $fdSuspBanner;
     }
