@@ -7,6 +7,17 @@
 
 ---
 
+## V384（未发布）—— 安全事件修复：公开备份与部署包、代理 IP 头伪造
+
+- **修复**
+  - 2026-12-20 安全审计确认：网站根目录遗留 432 个未跟踪/被忽略的备份、历史源码和部署 ZIP；旧 nginx 规则只拦“以 .bak 结尾”，实际文件名是 `*.php.bak-*`、`*.php.good`、`*.removed-*`、`freedns-*.zip` 等，可被直接下载。已将全部文件移出 webroot 并归档到服务器 `/root/freedns-artifacts-quarantine-20261220/`（root 私有、含 SHA-256 清单），清理 Cloudflare 边缘缓存；未发现外部访问日志命中这些真实文件路径（以源站日志为限，Cloudflare 边缘日志不可见）。
+  - `inc/security-shield.php`、`.htaccess`：应用层与 Apache 配置同步拦截 `.bak*`/`.backup*`/`.good`/`.removed*` 备份、压缩包、脚本、导出/静态配置后缀，以及 `/storage/`、`/tools/`；防止换服务器或重建站点时规则退化。
+  - `inc/functions.php`：`trust_proxy` 开启时不再无条件信任转发头。`client_ip()` 只在 `REMOTE_ADDR` 属于 Cloudflare 官方出口 CIDR 时才读取 `CF-Connecting-IP` / `X-Forwarded-For` / `X-Real-IP`，并校验结果为合法 IP；`request_is_https()`、`detected_base_url()`、`fd_merchant_host()` 共用 `fd_proxy_headers_trusted()`。阻止直连源站伪造 IP 绕过 flood、封禁与登录/注册限流。
+- **修改**
+  - `README.md`：部署与 nginx 规则加入备份、归档、`/storage/`、`/tools/` 拒绝规则，补充根目录零备份要求及 Cloudflare real_ip 配置建议。
+
+---
+
 ## V383（未发布）—— Zerexa Domains 接入 + 通过 Zerexa 登录 + 新用户配额/永久后缀调整
 
 - **新增**

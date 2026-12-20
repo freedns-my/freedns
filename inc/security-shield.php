@@ -33,7 +33,7 @@ function security_shield_check(): void
     $blocked = false;
 
     // Dotfiles / secrets / source-control metadata.
-    if (preg_match('~(?:^|/)\.(?:env|git|svn|hg|aws|npmrc|htpasswd)(?:[./]|$)~', $path)
+    if (preg_match('~(?:^|/)\.(?:env|git|svn|hg|aws|npmrc|htpasswd|user\.ini|htaccess|gitignore|editorconfig)(?:[./]|$)~', $path)
         || str_contains($path, '/.git/')
         || str_contains($path, '/.aws/')
         || str_contains($path, '/.env')
@@ -42,6 +42,15 @@ function security_shield_check(): void
         || str_contains($path, '/etc/passwd')
         || str_contains($path, '../')
         || str_contains($path, '..%2f')) {
+        $blocked = true;
+    }
+
+    /* Editor / deployment backups and archives must never be served.  The nginx rules do the same at
+     * the edge, but keep an application-side gate so a host that only blocks ".bak" or ".sql" cannot
+     * expose ".php.bak-20261206-login", ".php.good", ".removed-...", ZIP exports or runtime backups. */
+    if (preg_match('#(?:\.bak[0-9a-z._-]*|\.backup[0-9a-z._-]*|\.good|\.old|\.orig|\.save|\.swp|\.swo|\.removed[0-9a-z._-]*|~)$#i', $path) === 1
+        || preg_match('~\.(?:zip|rar|7z|tar|gz|tgz|bz2|xz|sh|bash|ps1|py|pl|rb|sql|md|ini|log|env|ya?ml|json)$~i', $path) === 1
+        || preg_match('~^/(?:storage|tools)(?:/|$)~', $path) === 1) {
         $blocked = true;
     }
 

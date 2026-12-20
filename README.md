@@ -194,8 +194,13 @@ address of every request is counted in a sliding window, and an address that goe
 
 * **Behind Cloudflare the visitor address must be trusted first**: the page refuses to switch the protection
   on while *Trust reverse-proxy headers* is off, and offers the switch, because otherwise every visitor would
-  share Cloudflare's address and one block would lock everybody out. To make that header trustworthy, let
-  the firewall or nginx accept connections to the origin only from Cloudflare's ranges.
+  share Cloudflare's address and one block would lock everybody out. With the switch on, the application
+  reads `CF-Connecting-IP` / `X-Forwarded-For` / `X-Real-IP` **only when `REMOTE_ADDR` is inside Cloudflare's
+  official edge ranges** (`fd_proxy_headers_trusted()` / `fd_ip_in_cidr()`); the chosen value must also be a
+  valid IP. A direct connection to the origin from any other address is therefore always judged by its real
+  socket address, even if it sends forged forwarding headers. For defence in depth, configure nginx
+  `set_real_ip_from` with the same Cloudflare ranges (`cloudflare.com/ips-v4` and `/ips-v6`) and
+  `real_ip_header CF-Connecting-IP`, or accept origin connections only from Cloudflare.
 * Not counted: static files (favicon, images, css), the cron entry point, and the whole back office — the
   operator must never lock himself out, and the back office has its own hidden entry and sign-in throttling.
 * A blocked visitor gets `429` with `Retry-After`; the page is bilingual and shows the registry contact
@@ -892,6 +897,14 @@ create a wrapper directory (`fr/index.php` containing `$FD_FORCE_LANG = 'fr';` p
 
 Optional: a daily aaPanel backup task for the database and the site directory.
 
+**Never put backups, deployment ZIPs, exports, SQL dumps or old copies of PHP files under the webroot.**
+`.gitignore` only keeps files out of Git history; it does not stop nginx from serving files that already
+exist. Store them outside the site root (for example under `/root/private/`, mode 700). The repository's
+`.htaccess`, `inc/security-shield.php` and the nginx rules below deny common archive, script, backup and
+runtime-storage suffixes, but moving the files out of the webroot is still the primary control. After a
+deployment run `git status --porcelain=v1 --ignored` and make sure the only non-tracked entries are the
+expected runtime files (`.user.ini`, `.well-known/`, `inc/config.php`).
+
 ---
 
 ## 11. Day-to-day operation
@@ -949,7 +962,28 @@ aaPanel → *Website* → `freedns.my` → *Config*, inside the `server { … }`
 
 ```nginx
 location ^~ /inc/        { deny all; }
-location ~* \.(sql|md)$  { deny all; }
+location ^~ /storage/    { deny all; return 404; }
+location ^~ /tools/      { deny all; return 404; }
+
+# .php.bak-20261206-login, .php.bak2, .good, .old, .orig, .save, .swp, .removed-... and editor ~ files
+location ~* (?:\.bak[0-9A-Za-z._-]*|\.backup[0-9A-Za-z._-]*|\.good|\.old|\.orig|\.save|\.swp|\.swo|\.removed[0-9A-Za-z._-]*|~)$ {
+    deny all;
+    return 404;
+}
+# Archives, scripts, exports and static config/data files are not site assets.
+location ~* \.(?:zip|rar|7z|tar|gz|tgz|bz2|xz|sh|bash|ps1|py|pl|rb|sql|md|ini|log|env|ya?ml|json)$ {
+    deny all;
+    return 404;
+}
+
+# Trust Cloudflare's visitor-IP header only on connections coming from a Cloudflare edge range.
+# Add every current network from cloudflare.com/ips-v4 and cloudflare.com/ips-v6 here:
+# set_real_ip_from 173.245.48.0/20;
+# ... one line per published range ...
+# set_real_ip_from 2c0f:f248::/32;
+# real_ip_header CF-Connecting-IP;
+# real_ip_recursive on;
+
 location = /install.php  { try_files $uri =404; }
 autoindex off;
 ```

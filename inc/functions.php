@@ -1162,7 +1162,7 @@ function request_is_https(): bool
     $https = (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off')
         || (string)($_SERVER['SERVER_PORT'] ?? '') === '443';
 
-    if (setting_bool('trust_proxy')) {
+    if (fd_proxy_headers_trusted()) {
         $forwardedProto = explode(',', (string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''));
         if (strtolower(trim($forwardedProto[0])) === 'https') {
             $https = true;
@@ -1177,7 +1177,7 @@ function detected_base_url(): string
     $https = request_is_https();
     $host  = (string)($_SERVER['HTTP_HOST'] ?? 'localhost');
 
-    if (setting_bool('trust_proxy')) {
+    if (fd_proxy_headers_trusted()) {
         // Only honour an overridden host when it is the host the site is configured for;
         // otherwise a visitor could poison every generated absolute URL.
         $forwardedHost  = trim(explode(',', (string)($_SERVER['HTTP_X_FORWARDED_HOST'] ?? ''))[0]);
@@ -1228,7 +1228,7 @@ function fd_merchant_host_name(): string
 function fd_merchant_host(): bool
 {
     $host = strtolower(trim((string)($_SERVER['HTTP_HOST'] ?? '')));
-    if (function_exists('setting_bool') && setting_bool('trust_proxy', false)) {
+    if (function_exists('fd_proxy_headers_trusted') && fd_proxy_headers_trusted()) {
         $forwarded = trim(explode(',', (string)($_SERVER['HTTP_X_FORWARDED_HOST'] ?? ''))[0]);
         if ($forwarded !== '' && strcasecmp($forwarded, fd_merchant_host_name()) === 0) {
             $host = $forwarded;
@@ -1305,17 +1305,111 @@ function redirect(string $target): void
     exit;
 }
 
+/**
+ * Current Cloudflare edge ranges (https://www.cloudflare.com/ips-v4 and /ips-v6).
+ * The app only reads a forwarding header when the socket peer is in one of these networks.
+ */
+function fd_trusted_proxy_ranges(): array
+{
+    return [
+        '173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22',
+        '141.101.64.0/18', '108.162.192.0/18', '190.93.240.0/20', '188.114.96.0/20',
+        '197.234.240.0/22', '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13',
+        '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22',
+        '2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32',
+        '2405:8100::/32', '2a06:98c0::/29', '2c0f:f248::/32',
+    ];
+}
+
+/** True when an IP address is inside an IPv4 or IPv6 CIDR network. */
+function fd_ip_in_cidr(string $ip, string $cidr): bool
+{
+    $ip   = trim($ip);
+    $cidr = trim($cidr);
+    if (filter_var($ip, FILTER_VALIDATE_IP) === false || $cidr === '') {
+        return false;
+    }
+    if (!str_contains($cidr, '/')) {
+        return strcasecmp($ip, $cidr) === 0;
+    }
+
+    [$network, $bitsRaw] = explode('/', $cidr, 2);
+    if (!ctype_digit($bitsRaw)) {
+        return false;
+    }
+    $ipBinary      = @inet_pton($ip);
+    $networkBinary = @inet_pton(trim($network));
+    if ($ipBinary === false || $networkBinary === false || strlen($ipBinary) !== strlen($networkBinary)) {
+        return false;
+    }
+    $bits    = (int)$bitsRaw;
+    $maxBits = strlen($ipBinary) * 8;
+    if ($bits < 0 || $bits > $maxBits) {
+        return false;
+    }
+    $wholeBytes = intdiv($bits, 8);
+    $restBits   = $bits % 8;
+    if ($wholeBytes > 0 && substr($ipBinary, 0, $wholeBytes) !== substr($networkBinary, 0, $wholeBytes)) {
+        return false;
+    }
+    if ($restBits === 0) {
+        return true;
+    }
+    $mask = (0xFF << (8 - $restBits)) & 0xFF;
+
+    return (ord($ipBinary[$wholeBytes]) & $mask) === (ord($networkBinary[$wholeBytes]) & $mask);
+}
+
+/** Only a socket peer inside Cloudflare's published ranges is allowed to supply visitor headers. */
+function fd_is_cloudflare_proxy(string $ip): bool
+{
+    foreach (fd_trusted_proxy_ranges() as $cidr) {
+        if (fd_ip_in_cidr($ip, $cidr)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * Is the current socket peer an authorised reverse proxy whose forwarding headers we may read?
+ *
+ * Setting trust_proxy alone is not enough: the origin is reachable directly, so any visitor could send
+ * CF-Connecting-IP / X-Forwarded-For themselves.  Such a request arrives from an address outside the
+ * Cloudflare ranges and must be judged by REMOTE_ADDR; only requests really proxied by Cloudflare may
+ * override the visitor address.  IPv4-mapped IPv6 peers are normalised before the check.
+ */
+function fd_proxy_headers_trusted(): bool
+{
+    if (!setting_bool('trust_proxy', false)) {
+        return false;
+    }
+    $remote = trim((string)($_SERVER['REMOTE_ADDR'] ?? ''));
+    if ($remote === '') {
+        return false;
+    }
+    if (stripos($remote, '::ffff:') === 0 && filter_var(substr($remote, 7), FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) {
+        $remote = substr($remote, 7);
+    }
+
+    return fd_is_cloudflare_proxy($remote);
+}
+
 function client_ip(): string
 {
-    $ip = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+    $ip = trim((string)($_SERVER['REMOTE_ADDR'] ?? ''));
 
-    if (setting_bool('trust_proxy')) {
+    if (fd_proxy_headers_trusted()) {
         foreach (['HTTP_CF_CONNECTING_IP', 'HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP'] as $key) {
             $value = trim((string)($_SERVER[$key] ?? ''));
-            if ($value !== '') {
-                $parts = explode(',', $value);
-                $ip    = trim((string)($parts[0] ?? ''));
-                break;
+            if ($value === '') {
+                continue;
+            }
+            $parts = explode(',', $value);
+            $candidate = trim((string)($parts[0] ?? ''));
+            if (filter_var($candidate, FILTER_VALIDATE_IP) !== false) {
+                return substr($candidate, 0, 45);
             }
         }
     }

@@ -4,9 +4,10 @@
 Options -Indexes
 DirectoryIndex index.php
 
-# Never serve the schema, the documentation or the sample configuration.
+# Never serve the schema, documentation, exports, archives, scripts, backups or the sample configuration.
+# The backup suffix has to cover names such as "login.php.bak-20261206-login" and "manage.php.good".
 <IfModule mod_authz_core.c>
-  <FilesMatch "\.(sql|md|lock)$">
+  <FilesMatch "(?i)(?:\.(?:sql|md|lock|zip|rar|7z|tar|gz|tgz|bz2|xz|sh|bash|ps1|py|pl|rb|ini|log|env|ya?ml|json)|\.bak[0-9a-z._-]*|\.backup[0-9a-z._-]*|\.good|\.old|\.orig|\.save|\.swp|\.swo|\.removed[0-9a-z._-]*|~)$">
     Require all denied
   </FilesMatch>
   <FilesMatch "^config\.sample\.php$">
@@ -14,7 +15,7 @@ DirectoryIndex index.php
   </FilesMatch>
 </IfModule>
 <IfModule !mod_authz_core.c>
-  <FilesMatch "\.(sql|md|lock)$">
+  <FilesMatch "(?i)(?:\.(?:sql|md|lock|zip|rar|7z|tar|gz|tgz|bz2|xz|sh|bash|ps1|py|pl|rb|ini|log|env|ya?ml|json)|\.bak[0-9a-z._-]*|\.backup[0-9a-z._-]*|\.good|\.old|\.orig|\.save|\.swp|\.swo|\.removed[0-9a-z._-]*|~)$">
     Order allow,deny
     Deny from all
   </FilesMatch>
@@ -26,6 +27,9 @@ DirectoryIndex index.php
 
 # The include directory holds credentials and must not be reachable over HTTP.
 RedirectMatch 404 ^/inc/
+
+# Runtime backup and tooling directories are not public application assets.
+RedirectMatch 404 ^/(?:storage|tools)(?:/|$)
 
 # A little hardening for the generated pages.
 <IfModule mod_headers.c>
