@@ -165,7 +165,7 @@ if ($fdIsVc) {
           <p class="vc-note"><?= h($fdZhV ? '域名仍按 ' . (int)renewal_days() . ' 天续期，可在“我的域名”里续期。' : 'Names still renew every ' . (int)renewal_days() . ' days from "My domains".') ?></p>
         <?php else: ?>
           <strong><?= h($fdZhV ? '配额：' : 'Quota: ') ?><?= (int)$fdQuota['used'] ?> / <?= (int)$fdQuota['limit'] ?></strong>
-          <p class="vc-note"><?= h($fdZhV ? '绑定 GitHub + NodeLoc 并 Star 仓库，可升级为永久无限配额。' : 'Link GitHub + NodeLoc and star the repository to unlock a permanent unlimited quota.') ?></p>
+          <p class="vc-note"><?= h($fdZhV ? '绑定 GitHub 并 Star 仓库，可升级为永久无限配额。' : 'Link GitHub and star the repository to unlock a permanent unlimited quota.') ?></p>
         <?php endif; ?>
       </div>
       <a class="btn btn-outline" href="<?= h(url('account/upgrade.php')) ?>"><?= h($fdZhV ? '永久配额' : 'Permanent quota') ?></a>

@@ -13,9 +13,9 @@ declare(strict_types=1);
  * is suspended - its records are removed from the DNS provider, so the name stops resolving - and after
  * the grace period it is deleted and the label returns to the pool.
  *
- * Accounts that bind GitHub + NodeLoc and star the configured GitHub repository can lift the quota
- * limit permanently (see inc/upgrade.php). That does not remove the renewal cycle: only the number of
- * names changes.
+ * Accounts that bind GitHub and star the configured GitHub repository can lift the quota limit
+ * permanently (see inc/upgrade.php); a NodeLoc link is not required. That does not remove the renewal
+ * cycle: only the number of names changes.
  *
  * Nothing here runs on its own: renewal-cron.php (or a manual request to it) drives renewal_process().
  */

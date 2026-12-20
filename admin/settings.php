@@ -488,7 +488,7 @@ you already have keep registering as before. It only ever raises a quota.
   <em>renewal days</em>; the holder renews it for free from the console. Before the expiry the holder is
   mailed at the configured day marks; after it the name is suspended (records removed, so it stops
   resolving) and after the grace period it is deleted and the label returns to the pool. The permanent
-  quota upgrade (GitHub + NodeLoc linked, repository starred) only lifts the number limit, not the renewal.
+  quota upgrade (GitHub linked, repository starred) only lifts the number limit, not the renewal.
 </p>
 <p>
   <input type="checkbox" id="renewal_enabled" name="renewal_enabled" value="1"<?= setting_bool('renewal_enabled', true) ? ' checked' : '' ?>>
@@ -512,7 +512,7 @@ to disable. Current: <code><?= h(implode(', ', renewal_permanent_zones()) ?: '(n
 <input type="text" id="renewal_notice_days" name="renewal_notice_days" maxlength="32" value="<?= h(implode(',', renewal_notice_days())) ?>">
 <p>
   <input type="checkbox" id="upgrade_enabled" name="upgrade_enabled" value="1"<?= setting_bool('upgrade_enabled', true) ? ' checked' : '' ?>>
-  <label class="inline" for="upgrade_enabled">Offer the permanent-quota upgrade (GitHub + NodeLoc + starred repository)</label>
+  <label class="inline" for="upgrade_enabled">Offer the permanent-quota upgrade (GitHub + starred repository)</label>
 </p>
 <label for="upgrade_repo">GitHub repository whose star unlocks the permanent quota</label>
 <input type="text" id="upgrade_repo" name="upgrade_repo" maxlength="120" value="<?= h(upgrade_repo()) ?>">
