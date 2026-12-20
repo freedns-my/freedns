@@ -883,7 +883,15 @@ function zone_list(bool $onlyOpen = false): array
         return $all;
     }
 
-    return array_values(array_filter($all, static fn($zone) => (int)$zone['is_open'] === 1));
+    return array_values(array_filter($all, static function ($zone): bool {
+        if ((int)$zone['is_open'] !== 1) {
+            return false;
+        }
+        // Zerexa has an additional public-registration gate, independent of the partner API switch.
+        return strtolower((string)($zone['provider'] ?? '')) !== 'zerexa'
+            || !function_exists('zerexa_registration_enabled')
+            || zerexa_registration_enabled();
+    }));
 }
 
 function zone_refresh(): void
@@ -1037,7 +1045,9 @@ function zone_hidden_from_home(string $zoneName): bool
     if ($owner === 'zerexa') {
         $zone = zone_by_name($zoneName);
 
-        return $zone === null || (int)($zone['is_open'] ?? 0) !== 1;
+        return $zone === null
+            || (int)($zone['is_open'] ?? 0) !== 1
+            || (function_exists('zerexa_registration_enabled') && !zerexa_registration_enabled());
     }
     if (!in_array($owner, ['dnshe', 'third_party'], true)) {
         return false;

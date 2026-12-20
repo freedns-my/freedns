@@ -1076,23 +1076,40 @@ hosts their records. The partner token is server-side only and lives in the `set
 
 1. Import `upgrade-zerexa.sql` (idempotent).
 2. Open **Back office -> Zerexa domains**. The API base is `https://nic.fj.kg`, the partner id is
-   `freednsmy`; paste the partner Bearer token, tick **Enable**, save and press **Test the connection**
-   (read-only: public suffix list + partner quota).
+   `freednsmy`; paste the partner Bearer token, tick **Enable the Zerexa partner API integration**, save
+   and press **Test the connection** (read-only: public suffix list + partner quota). This enables the
+   partner API only; it does **not** open public registration.
 3. Press **Import / update selected suffixes** with the roots you want. All 27 Zerexa roots are imported
-   in the live deployment. **11 standard DNS roots are open** for registration (`fj.kg`, `ccp.tw`,
-   `awa.bz`, `fr-e.org`, `im-a.org`, `sbeam.net`, `844880.xyz`, `nodeloc.wiki`, `nodeloc.us`, `sbqq.pw`,
-   `iii.skin`); the 5 third-party `xwx.me` roots, the 10 single-label Handshake roots and the absurdly
-   long `.de` root are imported but **closed** so the suffix picker stays readable. Reopen any of them on
-   **Zones** whenever you want. Existing zones on another provider are never changed.
+   in the live deployment. Newly imported zones follow the public-registration switch in step 2: they are
+   inserted closed while it is paused. Existing zones on another provider are never changed.
 4. Optional per-root tweaks (open/closed, title) stay on the usual **Zones** page; the publisher is shown
    and changed on **DNS**.
+5. Public signup has its own switch, **Offer Zerexa suffixes for new registrations**
+   (`settings.zerexa_registration_open`, default `0`). The API switch and the public-registration switch
+   are intentionally independent. When public registration is paused, every Zerexa suffix is excluded
+   from the home/hero picker, suffix directory, availability probe, `instant_zones()` and the public API's
+   `domain.create`; direct reservation also refuses the zone under lock. Existing pending names, the API
+   token, imported roots and the `fj.kg` claims stay intact. Before opening it, run a real end-to-end
+   partner registration, DNS record create/read-back and a public DNS lookup; then tick the public
+   registration switch and confirm each wanted suffix is open on **Zones**.
+
+**Operational status (2026-12-20):** Zerexa's partner `/register` and `/update` endpoints fail when a
+name asks for Zerexa's own DNS because the upstream `Poweradmin POST timed out`; custom name servers do
+not have that failure. Until Zerexa repairs that upstream service, the live deployment keeps the partner
+API configured and public registration paused. The 46 pending requests (including 28 `fj.kg` claims) are
+retained, not deleted. Do not enable the public switch merely to work around this upstream fault.
 
 ### Behaviour
 
 * **Limits:** `fj.kg` is limited to **one registration per FreeDNS account for life**. The claim is
-  written in `zerexa_once_grants` in the same transaction that reserves the name and is never cleared by
-  deletion, rejection, an e-mail change or account closure (only an operator can remove a row directly in
-  the database). Every other open Zerexa suffix is unlimited.
+   written in `zerexa_once_grants` in the same transaction that reserves the name and is never cleared by
+   deletion, rejection, an e-mail change or account closure (only an operator can remove a row directly in
+   the database). Every other open Zerexa suffix is unlimited.
+* **Public-registration gate:** `zerexa_registration_enabled()` requires both the partner connection
+  (`zerexa_enabled`, a saved token) and the operator switch `zerexa_registration_open`. The switch defaults
+  to off, is independent of saved tokens/root-import actions, and hides all Zerexa public entry points
+  while leaving existing holders' console pages, retries and record operations on already-issued names
+  unaffected.
 * **Allowance:** Zerexa names do not consume the ordinary FreeDNS quota, daily/hourly allowance or
   renewal cycle (`expires_at` stays `NULL`). The per-IP anti-abuse brake still applies to non-merchants.
 * **Owner e-mail:** the address Zerexa knows is frozen in `domains.provider_email` at registration; a
@@ -1113,8 +1130,10 @@ hosts their records. The partner token is server-side only and lives in the `set
 
 Open **Back office -> Zerexa sign-in**. The operator must first ask Zerexa to create an OAuth client for
 freedns.my with the exact redirect URI shown on the page
-(`https://freedns.my/account/zerexa-callback.php`), scopes `openid profile email`, and a client secret.
-Paste the client id and secret, save and press **Check the Zerexa client**.
+(`https://freedns.my/account/zerexa-callback.php`), scopes `openid profile email`, and issue both its
+client id and client secret. The partner API id `freednsmy` is **not** an OAuth client id:
+`/oauth/authorize` rejects it with `invalid_client`. Paste the issued client id and secret, save and press
+**Check the Zerexa client**; do not enable the login switch until that check passes.
 
 Once configured and enabled, the login page shows **Continue with Zerexa** (VC and classic interfaces).
 The first sign-in creates a local active account when `zerexa_login_allow_signup` is on; an existing
@@ -1124,5 +1143,7 @@ maintenance mode and `user_registration_open` are respected. Existing accounts c
 **My account -> Linked accounts**; unlinking is refused when it would leave an account with no password
 and no other linked sign-in method.
 
-Without a client id and secret the button stays hidden and no callback can be started. As of 2026-12-19
-the partner side is live; the OAuth client for freedns.my has not yet been created at Zerexa.
+Without a client id and secret the button stays hidden and no callback can be started. As of 2026-12-20
+Zerexa has not issued an OAuth client for freedns.my; the live deployment keeps `zerexa_login_enabled=0`,
+no client id/secret, hides every sign-in entry, and preserves the complete configuration page and flow for
+when those credentials are issued.

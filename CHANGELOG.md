@@ -12,12 +12,14 @@
 - **新增**
   - `inc/zerexa.php`：Zerexa 合作商 API（`/api/freednsmy/*`）客户端、注册幂等、Zerexa DNS 记录同步与回读校验、NS 委派、删除/暂停、`fj.kg` 终身名额台账、根后缀导入与只读连接测试。
   - `admin/zerexa.php`：合作商 Token/根后缀导入/连接测试/名额记录；`admin/zerexa-login.php`：Zerexa OAuth 登录配置。
+  - Zerexa 公开注册总开关 `zerexa_registration_open`（默认关闭）：`admin/zerexa.php` 可单独开启/暂停；`zone_list(true)`、`instant_zones()`、公开可用性检查、预约锁内校验、首页/后缀目录/Flash 入口统一遵循。合作商 API、解析发布、已导入后缀及既有申请不受开关关闭影响。
   - `inc/zerexa-login.php` + `account/zerexa-callback.php`：OAuth 2.0 + PKCE（S256）登录、邮箱绑定、先登录再绑定、解绑保护、首登建号；语言/回跳恢复。
   - `upgrade-zerexa.sql`：`domains.provider_email`、`zerexa_once_grants`、`users.zerexa_id/email/linked_at`、默认设置；`schema.sql` 同步。
   - 登录页（VC/经典）、关联账户页的后端与按钮；`zh|zh-hant|ja|ko|ms/account/zerexa-callback.php` 包装页。
 - **修改**
   - `inc/publish.php`、`inc/instant.php`、`inc/ns.php`、`inc/record-types.php`、`inc/domain-suspend.php`、`inc/functions.php`、`inc/users.php`、`inc/renewal.php`、`account/manage.php`、`account/new-domain.php`、`admin/dns.php`、`admin/zones.php`、`ajax/check-name.php` 等接入 `zerexa` provider。
   - Zerexa 后缀不占普通配额/日限/时限；`fj.kg` 每账号终身 1 次（删除/被拒/改邮箱/关号不重置）；其它 Zerexa 后缀不限量。
+  - Zerexa 根后缀导入：暂停公开注册时新导入的后缀默认关闭，避免一次导入重新开放入口；连接测试与已有域名操作仍可执行。
   - 记录类型按服务商过滤；MX/SRV/CAA 适配 Zerexa 字段；TTL 60–86400、最多 200 条；同步后回读校验并重试。
   - 首页/后缀目录/WHOIS/登录页展示 Zerexa 标签；`inc/partners-blurbs.php` 更新 fj.kg 政策文案。
   - 后缀选择按服务商分组（FreeDNS / DNSHE / Zerexa Domains）；英雄区示例随下拉联动；Zerexa 27 个后缀仅开放 11 个标准 DNS 根（其它第三方、Handshake、超长后缀默认关闭，可在后台重新开启），首页目录隐藏已关闭的 Zerexa 后缀。
@@ -26,6 +28,8 @@
   - `nl0.net` 的 DNSHE 保留前缀域名 `qq.nl0.net`、`alidnscheck.nl0.net` 已置为 `suspended`（本地记录清空、备份写入 `admin_note`/审计），已发给持有人的站内信同步改为“已暂停、记录已移除”。
 - **删除**：—
 - **修复**
+  - Zerexa 授权登录不再把合作方 API ID `freednsmy` 当作 OAuth `client_id` 回退；该值被 Zerexa `/oauth/authorize` 判为 `Unknown client_id`。现在必须明确填写 Zerexa 签发的 OAuth 客户端 ID 与密钥才能启用入口；当前线上保持关闭且入口隐藏。
+  - Zerexa 上游 Poweradmin 注册/切换 DNS 超时时，线上保留合作商 API 配置与 46 个待处理申请（含 28 个 `fj.kg` 名额），暂停所有新注册入口，待上游恢复并完成端到端验证后再开放。
   - DNSHE：MX 记录改为把优先级与目标主机分开提交（`priority` + `content`），回读时按目标主机匹配；修复此前 DNSHE 后缀的 MX 记录一直无法发布、`dns_records` 中 0 条 MX 的问题。已在 nl0.net / is.nl0.net 实测通过。
   - 修复 `renewal_apply_legacy_policy()` 中按 `LOWER(u.email_lower)` 联表的慢查询（改为 `EXISTS`），避免后台“Apply the policy cutoff now”长时间阻塞；已用事务回滚验证结果一致（约 10 秒）。
 

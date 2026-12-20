@@ -47,6 +47,11 @@ function instant_zones(): array
         if ($name === '') {
             continue;
         }
+        if (strtolower((string)($zone['provider'] ?? '')) === 'zerexa'
+            && function_exists('zerexa_registration_enabled')
+            && !zerexa_registration_enabled()) {
+            continue;
+        }
         if (function_exists('publish_zone_ready') && !publish_zone_ready($name)) {
             continue;
         }
@@ -185,6 +190,11 @@ function instant_limit_errors(array $user, string $zoneName, ?array $zone = null
      * per-suffix, quota, daily and hourly limits do not apply.  What does apply is the lifetime cap
      * for a "once" suffix (fj.kg), for every account including merchants, plus the per-IP brake. */
     if (function_exists('zerexa_is_zone') && zerexa_is_zone($zoneName)) {
+        if (function_exists('zerexa_registration_enabled') && !zerexa_registration_enabled()) {
+            return [function_exists('zerexa_registration_paused_message')
+                ? zerexa_registration_paused_message()
+                : t('val.zone_choose')];
+        }
         $errors = function_exists('zerexa_once_limit_errors')
             ? zerexa_once_limit_errors($user, $zoneName)
             : [];

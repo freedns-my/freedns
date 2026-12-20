@@ -100,13 +100,9 @@ function zerexa_login_allow_signup(): bool
 
 function zerexa_login_client_id(): string
 {
-    $id = zerexa_login_setting('client_id', '');
-    if ($id !== '') {
-        return $id;
-    }
-
-    /* The Zerexa partner id for freedns.my, used when the back office leaves the field empty. */
-    return 'freednsmy';
+    /* This must be an OAuth client id issued by Zerexa.  The partner API id (freednsmy) is a different
+     * credential and is rejected by /oauth/authorize with invalid_client. */
+    return zerexa_login_setting('client_id', '');
 }
 
 function zerexa_login_client_secret(): string

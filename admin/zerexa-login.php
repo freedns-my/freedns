@@ -163,7 +163,7 @@ if ($columns) {
 if (is_array($posted)) {
     $enabled     = $posted['enabled'] === '1';
     $allow       = $posted['allow_signup'] === '1';
-    $clientId    = $posted['client_id'] !== '' ? $posted['client_id'] : 'freednsmy';
+    $clientId    = $posted['client_id'];
     $issuer      = $posted['issuer'] !== '' ? $posted['issuer'] : 'https://nic.fj.kg';
     $redirect    = $posted['redirect_uri'] !== '' ? $posted['redirect_uri'] : zerexa_login_redirect_uri();
     $scopes      = $posted['scopes'] !== '' ? $posted['scopes'] : 'openid profile email';
@@ -222,7 +222,7 @@ page_header($L('Zerexa sign-in', 'Zerexa 登录'));
   <p>
     <label for="client_id"><?= h($L('Client ID', '客户端 ID')) ?></label>
     <input type="text" id="client_id" name="client_id" maxlength="190" value="<?= h($clientId) ?>">
-    <span class="hint"><?= h($L('Blank falls back to the freedns.my partner id "freednsmy".', '留空则回退到 freedns.my 的合作方 id「freednsmy」。')) ?></span>
+    <span class="hint"><?= h($L('Use the OAuth client ID issued by Zerexa. The partner API id "freednsmy" is not an OAuth client.', '请填写 Zerexa 签发的 OAuth 客户端 ID；合作方 API ID「freednsmy」不是 OAuth client。')) ?></span>
   </p>
   <p>
     <label for="client_secret"><?= h($L('Client secret', '客户端密钥')) ?></label>

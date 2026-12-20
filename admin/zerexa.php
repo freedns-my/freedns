@@ -5,7 +5,7 @@ declare(strict_types=1);
  * freedns.my - back office: Zerexa Domains partner integration.
  *
  * One page for the partner side:
- *   * the on/off switch, partner id, API base and the Bearer token (write-only);
+ *   * the API switch, the separate public-registration gate, partner id, API base and token (write-only);
  *   * importing the suffixes Zerexa advertises as zones;
  *   * a read-only connection test and the fj.kg lifetime ledger.
  *
@@ -31,6 +31,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 
     if ($action === 'save') {
         $enabled = isset($_POST['enabled']) ? '1' : '0';
+        $registrationOpen = ($enabled === '1' && isset($_POST['registration_open'])) ? '1' : '0';
         $base    = trim((string)($_POST['base_url'] ?? ''));
         $partner = strtolower(trim((string)($_POST['partner_id'] ?? '')));
         $token   = trim((string)($_POST['token'] ?? ''));
@@ -44,6 +45,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         }
         if ($errors === []) {
             set_setting('zerexa_enabled', $enabled);
+            set_setting('zerexa_registration_open', $registrationOpen);
             set_setting('zerexa_api_base', $base !== '' ? rtrim($base, '/') : 'https://nic.fj.kg');
             set_setting('zerexa_partner_id', $partner !== '' ? $partner : 'freednsmy');
             set_setting('zerexa_once_zones', $once);
@@ -113,6 +115,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 
 $configured = zerexa_configured();
 $enabled    = setting_bool('zerexa_enabled', false);
+$registrationWanted = setting_bool('zerexa_registration_open', false);
+$registrationEnabled = zerexa_registration_enabled();
 $base       = zerexa_api_base();
 $partner    = zerexa_partner_id();
 $onceZones  = implode(', ', zerexa_once_zones());
@@ -162,6 +166,7 @@ page_header($L('Zerexa Domains', 'Zerexa 域名'));
   <strong><?= h($L('Partner status', '合作商状态')) ?>:</strong>
   <?= $enabled ? h($L('switch ON', '开关已开')) : h($L('switch OFF', '开关已关')) ?> &middot;
   <?= $configured ? h($L('token saved', 'Token 已保存')) : h($L('no token yet', '尚未填写 Token')) ?> &middot;
+  <?= $registrationEnabled ? h($L('public registration OPEN', '公开注册已开放')) : h($L('public registration PAUSED', '公开注册已暂停')) ?> &middot;
   partner <code><?= h($partner) ?></code> &middot; base <code><?= h($base) ?></code>
   <?php if (!$configured): ?>
   <br><span class="err"><?= h($L('Without a token no Zerexa suffix is offered on the registration page, and the connection test will fail.', '没有 Token 时，注册页不会出现 Zerexa 后缀，连接测试也会失败。')) ?></span>
@@ -171,6 +176,16 @@ page_header($L('Zerexa Domains', 'Zerexa 域名'));
   <?php endif; ?>
 </div>
 
+<?php if ($enabled && $configured && !$registrationEnabled): ?>
+<div class="msg info">
+  <strong><?= h($L('Public registration is paused.', '公开注册已暂停。')) ?></strong>
+  <?= h($L(
+      'The partner API, record publishing, imported roots and existing requests remain configured, but no Zerexa suffix is offered to users for a new registration. Tick the registration switch below only after an end-to-end registration and DNS test succeeds.',
+      '合作商 API、解析发布、已导入后缀及现有申请均保留，但不会向用户提供任何 Zerexa 新注册入口。请先完成端到端的注册与 DNS 验证，再勾选下方公开注册开关。'
+  )) ?>
+</div>
+<?php endif; ?>
+
 <h2><?= h($L('Partner API', '合作商 API')) ?></h2>
 <form method="post" action="<?= h(url('admin/zerexa.php')) ?>">
   <?= csrf_field() ?>
@@ -179,8 +194,18 @@ page_header($L('Zerexa Domains', 'Zerexa 域名'));
   <p>
     <label class="inline" for="enabled">
       <input type="checkbox" id="enabled" name="enabled" value="1"<?= $enabled ? ' checked' : '' ?>>
-      <?= h($L('Enable the Zerexa partner integration', '启用 Zerexa 合作商接入')) ?>
+      <?= h($L('Enable the Zerexa partner API integration', '启用 Zerexa 合作商 API 接入')) ?>
     </label>
+  </p>
+  <p>
+    <label class="inline" for="registration_open">
+      <input type="checkbox" id="registration_open" name="registration_open" value="1"<?= $registrationWanted ? ' checked' : '' ?>>
+      <?= h($L('Offer Zerexa suffixes for new registrations', '开放 Zerexa 后缀的新注册入口')) ?>
+    </label>
+    <span class="hint"><?= h($L(
+        'Off by default. Turning it off hides every Zerexa suffix from registration immediately while keeping the API settings, imported suffixes and existing requests. Even when on, each suffix must also be open on its Zones setting.',
+        '默认关闭。关闭后立即从所有注册入口隐藏 Zerexa 后缀，但保留 API 配置、已导入后缀及现有申请。即使打开，具体后缀仍需在「后缀」设置中为开放状态。'
+    )) ?></span>
   </p>
   <p>
     <label for="base_url"><?= h($L('API base URL', 'API 地址')) ?></label>
@@ -252,7 +277,13 @@ page_header($L('Zerexa Domains', 'Zerexa 域名'));
       <td class="small">
         <?php if ($have !== null): ?>
           <span class="ok"><?= h($L('imported', '已导入')) ?></span>
-          <?= (int)$have['is_open'] === 1 ? h($L('open', '开放')) : h($L('closed', '关闭')) ?>
+          <?php if ((int)$have['is_open'] !== 1): ?>
+            <?= h($L('closed', '关闭')) ?>
+          <?php elseif (!$registrationEnabled): ?>
+            <?= h($L('closed (public registration paused)', '关闭（公开注册已暂停）')) ?>
+          <?php else: ?>
+            <?= h($L('open', '开放')) ?>
+          <?php endif; ?>
           <?php if (zerexa_root_is_once($root)): ?> &middot; <?= h($L('once per account', '每账号一次')) ?><?php endif; ?>
         <?php else: ?>
           <span class="hint"><?= h($L('not imported', '未导入')) ?></span>
@@ -268,8 +299,8 @@ page_header($L('Zerexa Domains', 'Zerexa 域名'));
   </table>
   <p><button class="btn" type="submit"><?= h($L('Import / update selected suffixes', '导入 / 更新所选后缀')) ?></button></p>
   <p class="hint"><?= h($L(
-      'Existing zones with another provider are never changed. Imported zones are opened for registration; you can close them on the Zones page.',
-      '已配置其它服务商的后缀不会被改动。导入的后缀会开放注册；可在后缀页关闭。'
+      'Existing zones with another provider are never changed. Newly imported zones follow the public-registration switch: they stay closed while it is paused and open when it is on (per-zone flags still apply).',
+      '已配置其它服务商的后缀不会被改动。新导入的后缀遵循公开注册总开关：暂停时保持关闭，开放时才会开放（仍受各后缀开关控制）。'
   )) ?></p>
 </form>
 <script>
@@ -301,7 +332,7 @@ page_header($L('Zerexa Domains', 'Zerexa 域名'));
   ?>
   <tr>
     <td><code><?= h((string)$z['name']) ?></code></td>
-    <td><?= (int)$z['is_open'] === 1 ? '<span class="ok">open</span>' : '<span class="err">closed</span>' ?></td>
+    <td><?php if ((int)$z['is_open'] !== 1): ?><span class="err">closed</span><?php elseif (!$registrationEnabled): ?><span class="err">paused</span><?php else: ?><span class="ok">open</span><?php endif; ?></td>
     <td><?= zerexa_root_is_once((string)$z['name']) ? h($L('1 per account, lifetime', '每账号终身 1 个')) : h($L('unlimited', '不限')) ?></td>
     <td><?= number_format($count) ?></td>
     <td><a href="<?= h(url('admin/dns.php')) ?>"><?= h($L('provider', '服务商')) ?></a> &middot; <a href="<?= h(url('admin/zones.php?edit=' . (int)$z['id'])) ?>"><?= h($L('edit', '编辑')) ?></a></td>

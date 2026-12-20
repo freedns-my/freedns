@@ -339,7 +339,7 @@ switch ($screen) {
             // operator's ordering. Asking for a column that does not exist would not throw a
             // catchable error here: db_schema_trouble() prints its "please try again" page and
             // stops the request, which is exactly how this file failed the first time.
-            $zones = db_all('SELECT name, title, title_zh FROM zones ORDER BY sort_order ASC, name ASC');
+            $zones = zone_list(true);
         } catch (Throwable $e) {
             $zones = [];
         }

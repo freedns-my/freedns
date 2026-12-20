@@ -86,6 +86,27 @@ function zerexa_enabled(): bool
     return setting_bool('zerexa_enabled', false) && zerexa_configured();
 }
 
+/**
+ * May Zerexa suffixes be offered for new registrations?
+ *
+ * This is deliberately separate from zerexa_enabled(): the partner API, record publishing and existing
+ * names keep working while public signup is paused.  The default is closed: enabling the API connection
+ * must not silently reopen registrations.  The per-zone is_open flag still applies on top of this gate.
+ */
+function zerexa_registration_enabled(): bool
+{
+    return zerexa_enabled() && setting_bool('zerexa_registration_open', false);
+}
+
+/** The public reason shown when the registration gate is closed. */
+function zerexa_registration_paused_message(): string
+{
+    return zerexa_text(
+        'Zerexa 域名注册暂时暂停，已提交的申请会保留；恢复时间请留意站点公告。',
+        'Zerexa domain registration is paused for now. Existing requests are kept; watch the site announcements for reopening.'
+    );
+}
+
 function zerexa_default_nameservers(): array
 {
     return [ZEREXA_NS1, ZEREXA_NS2];
@@ -1534,6 +1555,7 @@ function zerexa_import_roots(array $roots): array
     });
 
     $nextSort = 100;
+    $openForSignup = zerexa_registration_enabled() ? 1 : 0;
     try {
         $maxSort = (int)db_value("SELECT COALESCE(MAX(sort_order), 0) FROM zones WHERE provider = 'zerexa'", [], 0);
         $nextSort = max(100, $maxSort + 1);
@@ -1569,8 +1591,8 @@ function zerexa_import_roots(array $roots): array
             db_query(
                 "INSERT INTO zones (name, title, title_zh, description, description_zh, provider,
                     is_open, allow_subdomains, allow_ns, max_domains_per_email, sort_order, created_at, updated_at)
-                 VALUES (?, ?, ?, ?, ?, 'zerexa', 1, 1, 1, ?, ?, NOW(), NOW())",
-                [$root, $title, $title, $desc, $descZh, $limit, $nextSort++]
+                 VALUES (?, ?, ?, ?, ?, 'zerexa', ?, 1, 1, ?, ?, NOW(), NOW())",
+                [$root, $title, $title, $desc, $descZh, $openForSignup, $limit, $nextSort++]
             );
             $out['imported']++;
             log_action('zerexa_zone_imported', 'zone', (int)db()->lastInsertId(), $root . ' (limit ' . $limit . ')');
