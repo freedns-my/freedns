@@ -849,7 +849,8 @@ The mirror is pulled from the public GitHub API:
   `*/10 * * * * cd /www/wwwroot/freedns.my && /www/server/php/82/bin/php tools-sync-prs.php --details=1 >> /tmp/pr-sync.log 2>&1`
   (`--list-only`, `--details=N`, `--pr=2435`, `--force` are available). No token is required for a public
   repository; set `pr_github_token` (or the existing `star_token`) if the repository is private or the
-  anonymous API allowance is exhausted.
+  anonymous API allowance is exhausted. For a one-off backfill without storing a token, run the CLI with
+  `FD_PR_GITHUB_TOKEN=…` in its environment (the same variable is only read by the token helper).
 
 Tables (import `upgrade-prs.sql`): `prs` (PR metadata, cached files/commits), `pr_github_comments`
 (read-only GitHub comments/reviews/review comments) and `pr_comments` (comments written on FreeDNS).

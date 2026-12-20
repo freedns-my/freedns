@@ -155,7 +155,7 @@
 .pr-comment-context { display: inline-block; font-size: 11.5px; color: var(--slate-600, #475569); background: var(--card, #fff); border: 1px solid var(--line, #e2e8f0); border-radius: 5px; padding: 1px 6px; margin: 0 0 5px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
 .pr-readonly-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--slate-500, #64748b); font-size: 12.5px; }
 
-.pr-comment-form textarea { width: 100%; min-height: 110px; resize: vertical; padding: 10px 12px; border: 1px solid var(--line, #e2e8f0); border-radius: 8px; background: var(--card, #fff); color: var(--ink, #0f172a); font: inherit; font-size: 14px; line-height: 1.6; box-sizing: border-box; }
+.pr-comment-form textarea { display: block; width: 100%; max-width: none; min-height: 110px; resize: vertical; padding: 10px 12px; border: 1px solid var(--line, #e2e8f0); border-radius: 8px; background: var(--card, #fff); color: var(--ink, #0f172a); font: inherit; font-size: 14px; line-height: 1.6; box-sizing: border-box; }
 .pr-comment-form textarea:focus { outline: 2px solid rgba(37, 99, 235, .25); border-color: var(--blue-500, #3b82f6); }
 .pr-comment-form .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; margin-top: 9px; }
 .pr-comment-form .hint { margin: 0; font-size: 12.5px; color: var(--slate-500, #64748b); }
@@ -168,6 +168,10 @@
 .pr-admin-table textarea { width: 100%; min-height: 78px; font: inherit; font-size: 13px; padding: 7px 9px; border: 1px solid var(--line, #e2e8f0); border-radius: 7px; background: var(--card, #fff); color: var(--ink, #0f172a); box-sizing: border-box; }
 .pr-admin-table td { vertical-align: top; }
 .pr-admin-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.pr-admin-filters { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.pr-admin-filters label { display: inline-block; margin: 0; font-size: 13px; color: var(--slate-600, #475569); }
+.pr-admin-filters select, .pr-admin-filters input[type="number"], .pr-admin-filters input[type="search"] { width: auto; max-width: 100%; margin: 0; }
+.pr-admin-filters input[type="submit"], .pr-admin-filters .pr-btn { width: auto; }
 
 @media (max-width: 720px) {
   .pr-toolbar { align-items: stretch; }

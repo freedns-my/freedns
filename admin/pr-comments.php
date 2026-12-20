@@ -130,7 +130,7 @@ page_header($zh ? 'PR 评论' : 'PR comments');
   </form>
 </div>
 
-<form method="get" action="<?= h(url('admin/pr-comments.php')) ?>" style="margin:14px 0">
+<form method="get" action="<?= h(url('admin/pr-comments.php')) ?>" class="pr-admin-filters" style="margin:14px 0">
   <label for="status"><?= h($zh ? '状态' : 'Status') ?></label>
   <select id="status" name="status">
     <option value="all"<?= $status === 'all' ? ' selected' : '' ?>><?= h($zh ? '全部' : 'All') ?></option>

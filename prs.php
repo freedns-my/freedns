@@ -270,7 +270,7 @@ if ($number > 0) {
                 . '<span class="pr-file-status' . $statusClass . '">' . h($statusLabel) . '</span>'
                 . '<span class="pr-add">+' . (int)($file['additions'] ?? 0) . '</span>'
                 . '<span class="pr-del">-' . (int)($file['deletions'] ?? 0) . '</span>'
-                . '<span class="pr-commit-meta">' . h($zh ? '点击展开 diff' : 'click for diff') . '</span></summary>';
+                . '<span class="pr-commit-meta">' . h($zh ? '展开 / 收起 diff' : 'toggle diff') . '</span></summary>';
             if ($patch !== null && trim($patch) !== '') {
                 echo pr_diff_html($patch);
             } else {

@@ -13,7 +13,7 @@ declare(strict_types=1);
  * optional token can be supplied through the `pr_github_token` setting (falls back to `star_token`).
  */
 
-const PR_LIST_TTL          = 600;    // list is refreshed at most every 10 minutes; cron keeps it warm
+const PR_LIST_TTL          = 540;    // list is refreshed at most every ~10 minutes; cron keeps it warm
 const PR_DETAIL_TTL_OPEN   = 900;    // open PR detail (files, commits, GitHub comments) every 15 minutes
 const PR_DETAIL_TTL_CLOSED = 21600;  // merged/closed PR detail every 6 hours
 const PR_RETRY_AFTER       = 180;    // do not hammer GitHub after a failure
@@ -45,9 +45,18 @@ function pr_repo_url(): string
     return 'https://github.com/' . pr_repo();
 }
 
-/** Optional GitHub token for the sync; public reads work without one. */
+/**
+ * Optional GitHub token for the sync; public reads work without one.
+ *
+ * The CLI accepts FD_PR_GITHUB_TOKEN in the environment for a one-off backfill or a private repo
+ * without storing the token in the settings table; otherwise pr_github_token/star_token is used.
+ */
 function pr_github_token(): string
 {
+    $env = getenv('FD_PR_GITHUB_TOKEN');
+    if (is_string($env) && trim($env) !== '') {
+        return trim($env);
+    }
     $token = trim((string)setting('pr_github_token', ''));
     if ($token === '') {
         $token = trim((string)setting('star_token', ''));
