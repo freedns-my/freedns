@@ -149,10 +149,6 @@ if ($number > 0) {
         echo '<div class="msg info">' . h($zh
             ? 'GitHub 详情暂时无法加载，先显示已缓存的基础信息；稍后会自动重试。'
             : 'GitHub details could not be loaded right now; showing the cached basics and retrying later.') . '</div>';
-    } elseif ($detailErr !== '' && $ghSynced) {
-        echo '<p class="pr-subnote">' . h($zh
-            ? 'GitHub 详情本次刷新失败，下面显示的是上次同步的内容。'
-            : 'The latest GitHub refresh failed; the last synced details are shown below.') . '</p>';
     }
 
     /* head */
@@ -420,10 +416,6 @@ if ($syncErr !== '' && $rows === []) {
     echo '<div class="msg error">' . h($zh
         ? '暂时无法从 GitHub 获取 PR 列表，请稍后再试。'
         : 'The PR list could not be loaded from GitHub right now; please try again shortly.') . '</div>';
-} elseif ($syncErr !== '' && $rows !== []) {
-    echo '<p class="pr-subnote">' . h($zh
-        ? 'GitHub 刷新暂时失败，下面显示的是已缓存的内容；稍后会自动重试。'
-        : 'The latest GitHub refresh failed; cached data is shown below and will be refreshed automatically.') . '</p>';
 }
 
 echo '<div class="pr-toolbar"><nav class="pr-tabs" aria-label="' . h($zh ? '按状态筛选' : 'Filter by state') . '">';

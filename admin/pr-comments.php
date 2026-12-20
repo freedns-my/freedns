@@ -91,6 +91,14 @@ try {
 $lastSync = (string)setting('pr_sync_last_at', '');
 $lastError = trim((string)setting('pr_sync_last_error', ''));
 $repoLabel = pr_repo();
+$detailStats = ['synced' => 0, 'errors' => 0];
+try {
+    $detailStats = db_one("SELECT SUM(detail_synced_at IS NOT NULL) AS synced,
+                                  SUM(detail_error IS NOT NULL AND detail_error <> '') AS errors
+                           FROM prs") ?? $detailStats;
+} catch (Throwable $e) {
+    // best effort
+}
 
 page_header($zh ? 'PR 评论' : 'PR comments');
 ?>
@@ -116,6 +124,10 @@ page_header($zh ? 'PR 评论' : 'PR comments');
     &middot; <?= h($zh ? '上次错误：' : 'last error: ') ?><?= h($lastError) ?>
   <?php endif; ?>
   &middot; <?= h($zh ? '已同步 PR：' : 'PRs cached: ') ?><?= count($prs) ?>
+  &middot; <?= h($zh ? '详情：' : 'details: ') ?><?= (int)$detailStats['synced'] ?>/<?= count($prs) ?>
+  <?php if ((int)$detailStats['errors'] > 0): ?>
+    (<span title="<?= h($zh ? '详情刷新失败，已保留缓存' : 'detail refresh failed; cached data kept') ?>"><?= h($zh ? '失败 ' : 'failed ') ?><?= (int)$detailStats['errors'] ?></span>)
+  <?php endif; ?>
   &middot; <?= h($zh ? 'FreeDNS 评论：' : 'FreeDNS comments: ') ?>
   <strong><?= (int)$data['counts']['visible'] ?></strong> <?= h($zh ? '显示中' : 'visible') ?> /
   <strong><?= (int)$data['counts']['hidden'] ?></strong> <?= h($zh ? '已隐藏' : 'hidden') ?>

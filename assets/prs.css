@@ -28,7 +28,7 @@
 .pr-row-icon.is-merged { color: #7c3aed; background: #f3e8ff; }
 .pr-row-icon.is-closed { color: var(--err, #dc2626); background: var(--err-bg, #fef2f2); }
 .pr-row-main { min-width: 0; flex: 1 1 auto; }
-.pr-row-title { margin: 0 0 5px; font-size: 16.5px; line-height: 1.4; font-weight: 650; }
+.pr-row-title { margin: 0 0 5px; font-size: 16.5px; line-height: 1.4; font-weight: 650; text-transform: none; letter-spacing: normal; }
 .pr-row-title a { color: var(--ink, #0f172a); text-decoration: none; }
 .pr-row-title a:hover { color: var(--blue-600, #2563eb); text-decoration: underline; }
 .pr-row-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; color: var(--slate-600, #475569); font-size: 12.5px; }
@@ -78,7 +78,7 @@
 
 .pr-section { background: var(--card, #fff); border: 1px solid var(--line, #e2e8f0); border-radius: var(--r-lg, 10px); margin: 14px 0; overflow: hidden; }
 .pr-section-head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; padding: 13px 18px; border-bottom: 1px solid var(--line-2, #edf1f7); }
-.pr-section-head h2 { margin: 0; font-size: 16px; font-weight: 650; }
+.pr-section-head h2 { margin: 0; font-size: 16px; font-weight: 650; text-transform: none; letter-spacing: normal; }
 .pr-section-body { padding: 16px 18px; }
 .pr-section-body > :first-child { margin-top: 0; }
 .pr-section-body > :last-child { margin-bottom: 0; }
