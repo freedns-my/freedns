@@ -371,6 +371,8 @@ return [
     'Blocked until' => '被阻止直到',
     'Blocklist' => '黑名单',
     'Blog' => '博客',
+    'Community' => '社区',
+    'PR comments' => 'PR 评论',
     'Body' => '正文',
     'Bound cloud servers' => '绑定云服务器',
     'Bulk record import' => '批量记录导入',

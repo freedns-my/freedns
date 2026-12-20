@@ -302,6 +302,7 @@ function fd_console_preview_open(string $siteTitle, string $title): string
         ['overview', url('account/index.php'), $zh ? '域名概览' : 'Overview'],
         ['ddns', url('account/ddns.php'), 'DDNS'],
         ['transfers', url('account/transfers.php'), $zh ? '转移域名' : 'Transfers'],
+        ['prs', url('prs.php'), $zh ? 'PR 讨论' : 'PRs'],
         ['account', url('account/profile.php'), $zh ? '账户详情' : 'Account'],
         ['messages', url('account/messages.php'), $zh ? '站内信' : 'Messages'],
     ];

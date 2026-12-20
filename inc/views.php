@@ -118,6 +118,7 @@ function nav_admin(): array
         '/blog/admin/comments.php' => 'Blog comments',
         '/blog/admin/authors.php'  => 'Blog authors',
         '/blog/admin/message.php'  => 'Blog messages',
+        'pr-comments.php'          => 'PR comments',
     ];
 }
 
@@ -144,6 +145,7 @@ function nav_admin_groups(): array
                        'zerexa.php', 'zerexa-login.php', 'developers.php', 'faq.php', 'faq-i18n.php'],
         'Blog'     => ['/blog/admin/index.php', '/blog/admin/comments.php',
                        '/blog/admin/authors.php', '/blog/admin/message.php'],
+        'Community' => ['pr-comments.php'],
     ];
 
     $flat   = nav_admin();
@@ -551,6 +553,9 @@ function vc_console_rail(): string
             ['apps', $zh ? '开放平台' : 'Open platform'],
             ['developer', $zh ? '开发者记录' : 'Developer records'],
         ]],
+        [$zh ? '社区' : 'Community', [
+            ['prs.php', $zh ? 'PR 讨论' : 'PR discussions', false, 'prs', true],
+        ]],
         [$zh ? '账号' : 'Account', [
             ['profile', $zh ? '账号资料' : 'Details'],
             ['password', $zh ? '密码' : 'Password'],
@@ -582,6 +587,7 @@ function vc_console_rail(): string
             ['close', $zh ? '数据与注销' : 'Data & closing'],
         ]],
         [$zh ? '更多' : 'More', [
+            ['prs.php', $zh ? 'PR 讨论' : 'PR discussions', false, 'prs', true],
             ['shop', $zh ? 'STAR 商城' : 'STAR shop'],
             ['redeem', $zh ? '兑换中心' : 'Redeem a code'],
             ['servers', $zh ? '云服务器' : 'Servers'],
@@ -601,13 +607,18 @@ function vc_console_rail(): string
             $label = (string)($item[1] ?? '');
             $external = !empty($item[2]);
             $icon = (string)($item[3] ?? '');
+            $rootLink = !empty($item[4]);
             if ($external) {
                 $out .= '<a href="' . h($page) . '" target="_blank" rel="noopener noreferrer"'
                     . ' class="vc-rail-ext"' . ($icon !== '' ? ' data-icon="' . h($icon) . '"' : '') . '>'
                     . h($label) . '</a>';
             } else {
-                $out .= '<a href="' . h(url('account/' . $page . '.php')) . '"'
-                    . ($page === $here ? ' aria-current="page"' : '') . '>' . h($label) . '</a>';
+                $href = $rootLink ? url($page) : url('account/' . $page . '.php');
+                $isCurrent = $rootLink ? ($here === basename($page, '.php')) : ($page === $here);
+                $out .= '<a href="' . h($href) . '"'
+                    . ($isCurrent ? ' aria-current="page"' : '')
+                    . ($rootLink && $icon !== '' ? ' data-icon="' . h($icon) . '"' : '')
+                    . '>' . h($label) . '</a>';
             }
         }
     }
@@ -710,7 +721,8 @@ function vc_site_footer(string $siteTitle): string
             : '')
         . '<span><a href="' . h(url('legal.php')) . '">' . h($zh ? '服务条款' : 'Terms') . '</a> '
         . '<a href="' . h(url('legal.php?doc=privacy')) . '">' . h($zh ? '隐私' : 'Privacy') . '</a> '
-        . '<a href="' . h(url('abuse.php')) . '">' . h($zh ? '举报' : 'Abuse') . '</a></span>'
+        . '<a href="' . h(url('abuse.php')) . '">' . h($zh ? '举报' : 'Abuse') . '</a> '
+        . '<a href="' . h(url('prs.php')) . '">' . h($zh ? 'PR 讨论' : 'PRs') . '</a></span>'
         . "</div></footer>\n";
 }
 
@@ -746,6 +758,7 @@ function vc_rail_icon(string $page): string
         'connections' => '<path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.5-1.5"/>',
         'developer'   => '<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>',
         'upgrade'     => '<path d="M12 3l2.6 5.6L21 9.4l-4.5 4.3 1.1 6.3L12 17l-5.6 3 1.1-6.3L3 9.4l6.4-.8z"/>',
+        'prs'         => '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M6 8.5v7M18 8.5c0 3.2-2.2 4.5-5.2 4.5H9"/>',
     ];
 
     if (!isset($paths[$page])) {
@@ -1549,7 +1562,8 @@ function page_footer(): void
         if (!is_admin_area()) {
             // A second switch at the bottom, so a long page does not have to be scrolled back up.
             $fdUiLinks = function_exists('vcs_interface_links') ? vcs_interface_links() : '';
-            echo '<p class="nav">' . ($fdUiLinks !== '' ? $fdUiLinks . ' &middot; ' : '') . theme_switcher() . "</p>\n";
+            echo '<p class="nav"><a href="' . h(url('prs.php')) . '">' . h(is_zh() ? 'PR 讨论' : 'PR discussions') . '</a> &middot; '
+                . ($fdUiLinks !== '' ? $fdUiLinks . ' &middot; ' : '') . theme_switcher() . "</p>\n";
         }
         echo "</div>\n";          // .wrap
     }

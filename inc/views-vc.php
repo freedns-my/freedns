@@ -1276,6 +1276,7 @@ function vcs_footer(string $siteTitle): string
         ['href' => 'https://t.me/freednsmy', 'zh' => 'Telegram 群', 'en' => 'Telegram', 'external' => true],
         ['href' => 'https://qm.qq.com/cgi-bin/qm/qr?k=111812136', 'zh' => 'QQ 群', 'en' => 'QQ group', 'external' => true],
         ['href' => vcs_url('blog/'),   'zh' => '博客',     'en' => 'Blog'],
+        ['href' => vcs_url('prs.php'), 'zh' => 'PR 讨论',  'en' => 'PR discussions'],
         ['href' => vcs_url('about.php'), 'zh' => '关于我们', 'en' => 'About us'],
         ['href' => 'https://dnshe.com', 'zh' => 'DNSHE（新加坡公益平台）', 'en' => 'DNSHE (Singapore public-interest platform)', 'external' => true],
     ];

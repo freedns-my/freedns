@@ -141,8 +141,8 @@ function github_return_target(): string
     return safe_relative_url($target, url('account/index.php'));
 }
 
-/** One call against the GitHub API. */
-function github_api(string $path, string $token): array
+/** One call against the GitHub API. The timeout is optional; public reads may want a shorter one. */
+function github_api(string $path, string $token, int $timeout = 15): array
 {
     $url     = str_starts_with($path, 'http') ? $path : FD_GITHUB_API . $path;
     $headers = [
@@ -161,8 +161,8 @@ function github_api(string $path, string $token): array
         curl_setopt_array($handle, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_HTTPHEADER     => $headers,
-            CURLOPT_TIMEOUT        => 15,
-            CURLOPT_CONNECTTIMEOUT => 8,
+            CURLOPT_TIMEOUT        => max(1, $timeout),
+            CURLOPT_CONNECTTIMEOUT => min(8, max(1, $timeout)),
         ]);
         $body = curl_exec($handle);
         $code = (int)curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
@@ -176,7 +176,7 @@ function github_api(string $path, string $token): array
             'http' => [
                 'method'        => 'GET',
                 'header'        => implode("\r\n", $headers),
-                'timeout'       => 15,
+                'timeout'       => max(1, $timeout),
                 'ignore_errors' => true,
             ],
         ]);

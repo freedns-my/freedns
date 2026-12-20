@@ -97,6 +97,7 @@ require FD_INC . '/views.php';
 require_once FD_INC . '/views-vc.php';
 require_once FD_INC . '/suspension.php';
 require_once FD_INC . '/console-preview.php';
+require_once FD_INC . '/prs.php';
 
 /*
  * The colour theme of the public pages: ?theme=dark|light|auto stores the visitor's choice in a
