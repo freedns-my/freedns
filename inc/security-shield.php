@@ -34,6 +34,7 @@ function security_shield_check(): void
 
     // Dotfiles / secrets / source-control metadata.
     if (preg_match('~(?:^|/)\.(?:env|git|svn|hg|aws|npmrc|htpasswd|user\.ini|htaccess|gitignore|editorconfig)(?:[./]|$)~', $path)
+        || preg_match('~^/inc(?:/|$)~', $path)
         || str_contains($path, '/.git/')
         || str_contains($path, '/.aws/')
         || str_contains($path, '/.env')
