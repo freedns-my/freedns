@@ -225,3 +225,46 @@ function totp_pending_admin(): ?array
 
     return db_one('SELECT * FROM admins WHERE id = ?', [totp_pending_id()]);
 }
+
+/**
+ * Enforce the second factor for every browser-session endpoint, before its own code runs.
+ *
+ * Password login (and the OAuth sign-in helpers) establish FD_USER_SESSION after the first factor.
+ * A page that calls current_user() directly - reviews, ratings, chat, advertisements, account-linking
+ * callbacks - used to skip the console guard while TOTP was still pending.  This bootstrap-level gate
+ * closes that whole class: only the second-factor page, sign-out/password-recovery pages and stateless
+ * bearer-token endpoints are exempt.  The admin area has its own require_admin/TOTP gate.
+ */
+function fd_totp_pending_guard(): void
+{
+    if (PHP_SAPI === 'cli') {
+        return;
+    }
+    $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
+    if ($script === '' || str_contains($script, '/admin/')) {
+        return;
+    }
+    $lang = '(?:zh|zh-hant|ja|ko|ms)/';
+    if (preg_match(
+        '#^/(?:' . $lang . ')?(?:'
+        . 'totp\.php'
+        . '|account/(?:login|logout|forgot|reset|verify)\.php'
+        . '|api\.php'
+        . '|oauth/(?:token|userinfo)\.php'
+        . '|open/v1/.+'
+        . ')$#i',
+        $script
+    ) === 1) {
+        return;
+    }
+    if (!function_exists('user_session_available') || !user_session_available()) {
+        return;
+    }
+    $user = current_user();
+    if ($user === null) {
+        return;
+    }
+
+    // Handles both the pending TOTP step and the e-mail blocklist used by the console.
+    console_session_guard($user, true);
+}

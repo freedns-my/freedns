@@ -207,3 +207,11 @@ merchant_guard_request();
  * or domain change is frozen. This runs after every include and before any page code.
  */
 fd_suspended_guard();
+
+/*
+ * A password login establishes the user session before the optional second factor is known.  Never let
+ * an endpoint act with that session until TOTP is passed (authentication/sign-out/stateless API routes
+ * are exempt inside the guard).  This covers pages that call current_user() directly instead of
+ * require_user().
+ */
+fd_totp_pending_guard();
