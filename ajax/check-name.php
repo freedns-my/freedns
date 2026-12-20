@@ -185,6 +185,24 @@ if ($local !== null) {
     ]);
 }
 
+/* Public registration can be paused independently of the partner API and per-zone flags.  Do this
+ * after the local lookup so existing holders still get the normal "taken" answer, but never advertise
+ * a Zerexa name as available to register while the gate is closed. */
+if ($isZerexa && function_exists('zerexa_registration_enabled') && !zerexa_registration_enabled()) {
+    $send([
+        'available' => null,
+        'message' => $zh ? '该后缀暂时不接受新注册' : 'That suffix is not accepting new registrations',
+        'detail' => function_exists('zerexa_registration_paused_message')
+            ? zerexa_registration_paused_message()
+            : ($zh ? '请稍后再试。' : 'Please try again later.'),
+        'provider' => 'zerexa',
+        'provider_label' => 'Zerexa Domains',
+        'whois' => null,
+        'register_url' => '',
+        'whois_url' => $whoisUrl,
+    ]);
+}
+
 /* ------------------------------------------------------------------ 2. the upstream provider */
 
 if (function_exists('publish_zone_ready') && !publish_zone_ready($zone)) {
