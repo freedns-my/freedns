@@ -309,6 +309,83 @@ function nodeloc_columns_ready(): bool
     return $ready;
 }
 
+/**
+ * Whether the durable "created by NodeLoc sign-in" marker exists yet.  The policy is usable before
+ * its upgrade script is applied because user_first_registered_via_nodeloc() can fall back to the
+ * creation audit entry; this check just chooses the durable storage when available.
+ */
+function nodeloc_first_signup_column_ready(): bool
+{
+    static $ready = null;
+    if ($ready !== null) {
+        return $ready;
+    }
+    $ready = false;
+    try {
+        $ready = db_one("SHOW COLUMNS FROM users LIKE 'nodeloc_first_signup'") !== null;
+    } catch (Throwable $e) {
+        $ready = false;
+    }
+
+    return $ready;
+}
+
+/** Mark a brand-new account created by the NodeLoc sign-in flow (never call for a later link). */
+function nodeloc_mark_first_signup(int $userId): void
+{
+    if ($userId <= 0 || !nodeloc_first_signup_column_ready()) {
+        return;
+    }
+    try {
+        db_query('UPDATE users SET nodeloc_first_signup = 1 WHERE id = ?', [$userId]);
+    } catch (Throwable $e) {
+        // The user_created_nodeloc audit entry is still written by the caller and remains the fallback.
+    }
+}
+
+/**
+ * Was this account first created by signing in through NodeLoc?
+ *
+ * A later binding (nodeloc_bind()) is not enough; the flag is written only in the new-account branch
+ * of nodeloc_login() and survives unlinking.  Before the upgrade script runs, the audit entry made
+ * by that same branch identifies the account.
+ */
+function user_first_registered_via_nodeloc(array $user): bool
+{
+    $id = (int)($user['id'] ?? 0);
+    if ($id <= 0) {
+        return false;
+    }
+    if (nodeloc_first_signup_column_ready()) {
+        if (array_key_exists('nodeloc_first_signup', $user)) {
+            return (int)$user['nodeloc_first_signup'] === 1;
+        }
+        try {
+            return (int)db_value('SELECT nodeloc_first_signup FROM users WHERE id = ?', [$id], 0) === 1;
+        } catch (Throwable $e) {
+            return false;
+        }
+    }
+    try {
+        return db_one(
+            "SELECT id FROM audit_log WHERE action = 'user_created_nodeloc' AND target_type = 'user'
+              AND target_id = ? LIMIT 1",
+            [$id]
+        ) !== null;
+    } catch (Throwable $e) {
+        return false;
+    }
+}
+
+/**
+ * NodeLoc first-registration accounts get permanent nl0.net names that do not consume the normal
+ * domain quota.  All other zones and all other accounts keep the ordinary rules.
+ */
+function nodeloc_nl0_is_permanent(array $user, string $zoneName): bool
+{
+    return strcasecmp(trim($zoneName), 'nl0.net') === 0 && user_first_registered_via_nodeloc($user);
+}
+
 function nodeloc_user_by_sub(string $sub): ?array
 {
     if (!nodeloc_columns_ready() || $sub === '') {
@@ -446,6 +523,7 @@ function nodeloc_login(array $identity): array
     }
     $id = (int)db()->lastInsertId();
     nodeloc_bind($id, $identity);
+    nodeloc_mark_first_signup($id);
     log_action('user_created_nodeloc', 'user', $id, $username . ' ' . $email);
 
     $user = db_one('SELECT * FROM users WHERE id = ?', [$id]);

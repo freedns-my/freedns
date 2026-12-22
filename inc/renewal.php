@@ -138,7 +138,10 @@ function user_domain_policy(array $user): string
 /** The expires_at value for a name this account registers now; null means "never expires". */
 function renewal_expiry_for_user(array $user, string $zoneName = ''): ?string
 {
+    $nl0NodelocPermanent = function_exists('nodeloc_nl0_is_permanent')
+        && nodeloc_nl0_is_permanent($user, $zoneName);
     if (!renewal_enabled() || user_policy_permanent($user)
+        || $nl0NodelocPermanent
         || ($zoneName !== '' && renewal_zone_is_permanent($zoneName))) {
         return null;
     }
@@ -522,6 +525,15 @@ function renewal_apply_legacy_policy(): array
             $permSql = ' AND d.zone NOT IN (' . implode(',', array_fill(0, count($permZones), '?')) . ')';
             $permParams = $permZones;
         }
+        /* NodeLoc first-registration accounts keep permanent nl0.net names even when this
+         * idempotent migration is pressed again: do not give those rows a new expiry. */
+        $nodelocNl0Sql = '';
+        if (function_exists('nodeloc_first_signup_column_ready') && nodeloc_first_signup_column_ready()) {
+            $nodelocNl0Sql = " AND NOT (d.zone = 'nl0.net' AND EXISTS (
+                                  SELECT 1 FROM users u2
+                                   WHERE u2.email_lower = LOWER(d.registrant_email)
+                                     AND u2.nodeloc_first_signup = 1))";
+        }
         db_query(
             'UPDATE domains d
                 SET d.expires_at = DATE_ADD(COALESCE(d.created_at, NOW()), INTERVAL ' . $days . ' DAY)
@@ -530,7 +542,7 @@ function renewal_apply_legacy_policy(): array
                 AND d.zone NOT IN (SELECT z.name FROM zones z WHERE z.provider = \'zerexa\')' . $permSql . '
                 AND EXISTS (SELECT 1 FROM users u
                              WHERE u.email_lower = LOWER(d.registrant_email)
-                               AND u.policy_permanent = 0)',
+                               AND u.policy_permanent = 0)' . $nodelocNl0Sql,
             $permParams
         );
         $permanent = (int)db_value(

@@ -520,6 +520,14 @@ created afterwards — including accounts created through GitHub — are limited
 single account can be moved between the three states at any time. The button only ever raises an allowance,
 and every change is written to the audit log (`quota_changed`, `quota_grandfathered`).
 
+**NodeLoc first-registration accounts.** Accounts first created through the NodeLoc sign-in flow (not
+accounts that linked NodeLoc later) receive permanent `nl0.net` names, and those names do not count toward
+this e-mail quota. The durable marker `users.nodeloc_first_signup` is written at account creation and
+survives a later NodeLoc unlink; `upgrade-nodeloc-permanent.sql` backfills existing accounts from the
+`user_created_nodeloc` audit entries and makes their current `nl0.net` names permanent. This exception is
+limited to that account class and suffix; every other account and every other suffix keeps the normal quota
+and renewal rules. The legacy-policy migration also leaves these permanent `nl0.net` rows untouched.
+
 ### Star the repository, get an extra allowance
 
 The console can offer **one extra registration allowance per account** in exchange for a GitHub star

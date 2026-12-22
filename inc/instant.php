@@ -217,6 +217,8 @@ function instant_limit_errors(array $user, string $zoneName, ?array $zone = null
     $zone  = is_array($zone) ? $zone : [];
     $email = (string)($user['email'] ?? '');
     $errors = [];
+    $nl0Permanent = function_exists('nodeloc_nl0_is_permanent')
+        && nodeloc_nl0_is_permanent($user, $zoneName);
 
     $maxPerEmail = function_exists('zone_max_domains_per_email')
         ? zone_max_domains_per_email($zone)
@@ -227,7 +229,9 @@ function instant_limit_errors(array $user, string $zoneName, ?array $zone = null
         $errors[] = t('val.limit_email', $maxPerEmail, $zoneName);
     }
 
-    if ($email !== '' && function_exists('quota_for_email')) {
+    /* nl0.net registrations by NodeLoc first-registration accounts are permanent and do not consume
+     * quota, so this check must not reject them even when their ordinary quota is fully used. */
+    if (!$nl0Permanent && $email !== '' && function_exists('quota_for_email')) {
         $quota = quota_for_email($email);
         if (empty($quota['unlimited']) && ((int)$quota['used'] + 1) > (int)$quota['limit']) {
             $errors[] = t('val.quota_exceeded', (string)$quota['limit'], (string)$quota['used']);

@@ -892,10 +892,19 @@ function quota_used(string $email): int
 
     try {
         $exclude = function_exists('zerexa_zone_exclusion_sql') ? zerexa_zone_exclusion_sql('zone') : '';
+        $user = users_table_ready()
+            ? db_one('SELECT * FROM users WHERE email_lower = ?', [strtolower($email)])
+            : null;
+        /* NodeLoc first-registration accounts have permanent nl0.net names; those names do not
+         * consume their ordinary quota.  A later NodeLoc link must not affect this. */
+        $nl0Free = $user !== null
+            && function_exists('user_first_registered_via_nodeloc')
+            && user_first_registered_via_nodeloc($user);
+        $nl0Sql = $nl0Free ? " AND LOWER(zone) <> 'nl0.net'" : '';
 
         return (int)db_value(
             "SELECT COUNT(*) FROM domains WHERE LOWER(registrant_email) = ?
-             AND status IN ('pending', 'active', 'suspended')" . $exclude,
+             AND status IN ('pending', 'active', 'suspended')" . $exclude . $nl0Sql,
             [strtolower($email)],
             0
         );
