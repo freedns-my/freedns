@@ -5,16 +5,16 @@ declare(strict_types=1);
  * freedns.my - the permanent-quota upgrade.
  *
  * A new account starts with the normal registration quota (10 names by default). The limit is lifted
- * permanently when all three conditions hold:
+ * permanently when both conditions hold:
  *
  *   1. a GitHub account is linked to the console account;
- *   2. a NodeLoc account is linked to the console account;
- *   3. that GitHub account starred the registry repository.
+ *   2. that GitHub account starred the registry repository.
  *
  * The star is verified from the repository's stargazer list, compared with the GitHub id stored on the
  * account, so nobody can claim somebody else's star. The upgrade is triggered by the holder pressing
  * "Verify and upgrade" on account/upgrade.php; it does not change the renewal cycle - names keep their
- * 360-day renewal.
+ * 360-day renewal. A NodeLoc link is not required for the upgrade; NodeLoc remains available as a
+ * sign-in/link option only.
  */
 
 /** The repository whose star unlocks the upgrade. */
@@ -57,29 +57,19 @@ function upgrade_github_linked(array $user): bool
     return trim((string)($user['github_id'] ?? '')) !== '';
 }
 
-function upgrade_nodeloc_linked(array $user): bool
-{
-    return function_exists('nodeloc_columns_ready')
-        && nodeloc_columns_ready()
-        && trim((string)($user['nodeloc_id'] ?? '')) !== '';
-}
-
 /**
- * The three conditions as the page shows them. "starred" is null until the GitHub list is consulted.
+ * The conditions as the page shows them. "starred" is null until the GitHub list is consulted.
  *
- * @return array{github:bool, nodeloc:bool, starred:bool|null, repo:string, repo_url:string,
- *               github_url:string, nodeloc_url:string, link_github:string, link_nodeloc:string}
+ * @return array{github:bool, starred:bool|null, repo:string, repo_url:string, github_url:string}
  */
 function upgrade_requirements(array $user, ?bool $starred = null): array
 {
     return [
         'github'      => upgrade_github_linked($user),
-        'nodeloc'     => upgrade_nodeloc_linked($user),
         'starred'     => $starred,
         'repo'        => upgrade_repo(),
         'repo_url'    => upgrade_repo_url(),
         'github_url'  => url('account/github.php?action=link'),
-        'nodeloc_url' => url('account/nodeloc.php?do=link'),
     ];
 }
 
@@ -114,7 +104,7 @@ function upgrade_check_star(array $user, bool $force = false): array
 }
 
 /**
- * Verifies everything and lifts the quota when all three conditions hold.
+ * Verifies everything and lifts the quota when both conditions hold.
  *
  * @return array{ok:bool, error:string, message:string}
  */
@@ -131,9 +121,6 @@ function upgrade_attempt(array $user): array
     }
     if (!upgrade_github_linked($user)) {
         return ['ok' => false, 'error' => 'github_not_linked', 'message' => ''];
-    }
-    if (!upgrade_nodeloc_linked($user)) {
-        return ['ok' => false, 'error' => 'nodeloc_not_linked', 'message' => ''];
     }
 
     $check = upgrade_check_star($user, true);

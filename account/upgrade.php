@@ -4,8 +4,8 @@ declare(strict_types=1);
 /**
  * freedns.my - console: lift the registration quota permanently.
  *
- * A new account may hold the normal quota (3 names by default). Linking a GitHub account, linking a
- * NodeLoc account and starring the registry repository removes that limit for good. Legacy accounts
+ * A new account may hold the normal quota (3 names by default). Linking a GitHub account and starring
+ * the registry repository removes that limit for good; a NodeLoc link is not required. Legacy accounts
  * (created before the 2026-12-06 policy) already have no limit and see an explanatory card instead.
  */
 
@@ -33,7 +33,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $errors[] = match ((string)$result['error']) {
             'github_not_linked'  => $zh ? '请先把 GitHub 账户绑定到本站账号。' : 'Link a GitHub account to this account first.',
-            'nodeloc_not_linked' => $zh ? '请先把 NodeLoc 账户绑定到本站账号。' : 'Link a NodeLoc account to this account first.',
             'not_starred'        => $zh
                 ? '当前站点绑定的是 GitHub 账号 ' . (string)($user['github_login'] ?? '') . '，GitHub 说这个账号还没有 Star 仓库 '
                     . upgrade_repo() . '。请确认浏览器登录的是同一个账号，打开仓库点 Star，稍等几秒后再验证。'
@@ -61,13 +60,11 @@ $done    = upgrade_is_done($user);
 $repo    = upgrade_repo();
 $repoUrl = upgrade_repo_url();
 $ghUrl   = url('account/github.php?action=link');
-$nlUrl   = url('account/nodeloc.php?do=link');
 
 $githubLinked  = upgrade_github_linked($user);
-$nodelocLinked = upgrade_nodeloc_linked($user);
 $githubTokenReady = function_exists('github_user_token') && github_user_token($user) !== '';
 $ghRelinkUrl   = url('account/github.php?action=link&return=upgrade');
-$readyToCheck  = $githubLinked && $nodelocLinked && $githubTokenReady;
+$readyToCheck  = $githubLinked && $githubTokenReady;
 
 page_header($zh ? '永久配额' : 'Permanent quota');
 ?>
@@ -115,12 +112,12 @@ page_header($zh ? '永久配额' : 'Permanent quota');
 <div class="vc-card">
   <div class="vc-card-head">
     <h2><?= h($zh ? '升级条件' : 'What is needed') ?></h2>
-    <span class="small"><?= h($zh ? '三项全部完成即可升级' : 'complete all three to upgrade') ?></span>
+    <span class="small"><?= h($zh ? '两项全部完成即可升级' : 'complete both to upgrade') ?></span>
   </div>
   <div class="vc-card-body">
     <p class="vc-note"><?= h($zh
-        ? '新账号默认可以注册 ' . (int)quota_new_user_limit() . ' 个域名。绑定 GitHub、绑定 NodeLoc，并给注册局的 GitHub 仓库点 Star，就能把配额升级为永久不限（域名仍需 ' . (int)renewal_days() . ' 天续期）。'
-        : 'New accounts start with ' . (int)quota_new_user_limit() . ' names. Link GitHub, link NodeLoc and star the registry repository on GitHub, and the quota becomes permanently unlimited (names still renew every ' . (int)renewal_days() . ' days).') ?></p>
+        ? '新账号默认可以注册 ' . (int)quota_new_user_limit() . ' 个域名。绑定 GitHub 并给注册局的 GitHub 仓库点 Star，就能把配额升级为永久不限（域名仍需 ' . (int)renewal_days() . ' 天续期）。'
+        : 'New accounts start with ' . (int)quota_new_user_limit() . ' names. Link GitHub and star the registry repository on GitHub, and the quota becomes permanently unlimited (names still renew every ' . (int)renewal_days() . ' days).') ?></p>
 
     <?php $starLoginBanner = (string)($user['github_login'] ?? ''); ?>
     <?php if ($githubLinked && $starLoginBanner !== ''): ?>
@@ -168,26 +165,6 @@ page_header($zh ? '永久配额' : 'Permanent quota');
         </td>
       </tr>
       <tr>
-        <td><strong>NodeLoc</strong><br><span class="small"><?= h($zh ? '绑定 NodeLoc 账户' : 'A linked NodeLoc account') ?></span></td>
-        <td>
-          <?php if ($nodelocLinked): ?>
-            <span class="vc-pill vc-pill-ok"><?= h($zh ? '已绑定' : 'Linked') ?></span>
-            <?php if (trim((string)($user['nodeloc_email'] ?? '')) !== ''): ?>
-              <span class="small mono"><?= h((string)$user['nodeloc_email']) ?></span>
-            <?php endif; ?>
-          <?php else: ?>
-            <span class="vc-pill vc-pill-warn"><?= h($zh ? '未绑定' : 'Not linked') ?></span>
-          <?php endif; ?>
-        </td>
-        <td class="actions">
-          <?php if ($nodelocLinked): ?>
-            <a class="btn btn-outline btn-sm" href="<?= h(url('account/profile.php')) ?>"><?= h($zh ? '管理' : 'Manage') ?></a>
-          <?php else: ?>
-            <a class="btn btn-sm" href="<?= h($nlUrl) ?>"><?= h($zh ? '绑定 NodeLoc' : 'Link NodeLoc') ?></a>
-          <?php endif; ?>
-        </td>
-      </tr>
-      <tr>
         <td><strong>GitHub Star</strong><br><span class="small"><?= h($zh ? '给仓库点 Star' : 'Star the repository') ?></span></td>
         <td>
           <a href="<?= h($repoUrl) ?>" target="_blank" rel="noopener noreferrer"><?= h($repo) ?></a>
@@ -218,10 +195,10 @@ page_header($zh ? '永久配额' : 'Permanent quota');
         <p class="hint"><?= h($zh
             ? ($githubLinked && !$githubTokenReady
                 ? 'GitHub 账号已绑定，但还缺一次授权（用于校验 Star）：点上面的“重新授权 GitHub”。'
-                : '先完成 GitHub 和 NodeLoc 绑定，按钮才会启用。')
+                : '先绑定 GitHub，按钮才会启用。')
             : ($githubLinked && !$githubTokenReady
                 ? 'GitHub is linked, but one more authorisation is needed for the star check: use "Re-authorise GitHub" above.'
-                : 'The button unlocks once GitHub and NodeLoc are linked.')) ?></p>
+                : 'The button unlocks once GitHub is linked.')) ?></p>
       <?php endif; ?>
     </form>
   </div>
