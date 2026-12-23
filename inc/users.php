@@ -1020,3 +1020,176 @@ function quota_grandfather_existing(): int
 
     return max(0, $after - $before);
 }
+
+/* ------------------------------------------------------------------ *
+ * How an account was created                                          *
+ * ------------------------------------------------------------------ */
+
+/** Audit actions written when an account is created, mapped to a source code. */
+function user_signup_actions(): array
+{
+    return [
+        'github_signup'           => 'github',
+        'user_registered'         => 'email',
+        'user_created_nodeloc'    => 'nodeloc',
+        'user_created_cloudflare' => 'cloudflare',
+        'user_created_vcci'       => 'vcci',
+        'user_created_zerexa'     => 'zerexa',
+        'merchant_created'        => 'merchant',
+        'test_user_created'       => 'test',
+        'user_created_legacy'     => 'legacy',
+    ];
+}
+
+function user_signup_labels(): array
+{
+    return [
+        'github'     => 'GitHub',
+        'nodeloc'    => 'NodeLoc',
+        'invite'     => 'Invite Code',
+        'cloudflare' => 'Cloudflare',
+        'vcci'       => 'VC.CI NIC',
+        'zerexa'     => 'Zerexa',
+        'email'      => 'Email',
+        'merchant'   => 'Merchant',
+        'test'       => 'Test account',
+        'legacy'     => 'Legacy account',
+        'unknown'    => 'Unknown',
+    ];
+}
+
+/**
+ * Look up the creation action (and whether an invitation was used) for a set of user ids.
+ * One query covers a whole admin page; accounts without a creation record are left empty for
+ * the field-based fallback in user_signup_source().
+ *
+ * @return array<int, array{action:string, invite:bool}>
+ */
+function user_signup_meta(array $userIds): array
+{
+    $ids = [];
+    foreach ($userIds as $value) {
+        $id = (int)$value;
+        if ($id > 0) {
+            $ids[$id] = true;
+        }
+    }
+    $ids = array_keys($ids);
+    $out = [];
+    foreach ($ids as $id) {
+        $out[$id] = ['action' => '', 'invite' => false];
+    }
+    if ($ids === []) {
+        return $out;
+    }
+
+    $creation = user_signup_actions();
+    $actions  = array_keys($creation);
+    $actions[] = 'invite_used';
+    $actionMarks = implode(',', array_fill(0, count($actions), '?'));
+    foreach (array_chunk($ids, 200) as $chunk) {
+        $idMarks = implode(',', array_fill(0, count($chunk), '?'));
+        try {
+            $rows = db_all(
+                "SELECT target_id, action FROM audit_log
+                  WHERE target_type = 'user' AND action IN ($actionMarks) AND target_id IN ($idMarks)
+                  ORDER BY id ASC",
+                array_merge($actions, $chunk)
+            );
+        } catch (Throwable $e) {
+            continue;
+        }
+        foreach ($rows as $row) {
+            $id     = (int)$row['target_id'];
+            $action = (string)$row['action'];
+            if (!isset($out[$id])) {
+                continue;
+            }
+            if ($action === 'invite_used') {
+                $out[$id]['invite'] = true;
+            } elseif ($out[$id]['action'] === '' && isset($creation[$action])) {
+                $out[$id]['action'] = $action;
+            }
+        }
+    }
+
+    return $out;
+}
+
+/**
+ * Source code for one account: the creation audit event wins, keeping the original signup method
+ * even if GitHub/NodeLoc/Cloudflare is linked later. A few pre-audit accounts fall back to the
+ * linked-provider fields, then to invite_used/unknown.
+ */
+function user_signup_source(array $user, ?array $meta = null): string
+{
+    if ($meta === null) {
+        $id    = (int)($user['id'] ?? 0);
+        $found = user_signup_meta([$id]);
+        $meta  = $found[$id] ?? ['action' => '', 'invite' => false];
+    }
+    $action  = (string)($meta['action'] ?? '');
+    $actions = user_signup_actions();
+    if ($action !== '' && isset($actions[$action])) {
+        $code = $actions[$action];
+        if ($code === 'email'
+            && (!empty($meta['invite']) || trim((string)($user['invite_used'] ?? '')) !== '')) {
+            return 'invite';
+        }
+
+        return $code;
+    }
+    if (trim((string)($user['github_id'] ?? '')) !== '') {
+        return 'github';
+    }
+    if (trim((string)($user['nodeloc_id'] ?? '')) !== '') {
+        return 'nodeloc';
+    }
+    if (trim((string)($user['cloudflare_id'] ?? '')) !== '') {
+        return 'cloudflare';
+    }
+    if (trim((string)($user['vcci_id'] ?? '')) !== '') {
+        return 'vcci';
+    }
+    if (trim((string)($user['zerexa_id'] ?? '')) !== '') {
+        return 'zerexa';
+    }
+    if (trim((string)($user['invite_used'] ?? '')) !== '') {
+        return 'invite';
+    }
+
+    return 'unknown';
+}
+
+function user_signup_source_label(string $code): string
+{
+    return user_signup_labels()[$code] ?? 'Unknown';
+}
+
+/**
+ * Display labels for a page of user rows, keyed by user id.
+ *
+ * @return array<int, string>
+ */
+function user_signup_labels_for(array $users): array
+{
+    $ids = [];
+    foreach ($users as $user) {
+        if (is_array($user) && (int)($user['id'] ?? 0) > 0) {
+            $ids[] = (int)$user['id'];
+        }
+    }
+    $meta = user_signup_meta($ids);
+    $out  = [];
+    foreach ($users as $user) {
+        if (!is_array($user)) {
+            continue;
+        }
+        $id = (int)($user['id'] ?? 0);
+        $out[$id] = user_signup_source_label(
+            user_signup_source($user, $meta[$id] ?? ['action' => '', 'invite' => false])
+        );
+    }
+
+    return $out;
+}

@@ -55,7 +55,7 @@ and validation messages stay inside `/zh/`.
 | --- | --- |
 | `admin/index.php` | Dashboard: counts, **two review queues** (new requests, record changes), zone overview, checklist |
 | `admin/domains.php` | All records with status/zone filter, search and bulk status actions |
-| `admin/users.php` | **User accounts**: filter/page the console accounts, edit user name, e-mail, status and language, set a password (or generate one), resend the confirmation or reset mail, suspend/reactivate/delete — single or in bulk |
+| `admin/users.php` | **User accounts**: filter/page the console accounts, see how each account registered (GitHub, NodeLoc, Invite Code, Cloudflare, VC.CI NIC, Zerexa, Email, or an admin/test source), edit user name, e-mail, status and language, set a password (or generate one), resend the confirmation or reset mail, suspend/reactivate/delete — single or in bulk |
 | `admin/edit.php` | Full record editor: label, status, applicant, **the DNS records**, notes, per-record history |
 | `admin/decision.php` | Applies approve / reject / suspend / reactivate / delete (single or bulk) |
 | `admin/changes.php` | Queue of proposed record changes with bulk approve/reject |

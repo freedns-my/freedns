@@ -337,6 +337,10 @@ $users = db_all(
     . $sql . ' ORDER BY u.id DESC LIMIT ' . (int)$pager['per_page'] . ' OFFSET ' . (int)$pager['offset'],
     $params
 );
+$signupLabels = function_exists('user_signup_labels_for') ? user_signup_labels_for($users) : [];
+if ($edit !== null && function_exists('user_signup_labels_for')) {
+    $signupLabels += user_signup_labels_for([$edit]);
+}
 
 $counts = ['all' => 0];
 foreach ($statuses as $option) {
@@ -457,6 +461,7 @@ shown once in the message at the top of the next page.
 <table>
   <tr><th>Registered</th><td><?= h((string)$edit['created_at']) ?>
       <?= trim((string)($edit['created_ip'] ?? '')) === '' ? '' : ' from ' . h((string)$edit['created_ip']) ?></td></tr>
+  <tr><th>Registered via</th><td><?= h($signupLabels[(int)$edit['id']] ?? 'Unknown') ?></td></tr>
   <tr><th>Last sign-in</th><td><?= h((string)($edit['last_login_at'] ?? '-')) ?>
       <?= trim((string)($edit['last_login_ip'] ?? '')) === '' ? '' : ' from ' . h((string)$edit['last_login_ip']) ?></td></tr>
   <tr><th>Address confirmed</th><td>
@@ -608,7 +613,7 @@ console, but only after setting a password - otherwise the account could no long
 <?= csrf_field() ?>
 <table>
   <tr>
-    <th></th><th>#</th><th>User name</th><th>E-mail</th><th>Status</th><th>Names</th>
+    <th></th><th>#</th><th>User name</th><th>E-mail</th><th>Via</th><th>Status</th><th>Names</th>
     <th>Registered</th><th>Last sign-in</th><th></th>
   </tr>
   <?php foreach ($users as $user): ?>
@@ -619,6 +624,7 @@ console, but only after setting a password - otherwise the account could no long
         <?= trim((string)($user['verify_token'] ?? '')) === '' ? ''
             : '<span class="err">unconfirmed</span>' ?></td>
     <td><?= h((string)$user['email']) ?></td>
+    <td><?= h($signupLabels[(int)$user['id']] ?? 'Unknown') ?></td>
     <td><?= h(strtoupper((string)$user['status'])) ?></td>
     <td><?= (int)$user['domain_count'] ?></td>
     <td><?= h(format_date((string)$user['created_at'])) ?></td>
