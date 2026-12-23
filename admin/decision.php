@@ -230,6 +230,13 @@ foreach ($ids as $id) {
         (string)$domain['name'] . ': ' . $wasStatus . ' -> ' . $newStatus
             . ($note === '' ? '' : ' | note: ' . $note)
     );
+    if ($newStatus === 'suspended' && $wasStatus !== 'suspended' && function_exists('spamlist_on_domain_suspended')) {
+        spamlist_on_domain_suspended(
+            $id,
+            $note !== '' ? $note : 'Suspended by an administrator.',
+            'admin:' . (string)($admin['username'] ?? 'admin')
+        );
+    }
 
     // Rejected applications are not kept: remove the row and its local records after the applicant has
     // been notified. A name that was active is cleaned up at the provider as far as possible.

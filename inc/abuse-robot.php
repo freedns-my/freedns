@@ -121,6 +121,9 @@ function abuse_robot_suspend_domain(int $domainId, string $reason): bool
             [mb_substr($reason, 0, 250), $domainId]
         );
         log_action('abuse_robot_domain_suspended', 'domain', $domainId, $name . ': ' . $reason);
+        if (function_exists('spamlist_on_domain_suspended')) {
+            spamlist_on_domain_suspended($domainId, $reason, 'robot');
+        }
 
         return true;
     } catch (Throwable $e) {

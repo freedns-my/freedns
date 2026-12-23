@@ -114,6 +114,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             }
             log_action('merchant_updated', 'user', $id, $merchant['username'] . ': status=' . $status
                 . ', api_rate_limit=' . ($limit === null ? 'default' : (string)$limit) . ' by ' . $who);
+            if ($status === 'suspended' && function_exists('spamlist_on_user_suspended')) {
+                spamlist_on_user_suspended(
+                    $id,
+                    $zh ? '商户账号已被管理员暂停' : 'Merchant account suspended by the operator',
+                    'admin:' . $who
+                );
+            }
             flash($zh ? '商户账号已更新。' : 'Merchant account updated.', 'ok');
             redirect('merchants.php');
         }

@@ -278,6 +278,13 @@ function abuse_scan_autoban(int $domainId, string $name, int $score, string $rea
     if (function_exists('log_action')) {
         log_action('abuse_autoban', 'domain', $domainId, $name . ' suspended: score ' . $score . ' (' . $reasons . ')');
     }
+    if (function_exists('spamlist_on_domain_suspended')) {
+        spamlist_on_domain_suspended(
+            $domainId,
+            'abuse scan: score ' . $score . ' (' . mb_substr($reasons, 0, 120) . ')',
+            'auto:abuse-scanner'
+        );
+    }
 
     return true;
 }

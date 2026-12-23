@@ -1253,3 +1253,32 @@ Without a client id and secret the button stays hidden and no callback can be st
 Zerexa has not issued an OAuth client for freedns.my; the live deployment keeps `zerexa_login_enabled=0`,
 no client id/secret, hides every sign-in entry, and preserves the complete configuration page and flow for
 when those credentials are issued.
+
+## 18. SpamList reporting for suspensions
+
+When an operator or an abuse system suspends an account or a domain, the affected target is also
+submitted to **SpamList** (`POST https://spamlist.my/api/v1/abuse`, see `inc/spamlist.php`):
+
+* **Account suspended** (`admin/users.php` suspend/save, merchant suspend, automatic account ban):
+  submits the account's e-mail address **and every non-deleted domain it owns**.
+* **Domain suspended** (`admin/decision.php`, `admin/edit.php`, `admin/abuse-scan.php`, the abuse
+  scanner and the abuse robot): submits that domain.
+* Expiry suspensions (`renewal.php`), self-closed accounts (`close.php`) and ordinary edits do not
+  report anything; those are not abuse decisions.
+
+Setup on an existing installation:
+
+1. Import `upgrade-spamlist.sql` (creates `spamlist_uploads`; the base `schema.sql` also includes it).
+2. In the `settings` table set `spamlist_enabled=1`, `spamlist_api_key` to the SpamList API key
+   (the key is intentionally **not** stored in the repository), `spamlist_api_url` to
+   `https://spamlist.my/api/v1/abuse` and optionally `spamlist_timeout` (default 8 seconds).
+
+Details:
+
+* Each target is submitted once with an `Idempotency-Key`. Successful uploads are recorded in
+  `spamlist_uploads`; a later suspension of the same target is skipped. A failed row is retried the
+  next time the same account/domain is suspended (failed uploads never block the local suspension).
+* SpamList is pre-moderated: a submitted report starts **unreviewed** and its entity stays **pending**
+  until a SpamList moderator confirms it. Confirmation is intentionally not automated here.
+* Audit actions: `spamlist_report` / `spamlist_report_failed`; the upload table stores the SpamList
+  report and entity ids, HTTP status and any error for follow-up.

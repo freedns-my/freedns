@@ -153,6 +153,9 @@ function account_ban_user(int $userId, string $reason, string $actor = 'robot'):
         $out['errors'][] = 'blocklist: ' . $e->getMessage();
     }
 
+    if (function_exists('spamlist_on_user_suspended')) {
+        $out['spamlist'] = spamlist_on_user_suspended($userId, $reason, 'robot:' . $actor);
+    }
     $out['ok'] = true;
     return $out;
 }

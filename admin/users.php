@@ -125,6 +125,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         (string)$user['username'] . ' -> ' . $username . ' <' . $email . '>, status ' . $status
                             . ($emailChanged ? ' (e-mail changed)' : '')
                     );
+                    if ($status === 'suspended' && function_exists('spamlist_on_user_suspended')) {
+                        spamlist_on_user_suspended(
+                            $id,
+                            (string)($storedBanReason ?? 'Suspended by an administrator.'),
+                            'admin:' . (string)($admin['username'] ?? 'admin')
+                        );
+                    }
                     flash('The account has been saved.' . $note, 'ok');
                     redirect('users.php?edit=' . $id);
                 }
@@ -222,6 +229,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         db_query("UPDATE users SET status = 'suspended' WHERE id = ?", [$target]);
                     }
                     log_action('user_suspend', 'user', $target, $name . ' -> suspended: ' . $stored);
+                    if (function_exists('spamlist_on_user_suspended')) {
+                        spamlist_on_user_suspended($target, $stored, 'admin:' . (string)($admin['username'] ?? 'admin'));
+                    }
                 } else {
                     if (users_ban_reason_column()) {
                         db_query("UPDATE users SET status = 'active', ban_reason = NULL WHERE id = ?", [$target]);

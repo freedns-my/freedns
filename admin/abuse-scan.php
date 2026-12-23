@@ -105,6 +105,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 db_query('UPDATE abuse_scan SET handled = ?, handled_at = NOW(), handled_by = ? WHERE domain_id = ?',
                     [$handled, (string)$admin['username'], $id]);
                 log_action('abuse_' . $handled, 'domain', $id, (string)$row['name'] . ' by ' . (string)$admin['username']);
+                if ($handled === 'suspended' && function_exists('spamlist_on_domain_suspended')) {
+                    spamlist_on_domain_suspended(
+                        $id,
+                        'abuse scan: suspended by ' . (string)$admin['username'],
+                        'admin:' . (string)$admin['username']
+                    );
+                }
                 $done++;
             }
             flash($L($done . ' name(s) handled as ' . $action . '.', '已处理 ' . $done . ' 个：' . $action . '。'), 'ok');

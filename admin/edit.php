@@ -258,6 +258,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canEdit) {
                         . ($recordsDirty ? ' (records: ' . count($cleanRecords) . ')' : '')
                 );
             }
+            if ($newStatus === 'suspended' && $oldStatus !== 'suspended' && function_exists('spamlist_on_domain_suspended')) {
+                $spamReason = trim((string)($field['admin_note'] ?? ''));
+                spamlist_on_domain_suspended(
+                    $id,
+                    $spamReason !== '' ? $spamReason : 'Suspended by an administrator.',
+                    'admin:' . (string)($admin['username'] ?? 'admin')
+                );
+            }
 
             if ($newStatus === 'rejected') {
                 domain_reject_delete($id, 'admin:' . (string)$admin['username']);

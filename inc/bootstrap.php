@@ -196,6 +196,7 @@ if (isset($_SERVER['SCRIPT_NAME'])
 }
 require_once FD_INC . '/account-ban.php';
 require_once FD_INC . '/abuse-robot.php';
+require_once FD_INC . '/spamlist.php';
 require_once FD_INC . '/welcome-vouchers.php';
 
 /*
