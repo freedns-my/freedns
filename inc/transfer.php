@@ -12,6 +12,7 @@ declare(strict_types=1);
  */
 
 const FD_TRANSFER_HOURS = 72;
+const FD_TRANSFER_MIN_AGE_DAYS = 30;
 
 function transfer_table_ready(): bool
 {
@@ -39,6 +40,41 @@ function transfer_enabled(): bool
 function transfer_suffix_ok(string $zoneName): bool
 {
     return publish_provider($zoneName) === 'dnshe';
+}
+
+/** Short localized message for the transfer page (zh/zh-hant use Chinese; others English). */
+function transfer_localized(string $zh, string $en): string
+{
+    return function_exists('is_zh') && is_zh() ? $zh : $en;
+}
+
+/** When the name was registered: use the approval date, falling back to the request date. */
+function transfer_registered_at(array $domain): string
+{
+    $decided = trim((string)($domain['decided_at'] ?? ''));
+
+    return $decided !== '' ? $decided : trim((string)($domain['created_at'] ?? ''));
+}
+
+/** Whole days since registration; 0 when the date is missing or invalid. */
+function transfer_age_days(array $domain): int
+{
+    $at = transfer_registered_at($domain);
+    $ts = $at === '' ? false : strtotime($at);
+    if ($ts === false || $ts > time()) {
+        return 0;
+    }
+
+    return (int)floor((time() - $ts) / 86400);
+}
+
+/** DNSHE transfer-out eligibility: DNSHE suffix, active, registered >30 days, no running ticket. */
+function transfer_dnshe_eligible(array $domain): bool
+{
+    return transfer_suffix_ok((string)($domain['zone'] ?? ''))
+        && (string)($domain['status'] ?? '') === 'active'
+        && transfer_age_days($domain) >= FD_TRANSFER_MIN_AGE_DAYS
+        && transfer_active_for_domain((int)($domain['id'] ?? 0)) === null;
 }
 
 function transfer_by_id(int $id): ?array
@@ -166,6 +202,13 @@ function transfer_create(array $domain, array $user, string $recipientName, stri
     if ((string)$domain['status'] !== 'active') {
         return ['ok' => false, 'error' => t('val.transfer_not_active')];
     }
+    if (transfer_age_days($domain) < FD_TRANSFER_MIN_AGE_DAYS) {
+        return ['ok' => false, 'error' => transfer_localized(
+            '域名注册需超过 30 天才能申请 DNSHE 转出工单（当前仅注册 ' . transfer_age_days($domain) . ' 天）。',
+            'The name must have been registered for more than 30 days to open a DNSHE transfer ticket (currently '
+                . transfer_age_days($domain) . ' day(s) old).'
+        )];
+    }
     if (transfer_active_for_domain((int)$domain['id']) !== null) {
         return ['ok' => false, 'error' => t('val.transfer_pending')];
     }
@@ -203,6 +246,112 @@ function transfer_create(array $domain, array $user, string $recipientName, stri
     }
 
     return ['ok' => true, 'error' => '', 'id' => $id];
+}
+
+/**
+ * PUSH a name to another existing FreeDNS account. This is immediate and has no registration-age or
+ * suffix restriction. The provider subdomain, records and delegation stay exactly where they are:
+ * ownership is the registrant e-mail on the domain row, so only that (and the holder name) changes.
+ *
+ * @return array{ok:bool, error:string, recipient_username:string, recipient_email:string}
+ */
+function transfer_push(array $domain, array $user, string $recipient): array
+{
+    $fail = static function (string $zh, string $en): array {
+        return ['ok' => false, 'error' => transfer_localized($zh, $en),
+            'recipient_username' => '', 'recipient_email' => ''];
+    };
+    $domainId  = (int)($domain['id'] ?? 0);
+    $recipient = trim($recipient);
+    if ($domainId <= 0) {
+        return $fail('找不到这个域名。', 'That name could not be found.');
+    }
+    if ($recipient === '') {
+        return $fail('请填写接收方的 FreeDNS 用户名或注册邮箱。',
+            "Enter the recipient's FreeDNS username or registered e-mail.");
+    }
+    if (!function_exists('users_table_ready') || !users_table_ready()) {
+        return $fail('账户功能暂时不可用，请稍后再试。', 'Accounts are unavailable right now; try again shortly.');
+    }
+
+    $key = strtolower($recipient);
+    try {
+        $target = db_one(
+            'SELECT * FROM users WHERE username_lower = ? OR email_lower = ? LIMIT 1',
+            [$key, $key]
+        );
+    } catch (Throwable $e) {
+        return $fail('PUSH 失败，请稍后再试。', 'The PUSH could not be completed; try again shortly.');
+    }
+    if ($target === null) {
+        return $fail('未找到该 FreeDNS 账户，请确认用户名或注册邮箱。',
+            'No FreeDNS account matches that username or registered e-mail.');
+    }
+    if ((int)$target['id'] === (int)($user['id'] ?? 0)
+        || strcasecmp((string)$target['email'], (string)($user['email'] ?? '')) === 0) {
+        return $fail('不能 PUSH 给自己的账户。', 'You cannot PUSH a name to your own account.');
+    }
+    if ((string)($target['status'] ?? '') !== 'active') {
+        return $fail('接收方账户尚未激活或已被停用。',
+            'The recipient account is not active (unverified or suspended).');
+    }
+
+    $pdo = db();
+    $fresh = null;
+    try {
+        $pdo->beginTransaction();
+        $fresh = db_one('SELECT * FROM domains WHERE id = ? FOR UPDATE', [$domainId]);
+        if ($fresh === null
+            || strcasecmp((string)$fresh['registrant_email'], (string)($user['email'] ?? '')) !== 0) {
+            $pdo->rollBack();
+            return $fail('该域名不属于你的账户。', 'That name does not belong to your account.');
+        }
+        if ((string)$fresh['status'] !== 'active') {
+            $pdo->rollBack();
+            return $fail('只有生效中的域名可以 PUSH。', 'Only an active name can be PUSHed.');
+        }
+        if (transfer_active_for_domain($domainId) !== null) {
+            $pdo->rollBack();
+            return $fail('该域名有进行中的转出工单，请先撤回或等待工单结束。',
+                'A transfer ticket is running for that name; withdraw or finish it first.');
+        }
+        $pendingChanges = 0;
+        try {
+            $pendingChanges = (int)db_value(
+                "SELECT COUNT(*) FROM change_requests WHERE domain_id = ? AND status = 'pending'",
+                [$domainId], 0
+            );
+        } catch (Throwable $e) {
+            $pendingChanges = 0;
+        }
+        if ($pendingChanges > 0) {
+            $pdo->rollBack();
+            return $fail('该域名有待处理的记录修改，请先处理后再 PUSH。',
+                'That name has a pending record change; finish it before PUSHing.');
+        }
+
+        db_query(
+            'UPDATE domains SET registrant_name = ?, registrant_email = ?, updated_at = NOW() WHERE id = ?',
+            [(string)$target['username'], (string)$target['email'], $domainId]
+        );
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        return $fail('PUSH 失败，请稍后再试。', 'The PUSH could not be completed; try again shortly.');
+    }
+
+    try {
+        log_action('domain_pushed', 'domain', $domainId,
+            (string)($fresh['name'] ?? ('#' . $domainId)) . ': ' . (string)($user['email'] ?? '')
+            . ' -> ' . (string)$target['email'] . ' (by ' . (string)($user['username'] ?? '') . ')');
+    } catch (Throwable $e) {
+        // Ownership already moved; the audit write must not turn that into a failure.
+    }
+
+    return ['ok' => true, 'error' => '', 'recipient_username' => (string)$target['username'],
+        'recipient_email' => (string)$target['email']];
 }
 
 /** The owner approves: the code he took from DNSHE is relayed to the recipient and the clock starts. */

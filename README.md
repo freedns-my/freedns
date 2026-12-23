@@ -608,10 +608,13 @@ that is *not* on the list is refused, so the option cannot be used to skip the o
 
 ---
 
-### Transferring a name (tickets)
+### Moving a name: DNSHE transfer ticket or PUSH
 
-A name under a **DNSHE** suffix cannot be deleted at DNSHE, so it changes hands through a transfer. The
-holder applies in the console (*Transfer a name*), the owner answers in the back office (**Tickets**):
+There are two ways to move a name (console → *Transfers*):
+
+**1. Transfer out to DNSHE (ticket).** A name under a **DNSHE** suffix cannot be deleted at DNSHE, so it
+changes hands through a transfer. Only active DNSHE-suffix names registered for **more than 30 days**
+can apply. The holder applies in the console, the owner answers in the back office (**Tickets**):
 
 1. console: pick one of your names, name the recipient (name + e-mail) and the reason → a ticket is opened
    and the registry is notified by mail;
@@ -628,6 +631,13 @@ the request-code page refuse changes), and a second transfer cannot be started. 
 open, so the operator can always repair something. Everything is logged (`transfer_opened`,
 `transfer_approved`, `transfer_completed`, `transfer_expired`, …) and the whole thread is kept in
 `transfer_messages`.
+
+**2. PUSH to another FreeDNS account (immediate).** Any active name can be PUSHed to another existing
+FreeDNS account (username or registered e-mail), with no 30-day or suffix restriction. The console form
+changes the registrant name and e-mail on the domain row immediately; the record set, NS delegation,
+provider subdomain and expiry date stay unchanged, and no ticket, DNSHE call or mail is involved. A name
+with a running transfer ticket or a pending record change cannot be PUSHed. PUSH is irreversible and is
+logged as `domain_pushed`.
 
 ## 8. Publishing the records
 

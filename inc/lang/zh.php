@@ -345,7 +345,7 @@ return [
     /* ---- 转让工单 ---- */
 
     'transfer.heading'        => '转让域名',
-    'transfer.intro'          => '由 DNSHE 提供解析的后缀下的域名，在 DNSHE 那边不能删除，只能通过转让换手：你在这里提交申请，注册局在 DNSHE 准备好转让码，接收方在 DNSHE 接受。注册局会在下面的工单里回复，每次回复都会发邮件。',
+'transfer.intro'          => '域名转移有两种方式：一是转出到 DNSHE（仅限 DNSHE 后缀、注册超过 30 天，需发起转出工单）；二是 PUSH 到其它 FreeDNS 账户（不限注册时间与后缀，立即生效）。',
     'transfer.ticket'         => '工单 #%s',
     'transfer.status_heading' => '状态',
     'transfer.status_open'    => '等待注册局处理',

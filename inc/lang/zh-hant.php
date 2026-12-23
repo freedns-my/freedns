@@ -325,9 +325,8 @@ $over = [
 
     /* ================================================================ 第 5 批：轉移工單 */
     'transfer.heading'        => '轉移網域',
-    'transfer.intro'          => '由 DNSHE 提供解析的後綴下的網域，在 DNSHE 那邊不能刪除，只能透過轉移換手：'
-        . '你在這裡提交申請，註冊局在 DNSHE 準備好轉移碼，接收方在 DNSHE 接受。註冊局會在下面的工單裡回覆，'
-        . '每次回覆都會發郵件。',
+'transfer.intro'          => '域名轉移有兩種方式：一是轉出到 DNSHE（僅限 DNSHE 後綴、註冊超過 30 天，需發起轉出工單）；'
+  . '二是 PUSH 到其它 FreeDNS 帳戶（不限註冊時間與後綴，立即生效）。',
     'transfer.ticket'         => '工單 #%s',
     'transfer.status_heading' => '狀態',
     'transfer.status_open'    => '等待註冊局處理',

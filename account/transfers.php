@@ -1,15 +1,18 @@
 <?php
 declare(strict_types=1);
 
-/** freedns.my - console: transfer requests (tickets) of this account. */
+/** freedns.my - console: transfer out to DNSHE (ticket) or PUSH to another FreeDNS account. */
 
 require dirname(__DIR__) . '/inc/bootstrap.php';
 
 $user   = require_user();
+$zh     = function_exists('is_zh') && is_zh();
 $errors = [];
 transfer_sweep();
 
 $action = (string)($_POST['action'] ?? '');
+$pushRecipient = trim((string)($_POST['recipient'] ?? ''));
+$pushDomainId  = (int)($_POST['domain_id'] ?? 0);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verify();
@@ -36,6 +39,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 redirect(url('account/transfers.php?id=' . (int)$result['id']));
             }
             $errors[] = $result['error'];
+        }
+    }
+
+    if ($action === 'push') {
+        $domain = null;
+        foreach (user_domains($user) as $candidate) {
+            if ((int)$candidate['id'] === (int)($_POST['domain_id'] ?? 0)) {
+                $domain = $candidate;
+                break;
+            }
+        }
+        if ($domain === null) {
+            $errors[] = $zh ? '该域名不属于你的账户。' : 'That name does not belong to your account.';
+        } else {
+            $result = transfer_push($domain, $user, trim((string)($_POST['recipient'] ?? '')));
+            if (!empty($result['ok'])) {
+                flash($zh
+                    ? '已 PUSH：' . (string)$domain['name'] . ' → ' . (string)$result['recipient_username'] . '，立即生效。'
+                    : 'PUSHed ' . (string)$domain['name'] . ' to ' . (string)$result['recipient_username'] . '; effective immediately.', 'ok');
+                redirect(url('account/transfers.php'));
+            }
+            $errors[] = (string)$result['error'];
         }
     }
 
@@ -104,12 +129,20 @@ $name    = $current === null ? '' : (string)db_value('SELECT name FROM domains W
     [(int)$current['domain_id']], '');
 $isRecipient = $current !== null && strcasecmp((string)$current['recipient_email'], (string)$user['email']) === 0;
 
-// Names of this account that may be transferred at all.
+// DNSHE ticket: only active names under a DNSHE suffix, registered over 30 days, without a ticket.
+// PUSH: any active name of this account; no age or suffix limit, blocked only by a running ticket
+// (or a pending record change, which would otherwise belong to the old owner).
+$ownedDomains = user_domains($user);
 $transferable = [];
-foreach (user_domains($user) as $candidate) {
-    if (transfer_suffix_ok((string)$candidate['zone']) && (string)$candidate['status'] === 'active'
-        && transfer_active_for_domain((int)$candidate['id']) === null) {
+$pushable     = [];
+foreach ($ownedDomains as $candidate) {
+    if (transfer_dnshe_eligible($candidate)) {
         $transferable[] = $candidate;
+    }
+    if ((string)$candidate['status'] === 'active'
+        && transfer_active_for_domain((int)$candidate['id']) === null
+        && (int)($candidate['change_count'] ?? 0) === 0) {
+        $pushable[] = $candidate;
     }
 }
 
@@ -118,7 +151,9 @@ if (function_exists('fd_console_preview_active') && fd_console_preview_active())
     echo fd_console_preview_page_head(t('transfer.heading'));
 }
 ?>
-<p><?= h(t('transfer.intro')) ?></p>
+<p><?= h($zh
+    ? '域名转移有两种方式：一是转出到 DNSHE（仅限 DNSHE 后缀、注册超过 30 天的域名，需发起转出工单）；二是 PUSH 到其它 FreeDNS 账户（不限注册时间与后缀，立即生效）。'
+    : 'There are two ways to move a name: transfer out to DNSHE (DNSHE suffixes only, registered for more than 30 days, through a ticket), or PUSH it to another FreeDNS account (no registration or suffix limit, effective immediately).') ?></p>
 <?= error_list($errors) ?>
 
 <?php if ($current !== null): ?>
@@ -212,11 +247,16 @@ if (function_exists('fd_console_preview_active') && fd_console_preview_active())
 </table>
 <?php endif; ?>
 
-<h2><?= h(t('transfer.new_heading')) ?></h2>
+<h2><?= h($zh ? '方式一：转出到 DNSHE（工单）' : 'Option 1: transfer out to DNSHE (ticket)') ?></h2>
+<p><?= h($zh
+    ? '仅支持 DNSHE 后缀，且域名必须已生效、注册超过 30 天，并且没有进行中的转出工单。注册局会在 DNSHE 发起转出，把转让码发给接收方；接收方需在 72 小时内在 DNSHE 接受，然后回来确认。'
+    : 'DNSHE suffixes only. The name must be active, registered for more than 30 days, and have no running transfer ticket. The registry opens the transfer at DNSHE and mails the code to the recipient, who has 72 hours to accept it there and confirm here.') ?></p>
 <?php if (!transfer_enabled()): ?>
 <p><?= h(t('transfer.off')) ?></p>
 <?php elseif ($transferable === []): ?>
-<p><?= h(t('transfer.nothing_to_transfer')) ?></p>
+<p><?= h($zh
+    ? '你名下没有符合条件的域名（需为 DNSHE 后缀、已生效、注册超过 30 天，且没有进行中的转出工单）。'
+    : 'You have no eligible name (DNSHE suffix, active, registered for more than 30 days, with no running transfer ticket).') ?></p>
 <?php else: ?>
 <p><?= h(t('transfer.new_intro')) ?></p>
 <form method="post" action="<?= h(url('account/transfers.php')) ?>">
@@ -237,6 +277,31 @@ if (function_exists('fd_console_preview_active') && fd_console_preview_active())
 <p><input type="submit" value="<?= h(t('transfer.submit')) ?>"></p>
 </form>
 <p class="hint"><?= h(t('transfer.hint')) ?></p>
+<?php endif; ?>
+
+<h2><?= h($zh ? '方式二：PUSH 到其它 FreeDNS 账户（立即生效）' : 'Option 2: PUSH to another FreeDNS account (immediate)') ?></h2>
+<p><?= h($zh
+    ? '不限后缀和注册时间（刚注册也可以）。填写对方的 FreeDNS 用户名或注册邮箱，提交后域名立即转到对方账户；解析记录、NS 委派和到期时间保持不变，且不可撤回。'
+    : 'No suffix or registration-age limit (a brand-new name is fine). Enter the FreeDNS username or registered e-mail of the recipient; ownership moves immediately. Records, NS delegation and expiry stay unchanged, and the PUSH cannot be undone.') ?></p>
+<?php if ($pushable === []): ?>
+<p><?= h($zh
+    ? '你名下没有可 PUSH 的已生效域名（有进行中的转出工单或待处理记录修改的域名需先处理）。'
+    : 'You have no active name that can be pushed (finish running tickets or pending record changes first).') ?></p>
+<?php else: ?>
+<form method="post" action="<?= h(url('account/transfers.php')) ?>" onsubmit="return confirm('<?= h($zh ? 'PUSH 后域名会立即转到对方账户，且不可撤回。确定继续？' : 'The name will move to the other account immediately and cannot be undone. Continue?') ?>')">
+<?= csrf_field() ?>
+<input type="hidden" name="action" value="push">
+<label for="push_domain_id"><?= h($zh ? '要 PUSH 的域名' : 'Name to PUSH') ?></label>
+<select id="push_domain_id" name="domain_id">
+  <?php foreach ($pushable as $candidate): ?>
+  <option value="<?= (int)$candidate['id'] ?>"<?= (int)$candidate['id'] === $pushDomainId ? ' selected' : '' ?>><?= h((string)$candidate['name']) ?></option>
+  <?php endforeach; ?>
+</select>
+<label for="push_recipient"><?= h($zh ? '接收方 FreeDNS 账户（用户名或注册邮箱）' : 'Recipient FreeDNS account (username or registered e-mail)') ?></label>
+<input type="text" id="push_recipient" name="recipient" maxlength="190" value="<?= h($pushRecipient) ?>" required>
+<p><input type="submit" value="<?= h($zh ? '立即 PUSH' : 'PUSH now') ?>"></p>
+</form>
+<p class="hint"><?= h($zh ? 'PUSH 不会发起工单、不经过 DNSHE，也不会改变域名的解析记录或 NS 委派。' : 'A PUSH opens no ticket, does not go through DNSHE, and does not change the records or NS delegation of the name.') ?></p>
 <?php endif; ?>
 <?php endif; ?>
 

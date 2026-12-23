@@ -405,7 +405,7 @@ return [
     /* ---- transfers ---- */
 
     'transfer.heading'        => 'Transfer a name',
-    'transfer.intro'          => 'A name under a suffix that is served by DNSHE cannot be deleted there, so it changes hands through a transfer: you apply here, the registry prepares the code at DNSHE, and the recipient accepts it there. The registry answers in the ticket below and mails every reply.',
+'transfer.intro'          => 'There are two ways to move a name: transfer out to DNSHE (DNSHE suffixes only, registered for more than 30 days, through a ticket), or PUSH it to another FreeDNS account (no registration or suffix limit, effective immediately).',
     'transfer.ticket'         => 'ticket #%s',
     'transfer.status_heading' => 'Status',
     'transfer.status_open'    => 'waiting for the registry',
