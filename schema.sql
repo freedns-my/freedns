@@ -476,6 +476,7 @@ CREATE TABLE IF NOT EXISTS spamlist_uploads (
   error_text       VARCHAR(500)    DEFAULT NULL,
   payload_json     MEDIUMTEXT      DEFAULT NULL,
   idempotency_key  VARCHAR(100)    DEFAULT NULL,
+  attempts         SMALLINT UNSIGNED NOT NULL DEFAULT 0,
   created_at       DATETIME        NOT NULL,
   updated_at       DATETIME        NOT NULL,
   PRIMARY KEY (id),

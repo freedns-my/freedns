@@ -377,26 +377,201 @@ function spamlist_upload_target(string $type, string $value, string $reason, arr
 }
 
 /**
- * A domain was suspended. Submit that domain to SpamList. Never throws.
+ * Queue one target for the background worker. This only touches the local database and is
+ * deliberately network-free so an admin suspend never waits on the slow SpamList API.
  *
- * @return array{ok:bool,submitted:int,skipped:int,failed:int}
+ * @return array{ok:bool,skipped:bool,error:string,id:int,status:string}
+ */
+function spamlist_enqueue_target(string $type, string $value, string $reason, array $ctx = []): array
+{
+    $type  = strtolower($type);
+    $value = spamlist_norm_target($type, $value);
+    $out   = ['ok' => false, 'skipped' => false, 'error' => '', 'id' => 0, 'status' => ''];
+    if (!in_array($type, ['email', 'domain'], true) || $value === '') {
+        $out['error'] = 'invalid target';
+        return $out;
+    }
+    if (!spamlist_enabled()) {
+        $out['skipped'] = true;
+        $out['error'] = 'SpamList integration is off';
+        return $out;
+    }
+    if (!spamlist_uploads_ready()) {
+        $out['error'] = 'spamlist_uploads table is missing';
+        return $out;
+    }
+
+    $hash       = spamlist_target_hash($type, $value);
+    $sourceType = (string)($ctx['source_type'] ?? '');
+    if (!in_array($sourceType, ['user', 'domain'], true)) {
+        $sourceType = 'spamlist';
+    }
+    $sourceId = (int)($ctx['source_id'] ?? 0);
+    try {
+        $existing = db_one('SELECT * FROM spamlist_uploads WHERE target_hash = ? LIMIT 1', [$hash]);
+        if ($existing !== null) {
+            $status = (string)$existing['status'];
+            if (in_array($status, ['submitted', 'replayed', 'queued'], true)) {
+                $out['ok'] = true;
+                $out['skipped'] = true;
+                $out['id'] = (int)$existing['id'];
+                $out['status'] = $status;
+                return $out;
+            }
+            // A previous attempt failed (or was left pending): retry it with the exact
+            // stored payload and Idempotency-Key so a timed-out-but-accepted report replays.
+            $payload = json_decode((string)($existing['payload_json'] ?? ''), true);
+            $idem    = (string)($existing['idempotency_key'] ?? '');
+            if (!is_array($payload) || $payload === [] || $idem === '') {
+                $payload = spamlist_build_report($type, $value, $reason, $ctx);
+                $idem    = spamlist_idempotency_key($type, $value, spamlist_clean_reason($reason));
+            }
+            $payloadJson = (string)json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            db_query(
+                "UPDATE spamlist_uploads
+                    SET status = 'queued', source_type = ?, source_id = ?, report_public_id = NULL,
+                        entity_public_id = NULL, http_status = 0, error_text = NULL,
+                        payload_json = ?, idempotency_key = ?, attempts = 0, updated_at = NOW()
+                  WHERE id = ?",
+                [$sourceType, $sourceId > 0 ? $sourceId : null, $payloadJson, $idem, (int)$existing['id']]
+            );
+            $out['ok'] = true;
+            $out['id'] = (int)$existing['id'];
+            $out['status'] = 'queued';
+            return $out;
+        }
+
+        $payload     = spamlist_build_report($type, $value, $reason, $ctx);
+        $idem        = spamlist_idempotency_key($type, $value, spamlist_clean_reason($reason));
+        $payloadJson = (string)json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        db_query(
+            "INSERT INTO spamlist_uploads
+                (target_type, target_value, target_hash, source_type, source_id, http_status, status,
+                 error_text, payload_json, idempotency_key, attempts, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, 0, 'queued', NULL, ?, ?, 0, NOW(), NOW())",
+            [$type, $value, $hash, $sourceType, $sourceId > 0 ? $sourceId : null, $payloadJson, $idem]
+        );
+        $out['ok'] = true;
+        $out['id'] = (int)db()->lastInsertId();
+        $out['status'] = 'queued';
+    } catch (Throwable $e) {
+        $out['error'] = $e->getMessage();
+    }
+
+    return $out;
+}
+
+/**
+ * Background queue worker: submit queued rows (and retry failed rows after a short delay,
+ * up to five attempts). Safe to run from cron; the CLI entry point takes a lock.
+ *
+ * @return array{processed:int,submitted:int,failed:int}
+ */
+function spamlist_process_queue(int $limit = 10): array
+{
+    $out = ['processed' => 0, 'submitted' => 0, 'failed' => 0];
+    if (!spamlist_enabled() || !spamlist_uploads_ready()) {
+        return $out;
+    }
+    $limit = max(1, min(50, $limit));
+    $rows = db_all(
+        "SELECT * FROM spamlist_uploads
+          WHERE status = 'queued'
+             OR (status = 'failed' AND attempts < 5 AND updated_at < DATE_SUB(NOW(), INTERVAL 2 MINUTE))
+          ORDER BY id ASC LIMIT " . $limit
+    );
+    foreach ($rows as $row) {
+        $out['processed']++;
+        $type  = (string)$row['target_type'];
+        $value = (string)$row['target_value'];
+        $id    = (int)$row['id'];
+        $sourceType = in_array((string)$row['source_type'], ['user', 'domain'], true)
+            ? (string)$row['source_type'] : 'spamlist';
+        $sourceId = (int)($row['source_id'] ?? 0);
+        $attempts = (int)($row['attempts'] ?? 0) + 1;
+        try {
+            $payload = json_decode((string)($row['payload_json'] ?? ''), true);
+            $idem    = (string)($row['idempotency_key'] ?? '');
+            if (!is_array($payload) || $payload === [] || $idem === '') {
+                $fallback = 'Suspended by the FreeDNS administrator.';
+                $payload  = spamlist_build_report($type, $value, $fallback, []);
+                $idem     = spamlist_idempotency_key($type, $value, $fallback);
+                db_query(
+                    'UPDATE spamlist_uploads SET payload_json = ?, idempotency_key = ?, updated_at = NOW() WHERE id = ?',
+                    [(string)json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $idem, $id]
+                );
+            }
+            $res = spamlist_http_post($payload, $idem);
+            if (!empty($res['ok'])) {
+                $reportId = (string)($res['json']['id'] ?? '');
+                $entityId = (string)($res['json']['target']['entity_id'] ?? '');
+                db_query(
+                    "UPDATE spamlist_uploads
+                        SET status = 'submitted', report_public_id = ?, entity_public_id = ?,
+                            http_status = ?, error_text = NULL, attempts = ?, updated_at = NOW()
+                      WHERE id = ?",
+                    [$reportId, $entityId, (int)$res['http'], $attempts, $id]
+                );
+                try {
+                    log_action('spamlist_report', $sourceType, $sourceId > 0 ? $sourceId : null,
+                        'SpamList ' . $type . ' ' . $value . ' => report ' . $reportId . ' (pending review)');
+                } catch (Throwable $e) {
+                    // logging must never abort the queue
+                }
+                $out['submitted']++;
+            } else {
+                $err = (string)$res['error'];
+                db_query(
+                    "UPDATE spamlist_uploads
+                        SET status = 'failed', http_status = ?, error_text = ?, attempts = ?, updated_at = NOW()
+                      WHERE id = ?",
+                    [(int)$res['http'], mb_substr($err, 0, 500, 'UTF-8'), $attempts, $id]
+                );
+                try {
+                    log_action('spamlist_report_failed', $sourceType, $sourceId > 0 ? $sourceId : null,
+                        'SpamList ' . $type . ' ' . $value . ' => FAILED: ' . $err);
+                } catch (Throwable $e) {
+                    // logging must never abort the queue
+                }
+                $out['failed']++;
+            }
+        } catch (Throwable $e) {
+            $out['failed']++;
+            try {
+                db_query(
+                    "UPDATE spamlist_uploads SET status = 'failed', error_text = ?, attempts = ?, updated_at = NOW() WHERE id = ?",
+                    [mb_substr($e->getMessage(), 0, 500, 'UTF-8'), $attempts, $id]
+                );
+            } catch (Throwable $ignored) {
+                // keep draining the rest of the queue
+            }
+        }
+    }
+
+    return $out;
+}
+
+/**
+ * A domain was suspended. Queue that domain for SpamList. Never throws.
+ *
+ * @return array{ok:bool,queued:int,skipped:int,failed:int}
  */
 function spamlist_on_domain_suspended(int $domainId, string $reason = '', string $actor = 'admin'): array
 {
-    $summary = ['ok' => false, 'submitted' => 0, 'skipped' => 0, 'failed' => 0];
+    $summary = ['ok' => false, 'queued' => 0, 'skipped' => 0, 'failed' => 0];
     try {
         $domain = db_one('SELECT * FROM domains WHERE id = ? LIMIT 1', [$domainId]);
         if ($domain === null) {
             return $summary;
         }
-        $res = spamlist_upload_target('domain', (string)$domain['name'], $reason, [
+        $res = spamlist_enqueue_target('domain', (string)$domain['name'], $reason, [
             'actor' => $actor, 'source_type' => 'domain', 'source_id' => $domainId,
             'zone' => (string)($domain['zone'] ?? ''),
         ]);
         if ($res['skipped']) {
             $summary['skipped']++;
         } elseif ($res['ok']) {
-            $summary['submitted']++;
+            $summary['queued']++;
         } else {
             $summary['failed']++;
         }
@@ -409,15 +584,15 @@ function spamlist_on_domain_suspended(int $domainId, string $reason = '', string
 }
 
 /**
- * An account was suspended. Submit the account e-mail; with $includeDomains also submit every
+ * An account was suspended. Queue the account e-mail; with $includeDomains also queue every
  * non-deleted domain it owns (used when an automatic ban cascades to the domains). Never throws.
  *
- * @return array{ok:bool,submitted:int,skipped:int,failed:int}
+ * @return array{ok:bool,queued:int,skipped:int,failed:int}
  */
 function spamlist_on_user_suspended(int $userId, string $reason = '', string $actor = 'admin',
     bool $includeDomains = false): array
 {
-    $summary = ['ok' => false, 'submitted' => 0, 'skipped' => 0, 'failed' => 0];
+    $summary = ['ok' => false, 'queued' => 0, 'skipped' => 0, 'failed' => 0];
     try {
         $user = db_one('SELECT * FROM users WHERE id = ? LIMIT 1', [$userId]);
         if ($user === null) {
@@ -425,14 +600,14 @@ function spamlist_on_user_suspended(int $userId, string $reason = '', string $ac
         }
         $email = spamlist_norm_target('email', (string)($user['email'] ?? ''));
         if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) !== false) {
-            $res = spamlist_upload_target('email', $email, $reason, [
+            $res = spamlist_enqueue_target('email', $email, $reason, [
                 'actor' => $actor, 'source_type' => 'user', 'source_id' => $userId,
                 'username' => (string)($user['username'] ?? ''),
             ]);
             if ($res['skipped']) {
                 $summary['skipped']++;
             } elseif ($res['ok']) {
-                $summary['submitted']++;
+                $summary['queued']++;
             } else {
                 $summary['failed']++;
             }
@@ -444,14 +619,14 @@ function spamlist_on_user_suspended(int $userId, string $reason = '', string $ac
             [(string)($user['email'] ?? '')]
         ) : [];
         foreach ($domains as $domain) {
-            $res = spamlist_upload_target('domain', (string)$domain['name'], $reason, [
+            $res = spamlist_enqueue_target('domain', (string)$domain['name'], $reason, [
                 'actor' => $actor, 'source_type' => 'domain', 'source_id' => (int)$domain['id'],
                 'zone' => (string)($domain['zone'] ?? ''),
             ]);
             if ($res['skipped']) {
                 $summary['skipped']++;
             } elseif ($res['ok']) {
-                $summary['submitted']++;
+                $summary['queued']++;
             } else {
                 $summary['failed']++;
             }
