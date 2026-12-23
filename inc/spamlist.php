@@ -80,7 +80,7 @@ function spamlist_category_for_reason(string $reason): string
     if (str_contains($r, 'fraud')) {
         return 'fraud';
     }
-    if (str_contains($r, 'spam')) {
+    if (preg_match('/\bspam\b/i', $reason) === 1) {
         return 'spam';
     }
     if (str_contains($r, 'botnet') || str_contains($r, 'ddos') || str_contains($r, 'brute')
@@ -190,7 +190,7 @@ function spamlist_http_post(array $payload, string $idempotencyKey): array
     if (!is_string($json)) {
         return ['ok' => false, 'http' => 0, 'error' => 'Could not encode the report', 'body' => '', 'json' => null];
     }
-    $timeout = max(3, min(20, (int)setting('spamlist_timeout', '8')));
+    $timeout = max(3, min(60, (int)setting('spamlist_timeout', '20')));
     $ch = curl_init(spamlist_api_url());
     curl_setopt_array($ch, [
         CURLOPT_POST           => true,
@@ -207,6 +207,14 @@ function spamlist_http_post(array $payload, string $idempotencyKey): array
             'User-Agent: FreeDNS-Admin/1.0',
         ],
     ]);
+    // Optional loopback fast path for installations that host SpamList on the same server.
+    // It is only used when the origin certificate is readable, so TLS verification stays on.
+    $resolve = trim((string)setting('spamlist_resolve', ''));
+    $cafile  = trim((string)setting('spamlist_cafile', ''));
+    if ($resolve !== '' && $cafile !== '' && is_readable($cafile)) {
+        curl_setopt($ch, CURLOPT_RESOLVE, array_values(array_filter(array_map('trim', explode(',', $resolve)))));
+        curl_setopt($ch, CURLOPT_CAINFO, $cafile);
+    }
     $body   = curl_exec($ch);
     $errno  = curl_errno($ch);
     $error  = curl_error($ch);
@@ -240,7 +248,8 @@ function spamlist_http_post(array $payload, string $idempotencyKey): array
 
 /** Record one target's upload state (used for de-duplication and operator diagnostics). */
 function spamlist_save_upload(string $type, string $value, array $ctx, string $status,
-    string $reportId, string $entityId, int $httpStatus, string $errorText): void
+    string $reportId, string $entityId, int $httpStatus, string $errorText,
+    string $payloadJson = '', string $idempotencyKey = ''): void
 {
     if (!spamlist_uploads_ready()) {
         return;
@@ -250,18 +259,23 @@ function spamlist_save_upload(string $type, string $value, array $ctx, string $s
         db_query(
             'INSERT INTO spamlist_uploads
                 (target_type, target_value, target_hash, source_type, source_id, report_public_id,
-                 entity_public_id, http_status, status, error_text, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+                 entity_public_id, http_status, status, error_text, payload_json, idempotency_key,
+                 created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
              ON DUPLICATE KEY UPDATE
                 source_type = VALUES(source_type), source_id = VALUES(source_id),
                 report_public_id = VALUES(report_public_id), entity_public_id = VALUES(entity_public_id),
                 http_status = VALUES(http_status), status = VALUES(status),
-                error_text = VALUES(error_text), updated_at = NOW()',
+                error_text = VALUES(error_text),
+                payload_json = IF(VALUES(payload_json) = \'\', payload_json, VALUES(payload_json)),
+                idempotency_key = IF(VALUES(idempotency_key) = \'\', idempotency_key, VALUES(idempotency_key)),
+                updated_at = NOW()',
             [
                 $type, $value, spamlist_target_hash($type, $value),
                 (string)($ctx['source_type'] ?? ''), $sourceId > 0 ? $sourceId : null,
                 $reportId !== '' ? $reportId : null, $entityId !== '' ? $entityId : null,
                 $httpStatus, $status, $errorText !== '' ? mb_substr($errorText, 0, 500, 'UTF-8') : null,
+                $payloadJson !== '' ? $payloadJson : null, $idempotencyKey !== '' ? $idempotencyKey : null,
             ]
         );
     } catch (Throwable $e) {
@@ -290,6 +304,7 @@ function spamlist_upload_target(string $type, string $value, string $reason, arr
     }
 
     $hash = spamlist_target_hash($type, $value);
+    $existing = null;
     if (spamlist_uploads_ready()) {
         try {
             $existing = db_one('SELECT * FROM spamlist_uploads WHERE target_hash = ? LIMIT 1', [$hash]);
@@ -305,11 +320,29 @@ function spamlist_upload_target(string $type, string $value, string $reason, arr
         }
     }
 
+    // A previous attempt may have been accepted by SpamList even though its response timed
+    // out here. Re-use the exact payload and Idempotency-Key of that failed row so a retry
+    // replays the existing report instead of creating a second one.
+    $payload = null;
+    $idempotencyKey = '';
+    if ($existing !== null) {
+        $storedKey = (string)($existing['idempotency_key'] ?? '');
+        $storedPayload = json_decode((string)($existing['payload_json'] ?? ''), true);
+        if ($storedKey !== '' && is_array($storedPayload) && $storedPayload !== []) {
+            $payload = $storedPayload;
+            $idempotencyKey = $storedKey;
+        }
+    }
     $reason = spamlist_clean_reason($reason);
     try {
-        $payload = spamlist_build_report($type, $value, $reason, $ctx);
-        $res = spamlist_http_post($payload, spamlist_idempotency_key($type, $value, $reason));
+        if ($payload === null) {
+            $payload = spamlist_build_report($type, $value, $reason, $ctx);
+            $idempotencyKey = spamlist_idempotency_key($type, $value, $reason);
+        }
+        $payloadJson = (string)json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $res = spamlist_http_post($payload, $idempotencyKey);
     } catch (Throwable $e) {
+        $payloadJson = $payloadJson ?? '';
         $res = ['ok' => false, 'http' => 0, 'error' => $e->getMessage(), 'body' => '', 'json' => null];
     }
 
@@ -320,10 +353,10 @@ function spamlist_upload_target(string $type, string $value, string $reason, arr
         $out['ok'] = true;
         $out['report_id'] = $reportId;
         $out['entity_id'] = $entityId;
-        spamlist_save_upload($type, $value, $ctx, 'submitted', $reportId, $entityId, (int)$res['http'], '');
+        spamlist_save_upload($type, $value, $ctx, 'submitted', $reportId, $entityId, (int)$res['http'], '', $payloadJson, $idempotencyKey);
     } else {
         $out['error'] = (string)$res['error'];
-        spamlist_save_upload($type, $value, $ctx, 'failed', '', '', (int)$res['http'], $out['error']);
+        spamlist_save_upload($type, $value, $ctx, 'failed', '', '', (int)$res['http'], $out['error'], $payloadJson, $idempotencyKey);
     }
 
     try {
@@ -376,12 +409,13 @@ function spamlist_on_domain_suspended(int $domainId, string $reason = '', string
 }
 
 /**
- * An account was suspended. Submit the account e-mail and all of its non-deleted domains.
- * Never throws.
+ * An account was suspended. Submit the account e-mail; with $includeDomains also submit every
+ * non-deleted domain it owns (used when an automatic ban cascades to the domains). Never throws.
  *
  * @return array{ok:bool,submitted:int,skipped:int,failed:int}
  */
-function spamlist_on_user_suspended(int $userId, string $reason = '', string $actor = 'admin'): array
+function spamlist_on_user_suspended(int $userId, string $reason = '', string $actor = 'admin',
+    bool $includeDomains = false): array
 {
     $summary = ['ok' => false, 'submitted' => 0, 'skipped' => 0, 'failed' => 0];
     try {
@@ -403,12 +437,12 @@ function spamlist_on_user_suspended(int $userId, string $reason = '', string $ac
                 $summary['failed']++;
             }
         }
-        $domains = db_all(
+        $domains = $includeDomains ? db_all(
             "SELECT id, name, zone FROM domains
               WHERE LOWER(registrant_email) = LOWER(?) AND status NOT IN ('deleted', 'rejected')
               ORDER BY id ASC",
             [(string)($user['email'] ?? '')]
-        );
+        ) : [];
         foreach ($domains as $domain) {
             $res = spamlist_upload_target('domain', (string)$domain['name'], $reason, [
                 'actor' => $actor, 'source_type' => 'domain', 'source_id' => (int)$domain['id'],

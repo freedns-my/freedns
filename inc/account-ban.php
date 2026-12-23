@@ -26,6 +26,9 @@ function account_ban_user(int $userId, string $reason, string $actor = 'robot'):
         }
         $out['already'] = true;
         $out['ok'] = true;
+        if (function_exists('spamlist_on_user_suspended')) {
+            $out['spamlist'] = spamlist_on_user_suspended($userId, $reason, 'robot:' . $actor, true);
+        }
         return $out;
     }
 
@@ -154,7 +157,7 @@ function account_ban_user(int $userId, string $reason, string $actor = 'robot'):
     }
 
     if (function_exists('spamlist_on_user_suspended')) {
-        $out['spamlist'] = spamlist_on_user_suspended($userId, $reason, 'robot:' . $actor);
+        $out['spamlist'] = spamlist_on_user_suspended($userId, $reason, 'robot:' . $actor, true);
     }
     $out['ok'] = true;
     return $out;
