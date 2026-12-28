@@ -4,9 +4,10 @@ declare(strict_types=1);
 /** freedns.my - console: use my own name servers (delegation) for a name. */
 
 require dirname(__DIR__) . '/inc/bootstrap.php';
+require_once FD_INC . '/member-workspace.php';
+member_workspace_assets();
 
 $user   = require_user();
-$zh     = function_exists('is_zh') && is_zh();
 $errors = [];
 $action = (string)($_POST['action'] ?? '');
 
@@ -14,24 +15,17 @@ $action = (string)($_POST['action'] ?? '');
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verify();
 
-    $domain = null;
-    foreach (user_domains($user) as $candidate) {
-        if ((int)$candidate['id'] === (int)($_POST['domain_id'] ?? 0)) {
-            $domain = $candidate;
-        }
-    }
+    $domain = user_domain($user, (int)post_scalar($_POST['domain_id'] ?? 0));
 
     if ($domain === null) {
         $errors[] = t('val.ns_own');
     } elseif (function_exists('zone_dns_frozen') && zone_dns_frozen((string)$domain['zone'])) {
-        $errors[] = function_exists('is_zh') && is_zh()
-            ? '该后缀的解析已冻结，只能查看，不能修改名称服务器。'
-            : 'DNS is frozen for this suffix: name servers are view-only.';
+        $errors[] = t('member.frozen');
     } elseif ($action === 'clear') {
         $result = ns_clear($domain);
         if ($result['ok']) {
             flash(ns_cleared_message((string)$domain['zone']), 'ok');
-            redirect(url('account/nameservers.php?zone=' . urlencode((string)$domain['zone'])));
+            redirect(url('account/nameservers.php?zone=' . rawurlencode((string)$domain['zone']) . '&domain=' . (int)$domain['id']));
         }
         $errors[] = $result['error'];
     } elseif ($action === 'apply') {
@@ -45,178 +39,118 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $result = ns_apply($domain, $check['nameservers']);
             if ($result['ok']) {
                 flash(t('ns.applied'), 'ok');
-                redirect(url('account/nameservers.php?zone=' . urlencode((string)$domain['zone'])));
+                redirect(url('account/nameservers.php?zone=' . rawurlencode((string)$domain['zone']) . '&domain=' . (int)$domain['id']));
             }
             $errors[] = $result['error'];
         }
     }
 }
 
-/* ------------------------------------------------------------------ data */
+/* Ownership was checked above for the POST. For the picker we only need active
+ * names, not two correlated record/change counts for every domain the holder has. */
+$ready = ns_columns_ready();
 $eligible = [];
-foreach (user_domains($user) as $candidate) {
-    if ((string)$candidate['status'] === 'active' && ns_zone_allows((string)$candidate['zone'])
-        && !(function_exists('zone_dns_frozen') && zone_dns_frozen((string)$candidate['zone']))) {
-        $eligible[] = $candidate;
-    }
-}
-
 $zones = [];
-foreach ($eligible as $candidate) {
-    $zones[(string)$candidate['zone']] = true;
-}
-$zones = array_keys($zones);
-sort($zones);
-
-$zone = (string)($_GET['zone'] ?? '');
-if ($zone === '' && $zones !== []) {
-    $zone = $zones[0];
-}
-if ($zone !== '' && !in_array($zone, $zones, true)) {
-    $zone = $zones[0] ?? '';
-}
-
-$one = null;
-$wantId = (int)($_GET['domain'] ?? ($_GET['id'] ?? ($_POST['domain_id'] ?? 0)));
-if ($wantId > 0) {
-    foreach ($eligible as $candidate) {
-        if ((int)$candidate['id'] === $wantId) {
-            $one = $candidate;
-            $zone = (string)$candidate['zone'];
+$permissions = [];
+if ($ready) {
+    $candidates = db_all("SELECT id, name, zone, nameservers, delegated FROM domains
+        WHERE LOWER(registrant_email) = ? AND status = 'active' ORDER BY zone, name, id", [strtolower((string)$user['email'])]);
+    foreach ($candidates as $candidate) {
+        $zoneName = (string)$candidate['zone'];
+        if (!array_key_exists($zoneName, $permissions)) {
+            $permissions[$zoneName] = ns_zone_allows($zoneName) && !zone_dns_frozen($zoneName);
+        }
+        if ($permissions[$zoneName]) {
+            $eligible[(int)$candidate['id']] = $candidate;
+            $zones[$zoneName] = true;
         }
     }
 }
-
-$inZone = [];
-foreach ($eligible as $candidate) {
-    if ((string)$candidate['zone'] === $zone) {
-        $inZone[] = $candidate;
-    }
+$zone = post_scalar($_GET['zone'] ?? '');
+if (!isset($zones[$zone])) {
+    $zone = (string)(array_key_first($zones) ?? '');
 }
-
+$wantId = (int)post_scalar($_POST['domain_id'] ?? $_GET['domain'] ?? $_GET['id'] ?? '');
+$one = $eligible[$wantId] ?? null;
+if ($one !== null) {
+    $zone = (string)$one['zone'];
+}
+$pageUrl = url('account/nameservers.php?zone=' . rawurlencode($zone));
 page_header(t('ns.heading'));
 ?>
-<h1><?= h(t('ns.heading')) ?></h1>
-<p><?= h(t('ns.intro')) ?></p>
-<?= error_list($errors) ?>
-
-<?php if (!ns_columns_ready()): ?>
-
-<div class="msg error"><?= h(t('ns.no_table')) ?></div>
-
-<?php elseif ($eligible === []): ?>
-
-<p><?= h(t('ns.none')) ?></p>
-
-<?php else: ?>
-
-<?php /* ---------- step 1: pick the suffix ---------- */ ?>
-<h2><?= h($zh ? '一、选择后缀' : '1. Pick a suffix') ?></h2>
-<p class="small"><?= h($zh
-    ? '只有允许使用自有域名服务器的后缀会出现在这里。'
-    : 'Only suffixes that allow their own name servers appear here.') ?></p>
-<?php if (count($zones) > 1): ?>
-<p>
-<?php foreach ($zones as $z): ?>
-  <?php if ($z === $zone && $one === null): ?>
-    <strong><?= h($z) ?></strong>
+<div class="fd-workspace">
+  <header class="fd-work-head"><div><p class="fd-work-kicker">
+    <a href="<?= h(url('account/domains.php')) ?>"><?= h(t('account.my_domains')) ?></a></p>
+    <h1><?= h(t('ns.heading')) ?></h1>
+    <p class="fd-work-hint"><?= h(t('ns.intro')) ?></p>
+  </div></header>
+  <?= error_list($errors) ?>
+  <?php if (!$ready || $eligible === []): ?>
+  <div class="fd-work-empty"><p><?= h(t(!$ready ? 'ns.no_table' : 'ns.none')) ?></p></div>
   <?php else: ?>
-    <a href="<?= h(url('account/nameservers.php?zone=' . urlencode($z))) ?>"><?= h($z) ?></a>
-  <?php endif; ?>
-  <?php if ($z !== end($zones)): ?> &middot; <?php endif; ?>
-<?php endforeach; ?>
-</p>
-<?php else: ?>
-<p><code><?= h($zone) ?></code></p>
-<?php endif; ?>
-
-<?php if ($one === null): ?>
-
-  <?php /* ---------- step 2: the names in that suffix ---------- */ ?>
-  <h2><?= h($zh ? '二、选择域名' : '2. Pick a name') ?></h2>
-  <?php if ($inZone === []): ?>
-    <p class="small"><?= h($zh ? '这个后缀下没有可委派的域名。' : 'No delegable name under this suffix.') ?></p>
-  <?php else: ?>
-  <table>
-    <tr>
-      <th><?= h(t('ns.name')) ?></th>
-      <th><?= h(t('ns.state')) ?></th>
-      <th><?= h(t('ns.servers')) ?></th>
-      <th style="width:8em"></th>
-    </tr>
-    <?php foreach ($inZone as $candidate): ?>
-    <?php $servers = ns_of_domain($candidate); ?>
-    <?php $isDel = ns_domain_delegated((int)$candidate['id']); ?>
-    <tr>
-      <td><code><?= h((string)$candidate['name']) ?></code></td>
-      <td><?= $isDel
-          ? '<span class="ok">' . h(t('ns.state_delegated')) . '</span>'
-          : h(t('ns.state_here')) ?></td>
-      <td class="small"><?= $servers === [] ? '-' : h(implode(', ', $servers)) ?></td>
-      <td>
-        <a href="<?= h(url('account/nameservers.php?zone=' . urlencode($zone) . '&domain=' . (int)$candidate['id'])) ?>">
-          <?= h($zh ? '修改' : 'Change') ?>
-        </a>
-      </td>
-    </tr>
+  <section class="fd-work-panel" aria-labelledby="eligible-suffixes">
+    <h2 id="eligible-suffixes"><?= h(t('ns.zone')) ?></h2>
+    <nav class="fd-work-tabs" aria-labelledby="eligible-suffixes">
+    <?php foreach (array_keys($zones) as $name): ?>
+      <a href="<?= h(url('account/nameservers.php?zone=' . rawurlencode((string)$name))) ?>"<?= $name === $zone ? ' aria-current="true"' : '' ?>>
+        .<?= h((string)$name) ?></a>
     <?php endforeach; ?>
-  </table>
+    </nav>
+  </section>
+  <?php if ($one === null): ?>
+  <section class="fd-work-panel" aria-labelledby="eligible-domains">
+    <h2 id="eligible-domains"><?= h(t('account.my_domains')) ?> <code>.<?= h($zone) ?></code></h2>
+    <ul class="fd-ns-choices">
+      <?php foreach ($eligible as $candidate): if ($candidate['zone'] !== $zone) { continue; } ?>
+        <li><div><strong><bdi><?= h((string)$candidate['name']) ?></bdi></strong>
+          <p class="fd-work-hint"><?= h(t((int)$candidate['delegated'] === 1 ? 'ns.state_delegated' : 'ns.state_here')) ?></p>
+          <?php if ($stored = ns_of_domain($candidate)): ?><code><?= h(implode(', ', $stored)) ?></code><?php endif; ?>
+        </div>
+        <a class="btn btn-outline" href="<?= h($pageUrl . '&domain=' . (int)$candidate['id']) ?>">
+          <?= h(t('ns.open')) ?><span class="fd-visually-hidden"><?= h((string)$candidate['name']) ?></span>
+        </a></li>
+      <?php endforeach; ?>
+    </ul>
+  </section>
+  <?php else: ?>
+  <?php
+    $delegated = (int)$one['delegated'] === 1;
+    $current = ns_effective_of_domain($one);
+    $formServers = $errors !== [] && $action === 'apply' && is_array($_POST['ns'] ?? null)
+        ? array_map('post_scalar', array_slice(array_values($_POST['ns']), 0, 4)) : ns_of_domain($one);
+  ?>
+  <section class="fd-work-panel" aria-labelledby="custom-ns">
+    <p class="fd-work-kicker"><a href="<?= h($pageUrl) ?>">.<?= h($zone) ?></a></p>
+    <h2 id="custom-ns"><bdi><?= h((string)$one['name']) ?></bdi></h2>
+    <p class="vc-pill <?= $delegated ? 'vc-pill-warn' : 'vc-pill-ok' ?>"><?= h(t($delegated ? 'ns.state_delegated' : 'ns.state_here')) ?></p>
+    <h3><?= h(t('ns.servers')) ?></h3>
+    <?php if ($current === []): ?><p class="fd-work-hint"><?= h(t('member.ns_auto')) ?></p>
+    <?php else: ?><ul class="fd-work-hosts"><?php foreach ($current as $host): ?><li><code><?= h($host) ?></code></li><?php endforeach; ?></ul><?php endif; ?>
+    <form method="post" action="<?= h($pageUrl . '&domain=' . (int)$one['id']) ?>">
+      <?= csrf_field() ?><input type="hidden" name="action" value="apply">
+      <input type="hidden" name="domain_id" value="<?= (int)$one['id'] ?>">
+      <p class="fd-work-hint" id="ns-help"><?= h(t('ns.glue_hint')) ?></p>
+      <div class="fd-work-ns-fields">
+        <?php for ($i = 0; $i < 4; $i++): ?>
+          <label for="ns<?= $i ?>"><?= h(t('ns.server', (string)($i + 1))) ?>
+            <input type="text" id="ns<?= $i ?>" name="ns[]" value="<?= h((string)($formServers[$i] ?? '')) ?>" maxlength="190"
+                   autocomplete="off" spellcheck="false" aria-describedby="ns-help"<?= $i < 2 ? ' required' : '' ?>></label>
+        <?php endfor; ?>
+      </div>
+      <button type="submit" class="btn btn-primary"><?= h(t('ns.apply')) ?></button>
+    </form>
+    <?php if ($delegated): ?>
+    <form method="post" action="<?= h($pageUrl . '&domain=' . (int)$one['id']) ?>" class="fd-work-details">
+      <?= csrf_field() ?><input type="hidden" name="action" value="clear">
+      <input type="hidden" name="domain_id" value="<?= (int)$one['id'] ?>">
+      <p class="fd-work-hint"><?= h(ns_switch_warning_text((string)$one['zone'])) ?></p>
+      <button type="submit" class="btn btn-outline"><?= h(t('ns.clear')) ?></button>
+    </form>
+    <?php endif; ?>
+  </section>
   <?php endif; ?>
-
-<?php else: ?>
-
-  <?php /* ---------- step 3: edit one name ---------- */ ?>
-  <?php $servers = ns_of_domain($one); ?>
-  <?php $isDel = ns_domain_delegated((int)$one['id']); ?>
-
-  <h2><?= h($zh ? '二、修改 ' : '2. Change ') ?><code><?= h((string)$one['name']) ?></code></h2>
-  <p>
-    <a href="<?= h(url('account/nameservers.php?zone=' . urlencode($zone))) ?>">
-      <?= h($zh ? '← 返回域名列表' : '← Back to the list') ?>
-    </a>
-  </p>
-
-  <table>
-    <tr><th style="width:10em"><?= h(t('ns.state')) ?></th>
-        <td><?= $isDel
-            ? '<span class="ok">' . h(t('ns.state_delegated')) . '</span>'
-            : h(t('ns.state_here')) ?></td></tr>
-    <tr><th><?= h(t('ns.servers')) ?></th>
-        <td class="small"><?= $servers === [] ? '-' : h(implode(', ', $servers)) ?></td></tr>
-  </table>
-
-  <form method="post" action="<?= h(url('account/nameservers.php?zone=' . urlencode($zone))) ?>">
-    <?= csrf_field() ?>
-    <input type="hidden" name="action" value="apply">
-    <input type="hidden" name="domain_id" value="<?= (int)$one['id'] ?>">
-
-    <?php for ($i = 0; $i < 4; $i++): ?>
-      <label for="ns<?= $i ?>"><?= h(t('ns.server', (string)($i + 1))) ?></label>
-      <input type="text" id="ns<?= $i ?>" name="ns[]" maxlength="190"
-             value="<?= isset($servers[$i]) ? h((string)$servers[$i]) : '' ?>"
-             placeholder="<?= $i === 0 ? 'ns1.cloudflare.com' : '' ?>">
-    <?php endfor; ?>
-
-    <p class="hint"><?= h(t('ns.glue_hint')) ?></p>
-
-    <p><input type="submit" value="<?= h(t('ns.apply')) ?>"></p>
-  </form>
-
-  <?php if ($isDel): ?>
-  <form method="post" action="<?= h(url('account/nameservers.php?zone=' . urlencode($zone))) ?>">
-    <?= csrf_field() ?>
-    <input type="hidden" name="action" value="clear">
-    <input type="hidden" name="domain_id" value="<?= (int)$one['id'] ?>">
-    <p><input type="submit" value="<?= h(t('ns.clear')) ?>"></p>
-  </form>
+  <p class="fd-work-hint"><?= h(t('ns.note')) ?></p>
   <?php endif; ?>
-
-<?php endif; ?>
-
-<p class="hint"><?= h(t('ns.note')) ?></p>
-
-<?php endif; ?>
-
-<p><a href="<?= h(url('account/index.php')) ?>"><?= h(t('account.back_to_console')) ?></a></p>
-<?php
-page_footer();
+  <p><a href="<?= h(url('account/index.php')) ?>"><?= h(t('account.back_to_console')) ?></a></p>
+</div>
+<?php page_footer(); ?>
