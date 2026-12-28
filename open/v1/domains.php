@@ -93,9 +93,6 @@ if ($wanted !== '') {
     op_send(['ok' => true, 'domain' => $shape($domain)]);
 }
 
-$out = [];
-foreach (user_domains($user) as $domain) {
-    $out[] = $shape($domain);
-}
+$out = api_domains_of($user, true);
 
 op_send(['ok' => true, 'count' => count($out), 'domains' => $out]);

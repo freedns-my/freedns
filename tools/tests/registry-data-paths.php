@@ -118,7 +118,9 @@ function recordSet(string $group, int $count): array
 
 function counter(string $status): int
 {
-    $queries = ['Com_select' => "SHOW SESSION STATUS LIKE 'Com_select'", 'Com_insert' => "SHOW SESSION STATUS LIKE 'Com_insert'"];
+    $queries = ['Com_select' => "SHOW SESSION STATUS LIKE 'Com_select'", 'Com_insert' => "SHOW SESSION STATUS LIKE 'Com_insert'",
+        'Handler_read_next' => "SHOW SESSION STATUS LIKE 'Handler_read_next'",
+        'Handler_read_rnd_next' => "SHOW SESSION STATUS LIKE 'Handler_read_rnd_next'"];
     return (int)db_one($queries[$status])['Value'];
 }
 
@@ -429,3 +431,28 @@ check(mt_approve((int)$app['id'], $owner['email'])[0] && !mt_approve((int)$app['
 $assertMoved($market, $other);
 check(db_value('SELECT status FROM mt_listings WHERE id=?', [$listing['id']]) === 'closed', 'market listing not closed');
 echo "PUSH, accepted transfer, and marketplace: grants rotated without losing DNS records/delegation/provider refs.\n";
+
+
+// Representative owner index fixture: no vendor-specific sequence or timing assumptions.
+for ($batch = 0; $batch < 128; ++$batch) {
+    $params = [];
+    for ($i = 0; $i < 64; ++$i) {
+        $label = 'idx-' . ($batch * 64 + $i);
+        array_push($params, $label . '.example.test', $label, $label, 'person' . $i . '@example.test');
+    }
+    db_query("INSERT INTO domains(name,label,zone,status,request_code,registrant_name,registrant_email,created_at,updated_at)
+        VALUES " . implode(',', array_fill(0, 64, "(?,?,'example.test','active',?,'test',?,NOW(),NOW())")), $params);
+}
+db_query("ANALYZE TABLE domains")->fetchAll();
+$steps = static fn(): int => counter('Handler_read_next') + counter('Handler_read_rnd_next');
+$perfUser = ['email' => 'Person7@example.test'];
+$start = $steps();
+$legacyList = user_domains($perfUser);
+$oldReads = $steps() - $start;
+$start = $steps();
+$compact = api_domains_of($perfUser, true);
+$newReads = $steps() - $start;
+check(count($compact) === 128 && array_column($legacyList, 'name') === array_column($compact, 'name')
+    && $compact[0]['reserved'] === false, 'indexed lookup changed held-name results');
+printf("Large owner list: %d -> %d index/scan steps for %d names among 8,192 extra records.\n",
+    $oldReads, $newReads, count($compact));

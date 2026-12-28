@@ -157,7 +157,7 @@ function api_input(): array
 /** One name in the shape the API answers with (used by the list and by domain.create). */
 function api_domain_shape(array $domain): array
 {
-    // user_domains() already counts the records in its list query. For an individual
+    // The list query already counted the records. For an individual
     // domain, count at the database rather than loading and sorting the record contents.
     $records = (int)($domain['record_count'] ?? 0);
     if (!isset($domain['record_count'])) {
@@ -177,11 +177,33 @@ function api_domain_shape(array $domain): array
     ];
 }
 
-function api_domains_of(array $user): array
+function api_domains_of(array $user, bool $includeReserved = false): array
 {
+    $email = strtolower((string)($user['email'] ?? ''));
+    if ($email === '' || !users_table_ready()) {
+        return [];
+    }
+
+    // LOWER(column) alone scans every holder. On the stock utf8mb4_unicode_ci
+    // schema the first predicate uses idx_domain_email; on a case-sensitive
+    // installation it still matches mixed-case legacy email addresses. The
+    // second, binary check rejects accent-only or other collation equivalents.
+    // Do not count pending change requests: neither API exposes that number.
+    $domains = db_all(
+        "SELECT d.*, (SELECT COUNT(*) FROM records r WHERE r.domain_id = d.id) AS record_count
+           FROM domains d
+          WHERE d.registrant_email = CONVERT(? USING utf8mb4) COLLATE utf8mb4_unicode_ci
+            AND BINARY LOWER(d.registrant_email) = BINARY ?
+          ORDER BY FIELD(d.status, 'active', 'pending', 'suspended', 'rejected', 'deleted'), d.name",
+        [$email, $email]
+    );
     $out = [];
-    foreach (user_domains($user) as $domain) {
-        $out[] = api_domain_shape($domain);
+    foreach ($domains as $domain) {
+        $row = api_domain_shape($domain);
+        if ($includeReserved) {
+            $row['reserved'] = !empty($domain['reserved']);
+        }
+        $out[] = $row;
     }
 
     return $out;
