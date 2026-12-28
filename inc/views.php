@@ -1242,7 +1242,7 @@ function page_header(string $title): void
     // including when the next request is for an image or page on this same origin.
     $fdAccountMailPage = function_exists('fd_relative_request_path')
         && in_array(fd_relative_request_path(), ['/account/verify.php', '/account/reset.php', '/account/password.php'], true);
-    $fdPrivateEntry = $fdAccountMailPage || !empty($GLOBALS['FD_ADMIN_GATE_PROMPT'])
+    $fdPrivateEntry = $fdAccountMailPage || !empty($GLOBALS['FD_PRIVATE_PROVIDER_CALLBACK']) || !empty($GLOBALS['FD_ADMIN_GATE_PROMPT'])
         || (is_admin_area() && basename((string)($_SERVER['SCRIPT_NAME'] ?? '')) === 'login.php');
     if (!headers_sent()) {
         header('Content-Type: text/html; charset=utf-8');

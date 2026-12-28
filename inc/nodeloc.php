@@ -160,6 +160,7 @@ function nodeloc_begin(string $mode = 'login', ?int $linkUserId = null): void
     $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
 
     $_SESSION['FD_NODELOC'] = [
+        'actor'    => (int)(current_user()['id'] ?? 0),
         'state'    => $state,
         'verifier' => $verifier,
         'nonce'    => $nonce,
@@ -193,17 +194,11 @@ function nodeloc_callback(): array
         return ['ok' => false, 'error' => $message, 'mode' => 'login', 'link' => 0, 'profile' => []];
     };
 
-    $saved = $_SESSION['FD_NODELOC'] ?? null;
-    unset($_SESSION['FD_NODELOC']);
-
-    if (!is_array($saved) || (int)($saved['at'] ?? 0) < time() - 900) {
-        return $fail('The sign-in attempt expired. Please start again.');
+    $handoff = user_take_provider_handoff('FD_NODELOC', trim((string)($_GET['state'] ?? '')));
+    if ($handoff['saved'] === null) {
+        return $fail(t($handoff['error']));
     }
-
-    $state = trim((string)($_GET['state'] ?? ''));
-    if ($state === '' || !hash_equals((string)$saved['state'], $state)) {
-        return $fail('The state did not match. Please start again.');
-    }
+    $saved = $handoff['saved'];
     if (($_GET['error'] ?? '') !== '') {
         return $fail('NodeLoc answered: ' . (string)$_GET['error']);
     }

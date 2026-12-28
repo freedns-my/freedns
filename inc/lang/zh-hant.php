@@ -1208,6 +1208,9 @@ $over = [
     'val.star_not_found'      => '在儲存庫的 Star 列表裡還沒有找到你的 GitHub 帳號。請到儲存庫頁面點一下 Star，'
         . '稍等片刻再試。',
     /* Account access, verification and recovery. */
+    'authflow.handoff_expired' => '這次登入已逾時，請重新開始。',
+    'authflow.handoff_mismatch' => '請使用最近開啟的登入分頁，或重新開始。',
+    'authflow.handoff_changed' => '目前的帳號或登入驗證狀態已變更，請從控制台重新開始。',
     'authflow.workspace' => '帳號入口',
     'authflow.slogan' => '給你的網域一個家。',
     'authflow.workspace_intro' => '在控制台註冊網域、管理 DNS 記錄並查看申請進度。',

@@ -173,9 +173,45 @@ foreach (['user_sign_in', 'nodeloc_sign_in', 'vcci_sign_in', 'cfl_sign_in', 'zer
         && !isset($_SESSION['fd_totp_new']) && !isset($_SESSION['fd_totp_recovery_once'])
         && $_SESSION['after_user_login'] === '/account/security.php', "$establish starts a clean account-bound session");
 }
+// A stale tab can report an error without discarding the newer tab's intended handoff.
+$state = github_new_state();
+expect_test(!github_state_ok('different fixture tab') && github_state_ok($state) && !github_state_ok($state),
+    'Latest GitHub state is preserved for the matching tab and used once');
+$url = github_start_url('/zh/account/connections.php');
+expect_test(str_starts_with($url, 'https://github.com/login/oauth/authorize?') && github_return_target() === '/zh/account/connections.php',
+    'Local GitHub builder retains the chosen safe return path without contacting the provider');
+foreach (['nodeloc_callback' => 'FD_NODELOC', 'vcci_callback' => 'FD_VCCI',
+    'cfl_callback' => CFL_SESSION, 'zerexa_login_callback' => FD_ZEREXA_SESSION] as $callback => $sessionKey) {
+    $_SESSION[$sessionKey] = ['at' => time(), 'state' => 'current local handoff', 'mode' => 'link', 'user' => $id, 'actor' => $id];
+    $_GET = ['error' => 'access_denied', 'state' => 'earlier fixture tab'];
+    $stale = $callback();
+    expect_test(!$stale['ok'] && isset($_SESSION[$sessionKey]), "$callback leaves a newer tab intact");
+    $_GET['state'] = 'current local handoff';
+    $cancelled = $callback();
+    expect_test(!$cancelled['ok'] && str_contains($cancelled['error'], 'access_denied') && !isset($_SESSION[$sessionKey]), "$callback consumes voluntary cancellation without contacting a provider");
+    $_SESSION[$sessionKey] = ['at' => time(), 'state' => 'old identity handoff', 'mode' => 'link', 'user' => $id, 'actor' => $id];
+    user_logout();
+    expect_test(!isset($_SESSION[$sessionKey]), "$callback's previous account handoff is retired by sign-out");
+    user_establish_session($id);
+}
+$_GET = [];
+$_SESSION['after_user_login'] = '/zh/account/profile.php';
+expect_test(user_provider_login_return('/account/index.php') === '/zh/account/profile.php' && !isset($_SESSION['after_user_login']),
+    'Provider sign-in returns to the protected page once');
+expect_test(user_provider_local_target(url('account/connections.php')) === '/account/connections.php'
+    && user_provider_local_target('https://unrelated.example.invalid/path', '/account/index.php') === '/account/index.php',
+    'Configured same-site link destination is preserved; outside destinations use a local fallback');
 $syntheticSecret = totp_secret_new();
 expect_test(totp_user_enable($id, $syntheticSecret), 'Authenticator enrollment stored');
 expect_test(!totp_user_enable($id, totp_secret_new()), 'A second enrollment does not replace a configured factor');
+unset($GLOBALS['FD_CURRENT_USER']);
+$state = github_new_state();
+expect_test(!github_state_ok($state), 'Account linking requires the newly configured factor');
+$_SESSION['fd_totp_done_user'] = $id;
+$state = github_new_state();
+expect_test(github_state_ok($state), 'Account linking remains available after the configured factor passed');
+user_establish_session($id);
+expect_test(!isset($_SESSION['fd_totp_done_user']), 'New first-factor sign-in clears previous factor proof');
 $codes = totp_recovery_generate($id, 10, $syntheticSecret);
 expect_test(count($codes) === 10 && totp_recovery_remaining($id) === 10, 'Full set of recovery codes saved');
 expect_test(totp_recovery_generate($id, 10, 'different local fixture') === [] && totp_recovery_remaining($id) === 10, 'Failed replacement preserves prior generation');

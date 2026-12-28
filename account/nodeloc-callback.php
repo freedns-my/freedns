@@ -16,6 +16,7 @@ declare(strict_types=1);
  */
 
 require dirname(__DIR__) . '/inc/bootstrap.php';
+user_provider_callback_headers();
 
 fd_start_session();
 
@@ -77,7 +78,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
                     } else {
                         flash($zh ? '已用 NodeLoc 登录 ✓' : 'Signed in with NodeLoc.', 'ok');
                     }
-                    redirect(url('account/index.php'));
+                    redirect(user_provider_login_return(url('account/index.php')));
                 }
                 $error = (string)($login['error'] ?? 'Unknown error.');
             }

@@ -82,29 +82,16 @@ function github_new_state(): string
 {
     fd_start_session();
     $state = bin2hex(random_bytes(16));
-    $_SESSION[FD_GITHUB_SESSION] = ['state' => $state, 'at' => time()];
+    $actor = (int)(current_user()['id'] ?? 0);
+    $_SESSION[FD_GITHUB_SESSION] = ['state' => $state, 'at' => time(),
+        'mode' => $actor > 0 ? 'link' : 'login', 'actor' => $actor, 'user' => $actor];
 
     return $state;
 }
 
 function github_state_ok(string $state): bool
 {
-    // The bootstrap starts no session: open the existing one (and only an existing one, so visitors
-    // without a session cookie still get no cookie) before looking the security token up.
-    if (!user_session_available()) {
-        return false;
-    }
-
-    $saved = $_SESSION[FD_GITHUB_SESSION] ?? null;
-    if (!is_array($saved) || empty($saved['state'])) {
-        return false;
-    }
-    unset($_SESSION[FD_GITHUB_SESSION]);
-    if ((time() - (int)($saved['at'] ?? 0)) > 900) {
-        return false;
-    }
-
-    return hash_equals((string)$saved['state'], $state);
+    return user_take_provider_handoff(FD_GITHUB_SESSION, $state)['saved'] !== null;
 }
 
 /** "Sign in with GitHub" / "Link your GitHub account": the return address is kept in the session. */
@@ -113,7 +100,7 @@ function github_start_url(string $returnTo = ''): string
     fd_start_session();
     $state = github_new_state();
     if ($returnTo !== '') {
-        $_SESSION[FD_GITHUB_RETURN] = safe_relative_url($returnTo, url('account/index.php'));
+        $_SESSION[FD_GITHUB_RETURN] = user_provider_local_target($returnTo, url('account/index.php'));
     }
 
     return 'https://github.com/login/oauth/authorize?'
@@ -138,7 +125,7 @@ function github_return_target(): string
         unset($_SESSION[FD_GITHUB_RETURN]);
     }
 
-    return safe_relative_url($target, url('account/index.php'));
+    return user_provider_local_target($target, url('account/index.php'));
 }
 
 /** One call against the GitHub API. The timeout is optional; public reads may want a shorter one. */

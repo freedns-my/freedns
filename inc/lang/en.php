@@ -1324,6 +1324,9 @@ return [
     /* ---------------- user console (account/*.php) ---------------- */
 
     /* Account access, verification and recovery. */
+    'authflow.handoff_expired' => 'This sign-in attempt expired. Start a new one.',
+    'authflow.handoff_mismatch' => 'Use the latest sign-in tab, or start again.',
+    'authflow.handoff_changed' => 'Your account or sign-in verification changed. Start again from your console.',
     'authflow.workspace' => 'Account access',
     'authflow.slogan' => 'A home for your domain names.',
     'authflow.workspace_intro' => 'Register a name, manage DNS records and keep track of requests from your console.',

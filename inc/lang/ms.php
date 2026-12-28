@@ -492,6 +492,9 @@ return [
     'account.email_hint'      => 'Domain yang dimohon dengan alamat ini akan dipaparkan dalam konsol, dan pautan '
         . 'pengesahan dihantar ke alamat ini.',
     /* Account access, verification and recovery. */
+    'authflow.handoff_expired' => 'Percubaan log masuk ini telah tamat tempoh. Mulakan semula.',
+    'authflow.handoff_mismatch' => 'Gunakan tab log masuk yang terakhir dibuka atau mulakan semula.',
+    'authflow.handoff_changed' => 'Akaun atau pengesahan log masuk anda telah berubah. Mulakan semula dari konsol.',
     'authflow.workspace' => 'Akses akaun',
     'authflow.slogan' => 'Satu tempat untuk semua domain anda.',
     'authflow.workspace_intro' => 'Daftar domain, urus rekod DNS dan semak status permohonan dari konsol anda.',

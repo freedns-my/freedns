@@ -490,6 +490,9 @@ return [
     'val.mail_taken'       => 'このドメインにはすでにアドレス "%s" があります。',
     'val.mail_own'         => 'このドメインまたは転送はあなたのアカウントのものではありません。',
     /* Account access, verification and recovery. */
+    'authflow.handoff_expired' => 'ログインの有効期限が切れました。もう一度開始してください。',
+    'authflow.handoff_mismatch' => '最後に開いたログイン用タブを使うか、最初からやり直してください。',
+    'authflow.handoff_changed' => 'アカウントまたは本人確認の状態が変わりました。コンソールからやり直してください。',
     'authflow.workspace' => 'アカウント',
     'authflow.slogan' => 'あなたのドメインを、ひとつの場所に。',
     'authflow.workspace_intro' => 'コンソールからドメインを登録し、DNS レコードや申請状況を管理できます。',

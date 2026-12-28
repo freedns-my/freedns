@@ -499,6 +499,7 @@ function zerexa_login_begin(string $mode = 'login', ?int $linkUserId = null, str
     }
 
     $_SESSION[FD_ZEREXA_SESSION] = [
+        'actor'    => (int)(current_user()['id'] ?? 0),
         'state'    => $state,
         'verifier' => $verifier,
         'mode'     => $mode === 'link' ? 'link' : 'login',
@@ -533,20 +534,13 @@ function zerexa_login_callback(): array
         return ['ok' => false, 'error' => $message, 'mode' => 'login', 'link' => 0, 'profile' => [], 'raw' => []];
     };
 
-    $saved = $_SESSION[FD_ZEREXA_SESSION] ?? null;
-    unset($_SESSION[FD_ZEREXA_SESSION]);
-
-    if (!is_array($saved) || (int)($saved['at'] ?? 0) < time() - 900) {
-        return $fail('The sign-in attempt expired. Please start again.');
+    $handoff = user_take_provider_handoff(FD_ZEREXA_SESSION, trim((string)($_GET['state'] ?? '')));
+    if ($handoff['saved'] === null) {
+        return $fail(t($handoff['error']));
     }
-
+    $saved = $handoff['saved'];
     $mode = (string)($saved['mode'] ?? 'login') === 'link' ? 'link' : 'login';
     $link = (int)($saved['user'] ?? 0);
-
-    $state = trim((string)($_GET['state'] ?? ''));
-    if ($state === '' || !hash_equals((string)($saved['state'] ?? ''), $state)) {
-        return $fail('The state did not match. Please start again.');
-    }
     if (($_GET['error'] ?? '') !== '') {
         $detail = trim((string)($_GET['error_description'] ?? ''));
         $message = 'Zerexa answered: ' . (string)$_GET['error'];

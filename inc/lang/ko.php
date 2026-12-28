@@ -406,6 +406,9 @@ return [
     'account.email'           => '메일 주소',
     'account.email_hint'      => '이 메일 주소로 신청한 도메인이 콘솔에 표시되며, 확인 링크를 이 주소로 보냅니다.',
     /* Account access, verification and recovery. */
+    'authflow.handoff_expired' => '로그인 요청이 만료되었습니다. 다시 시작하세요.',
+    'authflow.handoff_mismatch' => '가장 최근에 연 로그인 탭을 사용하거나 다시 시작하세요.',
+    'authflow.handoff_changed' => '계정 또는 로그인 인증 상태가 바뀌었습니다. 콘솔에서 다시 시작하세요.',
     'authflow.workspace' => '계정 로그인',
     'authflow.slogan' => '내 도메인을 한곳에.',
     'authflow.workspace_intro' => '콘솔에서 도메인을 등록하고 DNS 레코드와 신청 현황을 관리하세요.',

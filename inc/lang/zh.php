@@ -1252,6 +1252,9 @@ return [
     /* ---------------- 用户控制台（account/*.php） ---------------- */
 
     /* Account access, verification and recovery. */
+    'authflow.handoff_expired' => '此次登录已过期，请重新开始。',
+    'authflow.handoff_mismatch' => '请使用最近打开的登录标签页，或重新开始。',
+    'authflow.handoff_changed' => '当前账号或登录验证状态已变化，请从控制台重新开始。',
     'authflow.workspace' => '账户入口',
     'authflow.slogan' => '给你的域名一个家。',
     'authflow.workspace_intro' => '注册域名、管理 DNS 记录、查看申请进度，都可以在控制台完成。',

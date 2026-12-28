@@ -521,6 +521,7 @@ function user_establish_session(int $userId): void
     if ($userId <= 0 || session_status() !== PHP_SESSION_ACTIVE || !session_regenerate_id(true)) {
         throw new RuntimeException('Could not establish the sign-in session.');
     }
+    user_clear_provider_handoffs();
     $_SESSION[FD_USER_SESSION] = $userId;
     $_SESSION['fd_csrf'] = bin2hex(random_bytes(32));
     // Preserve a safe return destination, but not another identity's factor/setup state.
@@ -531,9 +532,83 @@ function user_establish_session(int $userId): void
     unset($GLOBALS['FD_CURRENT_USER']);
 }
 
+/** Pending provider handoffs belong to the browser identity that began them, not the next sign-in. */
+function user_clear_provider_handoffs(): void
+{
+    // Stable session keys; optional providers need not be loaded to retire their pending state.
+    unset($_SESSION['fd_github'], $_SESSION['fd_github_return'], $_SESSION['FD_NODELOC'],
+        $_SESSION['FD_VCCI'], $_SESSION['FD_CLOUDFLARE'], $_SESSION[defined('FD_ZEREXA_SESSION') ? FD_ZEREXA_SESSION : 'FD_ZEREXA']);
+}
+
+/** Protect a callback query even on the 302 response that never renders a page. */
+function user_provider_callback_headers(): void
+{
+    if (isset($_GET['code']) || isset($_GET['state']) || isset($_GET['error']) || isset($_GET['error_description'])) {
+        $GLOBALS['FD_PRIVATE_PROVIDER_CALLBACK'] = true;
+        if (!headers_sent()) {
+            header('Referrer-Policy: no-referrer');
+            header('Cache-Control: no-store');
+            header('X-Robots-Tag: noindex');
+        }
+    }
+}
+
+/** Local URL helpers also support installations under a path, e.g. /registry/zh/account/. */
+function user_provider_local_target(string $target, string $fallback = ''): string
+{
+    $base = rtrim(app_base_url(), '/');
+    if ($base !== '' && str_starts_with($target, $base . '/')) {
+        $parts = parse_url($target);
+        $target = (string)($parts['path'] ?? '') . (isset($parts['query']) ? '?' . $parts['query'] : '');
+    }
+    return safe_relative_url($target, $fallback);
+}
+
+/** Consume the page that originally requested sign-in only after the account is authenticated. */
+function user_provider_login_return(string $fallback): string
+{
+    $next = user_provider_local_target((string)($_SESSION['after_user_login'] ?? ''), $fallback);
+    unset($_SESSION['after_user_login']);
+    return $next;
+}
+
+/**
+ * Accept the most recent matching local handoff once, before any provider call. An old browser
+ * tab cannot cancel a newer one. A link is specific to this active account and its second factor.
+ * Existing login-only records can finish anonymously; existing link records must name the owner.
+ *
+ * @return array{saved:?array,error:string}
+ */
+function user_take_provider_handoff(string $key, string $state): array
+{
+    if (!user_session_available()) {
+        return ['saved' => null, 'error' => 'authflow.handoff_expired'];
+    }
+    $saved = $_SESSION[$key] ?? null;
+    if (!is_array($saved) || (int)($saved['at'] ?? 0) < time() - 900 || empty($saved['state'])) {
+        unset($_SESSION[$key]);
+        return ['saved' => null, 'error' => 'authflow.handoff_expired'];
+    }
+    if ($state === '' || !hash_equals((string)$saved['state'], $state)) {
+        return ['saved' => null, 'error' => 'authflow.handoff_mismatch'];
+    }
+    unset($_SESSION[$key]);
+    $user = current_user();
+    $currentId = (int)($user['id'] ?? 0);
+    $link = ($saved['mode'] ?? 'login') === 'link';
+    $expected = (int)($saved['actor'] ?? ($link ? ($saved['user'] ?? 0) : 0));
+    if ($currentId !== $expected || ($link && ($currentId < 1 || (int)($saved['user'] ?? 0) !== $currentId
+        || ($user['status'] ?? '') !== 'active'
+        || (function_exists('totp_user_on') && totp_user_on($user) && !totp_session_passed('user', $currentId))))) {
+        return ['saved' => null, 'error' => 'authflow.handoff_changed'];
+    }
+    return ['saved' => $saved, 'error' => ''];
+}
+
 function user_logout(): void
 {
     if (session_status() === PHP_SESSION_ACTIVE) {
+        user_clear_provider_handoffs();
         unset($_SESSION[FD_USER_SESSION], $_SESSION['after_user_login'], $_SESSION['fd_totp_done_user'],
             $_SESSION['fd_totp_new'], $_SESSION['fd_totp_recovery_once'], $_SESSION['fd_security_owner']);
         if (($_SESSION['fd_totp_kind'] ?? '') === 'user') {
