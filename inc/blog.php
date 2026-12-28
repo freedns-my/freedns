@@ -62,7 +62,8 @@ function blog_excerpt(array $post, int $length = 220): string
     }
     $text = preg_replace('/\s+/', ' ', $text) ?? $text;
 
-    return mb_strlen($text) > $length ? mb_substr($text, 0, $length) . '…' : $text;
+    $limit = max(0, min(4096, $length));
+    return preg_match('/^(.{' . $limit . '})./us', $text, $part) === 1 ? $part[1] . '…' : $text;
 }
 
 function blog_date(string $value): string

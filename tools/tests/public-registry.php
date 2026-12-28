@@ -124,6 +124,8 @@ check(nodes(vc_directory())->evaluate('count(//article)') === 0.0, 'A filter can
 $GLOBALS['fixture_holder'] = true;
 check(nodes(vc_directory())->evaluate('count(//article)') === 1.0, 'Signed-in directory follows its visibility policy');
 $_GET = ['q' => ['nested'], 'suffix' => str_repeat('界', 100)];
-check(registry_query_text('q', 10) === '' && mb_strlen(registry_query_text('suffix', 80)) === 80, 'Bounded text input');
+check(registry_query_text('q', 10) === '' && registry_query_text('suffix', 80) === str_repeat('界', 80), 'Bounded text input');
+check(registry_text_contains('Überblick', 'ÜBEr') && registry_text_contains('有点心意', '心意'), 'Unicode text search');
+check(!registry_text_contains('Example only', '.*'), 'User text is not a regular expression');
 check($GLOBALS['count_queries'] === 1, 'Home total and every rendered card share one grouped read');
 echo "Public registry renderer contracts passed in six locales.\n";

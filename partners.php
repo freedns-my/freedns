@@ -29,7 +29,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     $mail  = trim((string)($_POST['email'] ?? ''));
     $kind  = strtolower(trim((string)($_POST['category'] ?? '')));
 
-    if ($name === '' || mb_strlen($name) > 80) {
+    if ($name === '' || preg_match('/^.{1,80}$/usD', $name) !== 1) {
         $errors[] = $zh ? '请填写平台名称（80 字以内）。' : 'A name is needed (up to 80 characters).';
     }
     if (preg_match('#^https?://#i', $url) !== 1) {
@@ -83,7 +83,7 @@ if ($filtered) {
             return false;
         }
         $text = implode(' ', [$partner['name'], $partner['url'], partner_blurb($partner, $zh), $partner['repo'] ?? '']);
-        return $query === '' || mb_stripos($text, $query) !== false;
+        return registry_text_contains($text, $query);
     });
 }
 $stats   = partner_rating_stats();

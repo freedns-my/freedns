@@ -924,7 +924,21 @@ function registry_render_modern_home(): bool
 function registry_query_text(string $key, int $maxLength): string
 {
     $value = $_GET[$key] ?? null;
-    return is_string($value) ? mb_substr(trim($value), 0, $maxLength) : '';
+    if (!is_string($value) || $maxLength <= 0) {
+        return '';
+    }
+    $value = trim($value);
+    // PCRE's UTF-8 mode is available even on plain PHP installs without mbstring.
+    if (!preg_match('/^.{0,' . $maxLength . '}/us', $value, $part)) {
+        return '';
+    }
+    return $part[0];
+}
+
+/** Case-insensitive UTF-8 text matching without an optional extension. */
+function registry_text_contains(string $text, string $needle): bool
+{
+    return $needle === '' || preg_match('~' . preg_quote($needle, '~') . '~iu', $text) === 1;
 }
 
 /** Request-local, shared by the homepage total and the per-suffix cards. Null is not a zero count. */
@@ -983,7 +997,7 @@ function vc_directory(): string
             'zerexa' => ['Zerexa Domains', 'is-zerexa'],
             default => ['FreeDNS', 'is-freedns'],
         };
-        if ($query !== '' && mb_stripos($name . ' ' . $title . ' ' . $dnsLabel, $query) === false) {
+        if ($query !== '' && !registry_text_contains($name . ' ' . $title . ' ' . $dnsLabel, $query)) {
             continue;
         }
         $thirdDesc = $zh

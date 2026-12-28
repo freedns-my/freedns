@@ -61,4 +61,6 @@ foreach ([$GLOBALS['archiveCount'], $GLOBALS['archiveRows']] as [$sql, $args]) {
     expect(str_contains($sql, 'p.status = ? AND p.category_id = ?') && $args === ['published', 13],
         'Category filter applies before both count and pagination');
 }
+expect(blog_excerpt(['body' => '<b>一二三四</b>'], 3) === '一二三…', 'UTF-8 excerpt works without mbstring');
+expect(blog_excerpt(['body' => 'complete'], 8) === 'complete', 'Exact excerpt length is not shortened');
 echo "Archive and category filters passed.\n";
