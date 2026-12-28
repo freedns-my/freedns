@@ -1073,22 +1073,30 @@ function zone_hidden_from_home(string $zoneName): bool
 }
 
 /** True when the suffix's DNS records are frozen for holders (view-only in the console). */
-function zone_dns_frozen(string $zoneName): bool
+function zone_dns_frozen(string $zoneName, bool $refresh = false): bool
 {
     static $cache = [];
+    static $hasColumn = null;
     $name = strtolower(trim($zoneName));
     if ($name === '') {
         return false;
     }
-    if (array_key_exists($name, $cache)) {
+    if (!$refresh && array_key_exists($name, $cache)) {
         return $cache[$name];
     }
-    $cache[$name] = false;
     try {
+        // Checking an optional column with SELECT would invoke the global
+        // missing-schema error page before a legacy installation can fall back.
+        if ($hasColumn === null) {
+            $hasColumn = db_one("SHOW COLUMNS FROM zones LIKE 'dns_frozen'") !== null;
+        }
+        if (!$hasColumn) {
+            return false;
+        }
         $row = db_one('SELECT dns_frozen FROM zones WHERE name = ? LIMIT 1', [$name]);
         $cache[$name] = $row !== null && (int)($row['dns_frozen'] ?? 0) === 1;
     } catch (Throwable $e) {
-        $cache[$name] = false;
+        $cache[$name] = true; // installed policy cannot be read: do not publish a holder write
     }
 
     return $cache[$name];

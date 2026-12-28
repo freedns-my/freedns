@@ -23,3 +23,22 @@ while its result is unknown.
 No schema migration is required for these changes. Registrations that require an
 expiry still require the installation's renewal columns: a missing expiry
 column must not turn a time-limited entitlement into a permanent one.
+
+## API and dynamic DNS edits
+
+The personal and OAuth APIs compare the record set they read before editing.
+If another request changes that set before dispatch they return a conflict;
+clients should fetch the current set before editing again. This guards concurrent
+server requests, not a cached index from a previous client request.
+
+API and DDNS record changes commit locally only after the configured adapter
+acknowledges the desired set. A definite refusal leaves the previous set in place.
+A partial reply, an exception after dispatch or a failed local mapping commit is
+**not success**: check the provider before retrying. An operator edit that arrives
+during the provider call is never undone to restore an older local snapshot. No
+distributed transaction is implied.
+
+DDNS returns `nochg` for an already stored address, not an uncommitted update.
+A new address submitted during the update interval returns HTTP 429 with
+`Retry-After`. An ambiguous multi-address apex RRset should be managed in
+the console rather than collapsed by a router's single-address update.

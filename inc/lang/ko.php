@@ -15,6 +15,12 @@ return [
     'instant.reconcile' => 'DNS 처리 결과를 관리자가 확인해야 합니다. 다시 제출하지 마세요.',
     'instant.quota_unlimited' => '이 계정의 도메인 수에는 제한이 없습니다.',
     'instant.quota_used' => '이 주소에서 사용 중인 도메인은 %d개이며 한도는 %d개입니다.',
+    'instant.edit_changed' => '도메인 또는 DNS 레코드가 변경되었습니다. 다시 불러온 후 편집하세요.',
+    'instant.edit_uncertain' => 'DNS 처리 결과를 관리자가 확인해야 합니다. 새 레코드는 로컬에 저장되지 않았습니다.',
+    'instant.edit_unsupported' => '이 DNS 제공자는 %s 레코드 게시를 지원하지 않습니다.',
+    'instant.edit_failed' => 'DNS 제공자가 변경을 거부했습니다. 저장된 레코드는 그대로입니다.',
+    'instant.edit_saved' => '저장하고 게시했습니다.',
+
 
     'nav.domains'   => '등록된 도메인',
     'nav.doc'       => '문서',

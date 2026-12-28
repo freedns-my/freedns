@@ -16,6 +16,12 @@ return [
     'instant.reconcile' => 'DNS 处理结果需要管理员核实，请勿重复提交。',
     'instant.quota_unlimited' => '此账号没有域名数量限制。',
     'instant.quota_used' => '此邮箱已使用 %d 个域名名额，共 %d 个。',
+    'instant.edit_changed' => '域名或解析记录已变更，请重新加载后编辑。',
+    'instant.edit_uncertain' => 'DNS 处理结果需要管理员核实，本地未保存这次修改。',
+    'instant.edit_unsupported' => '此 DNS 服务商不支持发布 %s 记录。',
+    'instant.edit_failed' => 'DNS 服务商未接受修改，已保存的记录未被替换。',
+    'instant.edit_saved' => '已保存并发布。',
+
 
     'nav.manage'          => '管理记录',
     'nav.domains'         => '域名列表',

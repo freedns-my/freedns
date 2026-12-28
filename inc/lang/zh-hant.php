@@ -28,6 +28,12 @@ $over = [
     'instant.reconcile' => 'DNS 處理結果需要管理員確認，請勿重複送出。',
     'instant.quota_unlimited' => '此帳號沒有網域數量限制。',
     'instant.quota_used' => '此信箱已使用 %d 個網域名額，共 %d 個。',
+    'instant.edit_changed' => '網域或 DNS 記錄已有變更，請重新載入後再編輯。',
+    'instant.edit_uncertain' => 'DNS 處理結果需要管理員確認，本機並未儲存這次變更。',
+    'instant.edit_unsupported' => '此 DNS 服務商不支援發佈 %s 記錄。',
+    'instant.edit_failed' => 'DNS 服務商未接受變更，原有記錄並未被取代。',
+    'instant.edit_saved' => '已儲存並發佈。',
+
 
     'nav.manage'          => '管理記錄',
     'nav.domains'         => '網域列表',

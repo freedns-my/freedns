@@ -403,10 +403,10 @@ function api_domain_nameservers(array $domain, array $input, string $source = 'A
 }
 
 /** The records of a name in the shape the API speaks. */
-function api_record_rows(array $domain): array
+function api_record_rows(array $domain, ?array $snapshot = null): array
 {
     $out = [];
-    foreach (domain_records((int)$domain['id']) as $index => $row) {
+    foreach (($snapshot ?? domain_records((int)$domain['id'])) as $index => $row) {
         $sub = (string)($row['sub'] ?? ($row['name'] ?? ''));
         $out[] = [
             'index' => $index,
@@ -819,7 +819,7 @@ function api_example_curl(string $token, string $name): string
  *
  * @return array{ok: bool, error: string, message: string}
  */
-function api_save_records(array $domain, array $rows): array
+function api_save_records(array $domain, array $rows, array $before): array
 {
     if (function_exists('setting_bool') && !setting_bool('self_service', true)) {
         return ['ok' => false, 'error' => 'self_service_off',
@@ -866,38 +866,13 @@ function api_save_records(array $domain, array $rows): array
     $proposed = $validated['records'];
 
     $domainId = (int)$domain['id'];
-    $before   = domain_records($domainId);
-    replace_records($domainId, $proposed);
-    $published = publish_domain($domainId, $domain);
-    if (isset($published['ok']) && !$published['ok']) {
-        /* Publishing is outside the DB transaction: put the old set back so a refused change never leaves
-         * the console showing records the DNS provider did not accept. */
-        try {
-            replace_records($domainId, $before);
-        } catch (Throwable $e) {
-            log_action('api_rollback_failed', 'domain', $domainId,
-                'Could not restore records after a failed publish: ' . mb_substr($e->getMessage(), 0, 200));
-        }
-        log_action('api_publish_failed', 'domain', $domainId,
-            'API publish failed for ' . (string)$domain['name'] . ': '
-            . mb_substr((string)($published['error'] ?? 'unknown'), 0, 200));
-
-        return ['ok' => false, 'error' => 'publish_failed',
-            'message' => (string)($published['error'] ?? 'publishing failed')];
+    $saved = publish_record_edit($domain, $before, $proposed);
+    if ($saved['ok']) {
+        log_action('api_records', 'domain', $domainId,
+            'API wrote ' . count($proposed) . ' record(s) for ' . (string)$domain['name']);
+        $saved['records'] = api_record_rows($domain, $saved['records']);
     }
-
-    if (function_exists('drop_pending_changes')) {
-        try {
-            drop_pending_changes($domainId);
-        } catch (Throwable $e) {
-            // A stale pending request is worth noting, not worth failing the write over.
-        }
-    }
-
-    log_action('api_records', 'domain', $domainId,
-        'API wrote ' . count($proposed) . ' record(s) for ' . (string)$domain['name']);
-
-    return ['ok' => true, 'error' => '', 'message' => 'Saved and published.'];
+    return $saved;
 }
 
 /* ------------------------------------------------------------------ *

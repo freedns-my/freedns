@@ -18,6 +18,12 @@ return [
     'instant.reconcile' => 'Keputusan DNS perlu disemak oleh pentadbir. Jangan hantar semula permintaan ini.',
     'instant.quota_unlimited' => 'Akaun ini tidak mempunyai had bilangan nama.',
     'instant.quota_used' => 'Alamat ini telah menggunakan %d daripada %d nama.',
+    'instant.edit_changed' => 'Nama atau rekodnya telah berubah. Muat semula rekod sebelum menyunting.',
+    'instant.edit_uncertain' => 'Keputusan DNS perlu disemak oleh pentadbir. Rekod baharu tidak disimpan secara setempat.',
+    'instant.edit_unsupported' => 'Penyedia DNS ini tidak dapat menerbitkan rekod %s.',
+    'instant.edit_failed' => 'Penyedia DNS menolak perubahan ini. Rekod yang disimpan tidak digantikan.',
+    'instant.edit_saved' => 'Disimpan dan diterbitkan.',
+
 
     'nav.domains'   => 'Domain berdaftar',
     'nav.doc'       => 'Dokumentasi',

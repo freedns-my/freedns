@@ -93,7 +93,8 @@ if ($write === false) {
 // ---- writing ---------------------------------------------------------------------------------------
 // The current set is the starting point, exactly as the console does it: read, change, send the whole set back.
 $rows = [];
-foreach (domain_records((int)$domain['id']) as $row) {
+$before = domain_records((int)$domain['id']);
+foreach ($before as $row) {
     $rows[] = [
         'name'    => normalize_record_sub((string)($row['sub'] ?? ($row['name'] ?? '')), (string)$domain['name']),
         'type'    => strtoupper((string)($row['type'] ?? '')),
@@ -153,7 +154,7 @@ if ($method === 'POST') {
     array_splice($rows, $index, 1);
 }
 
-$result = api_save_records($domain, $rows);
+$result = api_save_records($domain, $rows, $before);
 
 // api_save_records() answers with the console's own wording when it refuses; pass that on untouched.
 if (!is_array($result) || empty($result['ok'])) {
@@ -162,20 +163,19 @@ if (!is_array($result) || empty($result['ok'])) {
     if ($refusedText === '') {
         $refusedText = $refusedError !== '' ? $refusedError : 'The record was refused.';
     }
-    $refusedStatus = in_array($refusedError, ['locked', 'frozen'], true) ? 409
-        : ($refusedError === 'self_service_off' ? 403 : 422);
+    $refusedStatus = in_array($refusedError, ['locked', 'frozen', 'changed'], true) ? 409
+        : (in_array($refusedError, ['publish_failed', 'publish_uncertain'], true) ? 502
+            : ($refusedError === 'self_service_off' ? 403 : 422));
     op_error('record_refused', $refusedText, $refusedStatus);
 }
 
 log_action('open_record_write', 'domain', (int)$domain['id'],
     $method . ' by ' . (string)$auth['app']['name'] . ' (' . (string)$auth['app']['client_id'] . ')');
 
-$fresh = db_one('SELECT * FROM domains WHERE id = ?', [(int)$domain['id']]);
-
 op_send([
     'ok'      => true,
     'action'  => strtolower($method),
     'domain'  => (string)$domain['name'],
-    'status'  => $fresh === null ? (string)$domain['status'] : (string)$fresh['status'],
-    'records' => $fresh === null ? api_record_rows($domain) : api_record_rows($fresh),
+    'status'  => (string)$domain['status'],
+    'records' => $result['records'],
 ]);

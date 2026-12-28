@@ -218,7 +218,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 $rows  = [];
-foreach (domain_records((int)$domain['id']) as $row) {
+$before = domain_records((int)$domain['id']);
+foreach ($before as $row) {
     $rows[] = [
         'name'    => normalize_record_sub((string)($row['sub'] ?? ($row['name'] ?? '')), (string)$domain['name']),
         'type'    => strtoupper((string)($row['type'] ?? '')),
@@ -267,11 +268,12 @@ if ($action === 'record.update' || $action === 'record.delete') {
     }
 }
 
-$saved = api_save_records($domain, $rows);
+$saved = api_save_records($domain, $rows, $before);
 if (!$saved['ok']) {
-    $savedStatus = in_array($saved['error'], ['locked', 'frozen'], true) ? 409
-        : ($saved['error'] === 'self_service_off' ? 403 : 400);
+    $savedStatus = in_array($saved['error'], ['locked', 'frozen', 'changed'], true) ? 409
+        : (in_array($saved['error'], ['publish_failed', 'publish_uncertain'], true) ? 502
+            : ($saved['error'] === 'self_service_off' ? 403 : 400));
     api_fail($saved['error'], $saved['message'], $savedStatus);
 }
 
-api_send(['ok' => true, 'message' => $saved['message'], 'records' => api_record_rows($domain)]);
+api_send(['ok' => true, 'message' => $saved['message'], 'records' => $saved['records']]);

@@ -17,6 +17,12 @@ return [
     'instant.reconcile' => 'The DNS result needs an operator check. Please do not submit it again.',
     'instant.quota_unlimited' => 'This account has no name limit.',
     'instant.quota_used' => 'This address has used %d of %d names.',
+    'instant.edit_changed' => 'The name or its records changed. Reload the records before editing.',
+    'instant.edit_uncertain' => 'The DNS result needs an operator check. No new record set was saved locally.',
+    'instant.edit_unsupported' => 'This DNS provider cannot publish %s records.',
+    'instant.edit_failed' => 'The provider refused the change; the saved records were not replaced.',
+    'instant.edit_saved' => 'Saved and published.',
+
 
     'nav.manage'          => 'Manage records',
     'nav.domains'         => 'Domain list',

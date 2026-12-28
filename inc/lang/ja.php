@@ -22,6 +22,12 @@ return [
     'instant.reconcile' => 'DNS の処理結果を管理者が確認する必要があります。再送信しないでください。',
     'instant.quota_unlimited' => 'このアカウントにはドメイン数の上限がありません。',
     'instant.quota_used' => 'このアドレスで使用中のドメインは %d 件です（上限 %d 件）。',
+    'instant.edit_changed' => 'ドメインまたはレコードが変更されました。再読み込みしてから編集してください。',
+    'instant.edit_uncertain' => 'DNS の処理結果を管理者が確認する必要があります。新しいレコードはローカルに保存されていません。',
+    'instant.edit_unsupported' => 'この DNS プロバイダーは %s レコードの公開に対応していません。',
+    'instant.edit_failed' => 'DNS プロバイダーが変更を拒否しました。保存済みのレコードは変更されていません。',
+    'instant.edit_saved' => '保存して公開しました。',
+
 
     'nav.manage'          => 'レコード管理',
     'nav.domains'         => 'ドメイン一覧',

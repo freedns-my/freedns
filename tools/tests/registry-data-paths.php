@@ -23,7 +23,7 @@ if (!preg_match('/^fd_(test|astra)_[a-z0-9_]+$/D', $dbName)
 define('FD_INC', dirname(__DIR__, 2) . '/inc');
 $GLOBALS['FD_CONFIG'] = ['db' => ['host' => '127.0.0.1', 'port' => (int)getenv('FD_TEST_PORT'),
     'name' => $dbName, 'user' => (string)getenv('FD_TEST_DB_USER'), 'pass' => (string)getenv('FD_TEST_DB_PASS')]];
-foreach (['functions', 'db', 'auth', 'users', 'merchant', 'ns', 'cloudflare', 'renewal', 'instant', 'api'] as $lib) {
+foreach (['functions', 'db', 'auth', 'users', 'merchant', 'ns', 'transfer', 'ddns', 'record-edit', 'cloudflare', 'renewal', 'instant', 'api'] as $lib) {
     require FD_INC . '/' . $lib . '.php';
 }
 $_SERVER['REMOTE_ADDR'] = '192.0.2.123';
@@ -61,6 +61,10 @@ function publish_sync_domain(int $id, string $name, string $zone, array $rows, b
             throw new RuntimeException('fixture: response was lost');
         case 'change-state':
             db_query("UPDATE domains SET status = 'suspended' WHERE id = ?", [$id]);
+            break;
+        case 'new-proposal':
+            db_query("INSERT INTO change_requests (domain_id,status,snapshot,submitted_at) VALUES (?,'pending',?,NOW())
+                ON DUPLICATE KEY UPDATE snapshot = VALUES(snapshot)", [$id, 'revised-proposal']);
             break;
         case 'update-record':
             $rows[0]['value'] = '192.0.2.222';
@@ -322,3 +326,54 @@ db()->rollBack();
 check(domain_by_id($reuse['domain_id'])['records_empty_since'] === $emptySince && domain_records($reuse['domain_id']) === [],
     'rolled-back nonempty write changed marker');
 echo "Base + extended schema: expiry policy, recycling cleanup, proxy/TTL, empty marker and rollback passed.\n";
+
+// Record editing: don't expose unconfirmed changes or restore an older snapshot over a concurrent write.
+$GLOBALS['FD_SETTINGS']['ddns_zones'] = 'example.test';
+$apiZone = seedDomain('edit', $owner);
+$id = (int)$apiZone['id'];
+db_query("UPDATE domains SET ddns_token='fixture-ddns' WHERE id = ?", [$id]);
+$apiZone = domain_by_id($id);
+$rr = static fn(string $value): array => [['sub' => '', 'type' => 'A', 'value' => $value, 'ttl' => 600]];
+replace_records($id, $rr('192.0.2.11'));
+$original = domain_records($id);
+$GLOBALS['fake_reply'] = 'refused';
+foreach (['192.0.2.21', '192.0.2.21'] as $ip) {
+    $res = ddns_apply($apiZone, $ip, '');
+    check($res['status'] === '911' && domain_records($id) === $original, 'DDNS refused retry returned success or changed data');
+}
+check(calls($id) === 2 && domain_by_id($id)['ddns_updated_at'] === null, 'DDNS failure advanced throttle');
+$beforeCalls = calls($id);
+$stale = $apiZone;
+$stale['request_code'] = 'earlier-generation';
+check(api_save_records($stale, $rr('1.1.1.1'), $original)['error'] === 'changed' && calls($id) === $beforeCalls,
+    'record edit for stale reservation reached provider');
+$staleSet = $original;
+$staleSet[0]['id'] += 1;
+check(api_save_records($apiZone, $rr('1.1.1.1'), $staleSet)['error'] === 'changed' && calls($id) === $beforeCalls,
+    'stale record position reached provider');
+foreach (['partial', 'throw', 'mapping-failure'] as $mode) {
+    $GLOBALS['fake_reply'] = $mode;
+    $r = api_save_records($apiZone, $rr('8.8.8.8'), $original);
+    check($r['error'] === 'publish_uncertain' && domain_records($id) === $original, 'incorrect local commit: ' . $mode);
+    check(!(int)db_value('SELECT COUNT(*) FROM dns_records WHERE domain_id = ?', [$id]), 'partial API mapping committed');
+}
+$GLOBALS['fake_reply'] = 'update-record';
+$result = api_save_records($apiZone, $rr('8.8.8.8'), $original);
+check($result['error'] === 'publish_uncertain' && domain_records($id)[0]['value'] === '192.0.2.222',
+    'API failed compare-and-set replaced a newer record');
+$before = domain_records($id);
+$GLOBALS['fake_reply'] = 'new-proposal';
+db_query("INSERT INTO change_requests (domain_id,status,snapshot,submitted_at) VALUES (?,'pending',?,NOW())", [$id, 'old']);
+$result = api_save_records($apiZone, $rr('9.9.9.9'), $before);
+check($result['ok'] && $result['records'][0]['value'] === '9.9.9.9', 'successful API write missing confirmed response');
+check(db_value("SELECT snapshot FROM change_requests WHERE domain_id = ? AND status = 'pending'", [$id]) === 'revised-proposal',
+    'newer manual proposal was discarded during concurrent publish');
+$GLOBALS['fake_reply'] = 'ok';
+$result = ddns_apply($apiZone, '192.0.2.88', '');
+check($result['status'] === 'good' && domain_records($id)[0]['value'] === '192.0.2.88', 'confirmed DDNS update failed');
+$apiZone = domain_by_id($id);
+$beforeCalls = calls($id);
+check(ddns_apply($apiZone, '192.0.2.88', '')['status'] === 'nochg'
+    && ddns_apply($apiZone, '192.0.2.89', '')['status'] === 'throttled' && calls($id) === $beforeCalls,
+    'DDNS heartbeat/throttle confirmed an unsaved change');
+echo "Record edit: stale/partial/refused/confirmed outcomes, pending proposals, DDNS retries and rate limit passed.\n";
