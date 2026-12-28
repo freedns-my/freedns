@@ -246,6 +246,9 @@ function vcs_language_links(bool $withSeparators = true): string
 /** Light / dark / system links, the current choice shown as plain text. */
 function vcs_theme_links(bool $withSeparators = true): string
 {
+    if (function_exists('fd_private_action_view') && fd_private_action_view()) {
+        return '';
+    }
     $current = 'auto';
     if (function_exists('theme')) {
         try {

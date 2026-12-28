@@ -325,10 +325,22 @@ function theme(): string
     return in_array($value, ['dark', 'light'], true) ? $value : 'auto';
 }
 
+/** Do not turn a credential-bearing address into navigation. Keep the form usable on this page. */
+function fd_private_action_view(): bool
+{
+    if (!empty($GLOBALS['FD_ACCOUNT_CONFIRM_VIEW']) || !empty($GLOBALS['FD_PRIVATE_PROVIDER_CALLBACK'])
+        || !empty($GLOBALS['FD_ADMIN_GATE_PROMPT'])) {
+        return true;
+    }
+    $path = function_exists('fd_relative_request_path') ? fd_relative_request_path() : '';
+    return (isset($_GET['token']) && in_array($path, ['/account/reset.php', '/account/verify.php', '/account/password.php'], true))
+        || (isset($_GET['k']) && is_admin_area());
+}
+
 /** Current address with the theme parameter replaced. */
 function theme_switch_url(string $value): string
 {
-    $query = is_array($_GET) ? $_GET : [];
+    $query = !fd_private_action_view() && is_array($_GET) ? $_GET : [];
     unset($query['theme']);
     if ($value !== 'auto') {
         $query['theme'] = $value;
@@ -343,6 +355,9 @@ function theme_switch_url(string $value): string
 /** "Theme: Light · Dark · System" with the current choice shown as plain text. */
 function theme_switcher(): string
 {
+    if (fd_private_action_view()) {
+        return '';
+    }
     $current = theme();
     $parts   = [];
 
@@ -629,6 +644,9 @@ function vc_console_rail(): string
 /** Does this request get the console menu? Signed-in holder, a page of /account/, and not the sign-in forms. */
 function vc_console_shell(): bool
 {
+    if (!empty($GLOBALS['FD_ACCOUNT_CONFIRM_VIEW'])) {
+        return false;
+    }
     $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
     if (!str_contains($script, '/account/') || !function_exists('current_user') || current_user() === null) {
         return false;
@@ -879,6 +897,9 @@ function vc_app_close(): string
 /** Is this request one of the sign-in forms of the console? Those wear the centred vc auth card. */
 function vc_is_auth_page(): bool
 {
+    if (!empty($GLOBALS['FD_ACCOUNT_CONFIRM_VIEW'])) {
+        return true;
+    }
     $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
 
     return str_contains($script, '/account/')

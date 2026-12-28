@@ -13,12 +13,12 @@ if ($post) {
 $token = trim((string)(($post ? $_POST : $_GET)['token'] ?? ''));
 $errors = [];
 if ($token !== '') {
+    $GLOBALS['FD_ACCOUNT_CONFIRM_VIEW'] = true;
     $row = password_change_lookup($token);
     $done = $post && $row !== null && password_change_confirm($token)['ok'];
     page_header(t('authflow.change_confirm'));
     ?>
     <div class="auth-flow af-challenge">
-      <h1><?= h(t('authflow.change_confirm')) ?></h1>
       <?php if ($done): ?>
         <p class="msg ok" role="status"><?= h(t('account.password_changed')) ?></p>
       <?php elseif ($row === null || $post): ?>
