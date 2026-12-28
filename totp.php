@@ -10,6 +10,7 @@ declare(strict_types=1);
  */
 
 require __DIR__ . '/inc/bootstrap.php';
+require_once __DIR__ . '/inc/auth-flow.php';
 
 $kind = totp_pending_kind();
 $who  = $kind === 'admin' ? totp_pending_admin() : ($kind === 'user' ? totp_pending_user() : null);
@@ -53,20 +54,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 page_header(t('totp.ask'));
 ?>
-<p><?= h(t('totp.ask_intro')) ?></p>
+<div class="auth-flow af-challenge">
+<p class="af-intro" id="code-help"><?= h(t($kind === 'user' ? 'authflow.second_factor' : 'totp.ask_intro')) ?></p>
 <?= error_list($errors) ?>
-
 <form method="post" action="<?= h(url('totp.php')) ?>">
-<?= csrf_field() ?>
-<label for="code"><?= h(t('totp.code')) ?></label>
-<input type="text" id="code" name="code" maxlength="32" autocomplete="one-time-code"
-       value="" required>
-<p class="hint"><?= h(function_exists('is_zh') && is_zh()
-    ? '可以输入验证器上的 6 位验证码，或之前保存的一次性恢复码。'
-    : 'Enter the 6-digit authenticator code or one of your saved one-time recovery codes.') ?></p>
-<p><input type="submit" value="<?= h(t('totp.ask_submit')) ?>"></p>
+  <?= csrf_field() ?>
+  <label for="code"><?= h(t($kind === 'user' ? 'authflow.factor_label' : 'totp.code')) ?></label>
+  <input type="text" id="code" name="code" maxlength="32" autocomplete="one-time-code" aria-describedby="code-help"
+         spellcheck="false" autocapitalize="none"<?= $kind === 'admin' ? ' inputmode="numeric"' : '' ?> required>
+  <p><input type="submit" class="af-primary" value="<?= h(t('totp.ask_submit')) ?>"></p>
 </form>
-
-<p><a href="<?= h(url('account/logout.php')) ?>"><?= h(t('nav.signout')) ?></a></p>
-<?php
-page_footer();
+<?php if ($kind === 'admin'): ?>
+<form method="post" action="<?= h(url('admin/logout.php')) ?>">
+  <input type="hidden" name="t" value="<?= h(logout_token()) ?>"><input type="submit" value="<?= h(t('nav.signout')) ?>">
+</form>
+<?php else: auth_flow_links([[url('account/logout.php'), t('nav.signout')]]); endif; ?>
+</div>
+<?php page_footer(); ?>

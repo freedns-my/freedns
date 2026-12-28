@@ -1194,6 +1194,33 @@ return [
 
     /* ---------------- 用户控制台（account/*.php） ---------------- */
 
+    /* Account access, verification and recovery. */
+    'authflow.workspace' => '账户入口',
+    'authflow.slogan' => '给你的域名一个家。',
+    'authflow.workspace_intro' => '注册域名、管理 DNS 记录、查看申请进度，都可以在控制台完成。',
+    'authflow.merchant' => '商户登录',
+    'authflow.merchant_title' => '你的商户控制台。',
+    'authflow.merchant_intro' => '请使用管理员开通的商户账号。个人账号请从主站登录。',
+    'authflow.not_merchant' => '此入口仅供商户使用，请使用个人账号到主站登录。',
+    'authflow.main_login' => '个人账号登录',
+    'authflow.methods' => '其他登录方式',
+    'authflow.continue' => '使用 %s 继续',
+    'authflow.request_code' => '使用申请编号',
+    'authflow.resend_intro' => '请输入注册时使用的邮箱。',
+    'authflow.resend_receipt' => '如果该邮箱仍待验证，请在收件箱或垃圾邮件中查找最新链接。请等一分钟再重试。',
+    'authflow.reset_receipt' => '如果该邮箱关联了可重置密码的账号，请检查收件箱和垃圾邮件，并使用最新的重置链接。',
+    'authflow.register_intro' => '使用申请域名时填写的邮箱。验证后即可在一起查看这些域名。',
+    'authflow.account_details' => '账户信息',
+    'authflow.invite_help' => '目前注册需要填写由本站发放的邀请码。',
+    'authflow.invite_request' => '申请邀请码',
+    'authflow.leave_empty' => '此项留空',
+    'authflow.welcome_title' => '欢迎加入 FreeDNS',
+    'authflow.welcome_body' => '先验证邮箱，再到「新域名」选择后缀。注册后可在域名面板中添加 DNS 记录。',
+    'authflow.verify_intro' => '请确认这是你的邮箱。仅打开邮件不会激活账号。',
+    'authflow.verify_unavailable' => '链接可能不完整、已过期或已使用。若邮箱已验证，请直接登录；否则可重新申请邮件。',
+    'authflow.second_factor' => '输入验证器上的六位验证码，或之前保存的一次性恢复码。',
+    'authflow.factor_label' => '验证码或恢复码',
+
     'account.register_heading' => '注册账号',
     'account.register_intro'  => '注册账号后，你名下所有域名都集中在一处：查看状态、修改记录、申请新域名，不必再翻找申请编号。账号按注册邮箱关联域名，用同一个邮箱申请过的域名都会出现在这里。',
     'account.register_submit' => '创建账号',

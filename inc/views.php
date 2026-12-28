@@ -1224,10 +1224,18 @@ function page_header(string $title): void
     // to the console, and starting a session after output would not work.
     $nav = render_nav();
 
+    // Mail links contain single-use credentials. Do not forward them in a Referer,
+    // including when the next request is for an image or page on this same origin.
+    $fdAccountMailPage = function_exists('fd_relative_request_path')
+        && in_array(fd_relative_request_path(), ['/account/verify.php', '/account/reset.php', '/account/password.php'], true);
     if (!headers_sent()) {
         header('Content-Type: text/html; charset=utf-8');
         header('X-Content-Type-Options: nosniff');
-        header('Referrer-Policy: same-origin');
+        header('Referrer-Policy: ' . ($fdAccountMailPage ? 'no-referrer' : 'same-origin'));
+        if ($fdAccountMailPage) {
+            header('Cache-Control: no-store');
+            header('X-Robots-Tag: noindex');
+        }
     }
 
     $siteTitle = setting_lang('site_title');
@@ -1235,7 +1243,7 @@ function page_header(string $title): void
         $siteTitle = 'freedns.my';
     }
     $subtitle = setting_lang('site_subtitle');
-    $fdPrivate = is_admin_area() || (function_exists('fd_merchant_host') && fd_merchant_host());
+    $fdPrivate = $fdAccountMailPage || is_admin_area() || (function_exists('fd_merchant_host') && fd_merchant_host());
 
     echo "<!DOCTYPE html>\n<html lang=\"" . h(lang()) . '"'
         . (is_admin_area() ? '' : ' class="theme-' . h(theme()) . '"') . ">\n<head>\n";

@@ -1311,89 +1311,48 @@ function vcs_footer(string $siteTitle): string
  * 11. Auth layout (login, register, forgot, reset, verify)            *
  * ------------------------------------------------------------------ */
 
-/**
- * Opening half of the auth-card layout: .auth-wrap with a one-line .auth-top (logo and a single link)
- * and .auth-main > .auth-card with the optional step line, the H1 and the subtitle.
- *
- * No <!doctype>, <head> or <body>: the normal page_header() still prints the document, which keeps the
- * flash messages, the meta tags and the page title exactly as they are. Print the form after this and
- * call vcs_auth_close() afterwards.
- *
- * @param string $kicker optional line above the H1 (e.g. "01 Account · 02 Claim a name"); escaped as text
- */
+/** The access shell is rendered by PHP for all five account-entry pages. */
 function vcs_auth_open(string $title, string $subtitle = '', string $kicker = ''): string
 {
-    $zh     = vcs_zh();
-    $year   = date('Y');
-    $titleS = vcs_site_title();
-    $merchantHost = function_exists('fd_merchant_host') && fd_merchant_host();
-
-    $point = static function (string $text): string {
-        return '<li>' . vcs_icon('check') . '<span>' . h($text) . '</span></li>';
-    };
-    $points = $merchantHost
-        ? ($zh
-            ? $point('无限域名，无限配额') . $point('域名永久有效') . $point('开放平台应用自动通过') . $point('API 5000 次/分钟，可调')
-            : $point('Unlimited domains and quota') . $point('Permanent names') . $point('Open-platform apps approved automatically') . $point('5,000 API requests/minute, configurable'))
-        : ($zh
-            ? $point('免费注册，续期免费') . $point('开通即生效，解析自己改') . $point('API、DDNS 同一个控制台')
-            : $point('Free to register, free to renew') . $point('Live at once, records you control') . $point('API and DDNS in one console'));
-
-    $out = '<div class="auth-split">'
-        . '<aside class="auth-visual">'
-        . '<div class="auth-visual-top">' . vcs_logo($titleS) . '</div>'
-        . '<div class="auth-visual-body">'
-        . '<span class="auth-eyebrow">' . h($merchantHost
-            ? ($zh ? 'freedns.my · 商户中心' : 'freedns.my · merchant console')
-            : ($zh ? '免费二级域名 · 注册局' : 'Free subdomains · a registry')) . '</span>'
-        . '<h2 class="auth-slogan">'
-        . ($merchantHost
-            ? ($zh ? '商户专用，<br>一个更简单的控制台。' : 'A console of its own,<br>built for your business.')
-            : ($zh ? '给你的项目，<br>一个真正属于它的名字。' : 'A name of your own,<br>for everything you build.'))
-        . '</h2>'
-        . '<p class="auth-slogan-sub">' . h($merchantHost
-            ? ($zh ? '无限域名、永久有效、开放平台应用自动通过，API 限速按账号设置。' : 'Unlimited domains, permanent names, auto-approved open-platform apps and a per-account API allowance.')
-            : ($zh ? '免费域名、自己的解析面板和云服务器，全在一个账号里。' : 'Free names, a DNS panel you control, and cloud servers - all in one account.')) . '</p>'
-        . '<ul class="auth-points">' . $points . '</ul>'
-        . '</div>'
-        . '<div class="auth-visual-foot">&copy; ' . h($year) . ' ' . h($titleS)
-        . ' &middot; ' . h($merchantHost
-            ? ($zh ? 'dash.freedns.my 商户中心' : 'dash.freedns.my merchant console')
-            : ($zh ? '独立运营的免费二级域名注册局' : 'an independent free subdomain registry')) . '</div>'
-        . '</aside>'
+    $site = vcs_site_title();
+    $merchant = function_exists('fd_merchant_host') && fd_merchant_host();
+    $context = t($merchant ? 'authflow.merchant' : 'authflow.workspace');
+    $out = '<div class="auth-split af-shell"><aside class="auth-visual">'
+        . '<div class="auth-visual-top">' . vcs_logo($site) . '</div>'
+        . '<div class="auth-visual-body"><span class="auth-eyebrow">' . h($context) . '</span>'
+        . '<h2 class="auth-slogan">' . h(t($merchant ? 'authflow.merchant_title' : 'authflow.slogan')) . '</h2>'
+        . '<p class="auth-slogan-sub">' . h(t($merchant ? 'authflow.merchant_intro' : 'authflow.workspace_intro')) . '</p>'
+        . '<div class="af-map" aria-hidden="true"><span class="af-map-root">.</span>'
+        . '<span class="af-map-node">example</span><span class="af-map-leaf">www</span>'
+        . '<span class="af-map-leaf">mail</span><span class="af-map-leaf">api</span></div></div>'
+        . '<div class="auth-visual-foot">&copy; ' . h(date('Y')) . ' ' . h($site) . '</div></aside>'
         . '<main class="auth-panel"><div class="auth-panel-inner"><div class="auth-card">'
-        . '<div class="auth-brand-mobile">' . vcs_logo($titleS) . '</div>';
+        . '<div class="auth-brand-mobile">' . vcs_logo($site) . '</div>'
+        . '<div class="af-context">' . vcs_icon('shield') . h($kicker !== '' ? $kicker : $context) . '</div>'
+        . '<h1>' . h($title) . '</h1>';
 
-    if (trim($kicker) !== '') {
-        $out .= '<div class="auth-steps">' . h($kicker) . '</div>';
-    }
-    $out .= '<h1>' . h($title) . '</h1>';
-    if (trim($subtitle) !== '') {
-        $out .= '<p class="sub">' . h($subtitle) . '</p>';
-    }
-
-    return $out;
+    return $out . ($subtitle !== '' ? '<p class="sub">' . h($subtitle) . '</p>' : '');
 }
 
-/**
- * Closing half of the auth layout: ends the card, the right-hand column and the split grid, and prints
- * the one small line under the card that points back to the home page and the documentation.
- */
 function vcs_auth_close(): string
 {
-    if (function_exists('fd_merchant_host') && fd_merchant_host()) {
-        return '</div>'
-            . '<p class="auth-foot">'
-            . '<a href="' . h(fd_main_site_url()) . '">' . vcs_t('返回 freedns.my 主站', 'Back to freedns.my') . '</a>'
-            . ' &middot; <a href="' . h(fd_main_site_url('account/login.php')) . '">' . vcs_t('普通用户登录', 'Normal sign-in') . '</a>'
-            . '</p></div></main></div>';
+    $merchant = function_exists('fd_merchant_host') && fd_merchant_host();
+    $out = '</div><footer class="af-foot"><a href="' . h($merchant ? fd_main_site_url() : vcs_url('index.php')) . '">'
+        . h(t('nav.home')) . '</a><a href="' . h($merchant ? fd_main_site_url('account/login.php') : vcs_url('doc.php')) . '">'
+        . h(t($merchant ? 'authflow.main_login' : 'nav.doc')) . '</a>';
+    // Language links may carry the page name and a harmless view flag, never a mail token or a return URL.
+    $page = basename((string)($_SERVER['SCRIPT_NAME'] ?? ''));
+    if (in_array($page, ['login.php', 'register.php', 'forgot.php'], true)) {
+        $path = 'account/' . $page . ($page === 'login.php' && ($_GET['resend'] ?? '') === '1' ? '?resend=1' : '');
+        $out .= '<details class="af-languages"><summary>' . h(lang_label(lang())) . '</summary><ul>';
+        foreach (fd_languages() as $code => $definition) {
+            $out .= '<li><a href="' . h(lang_url($code, $path)) . '" hreflang="' . h($code) . '" lang="' . h($code)
+                . '"' . ($code === lang() ? ' aria-current="true"' : '') . '>' . h(lang_label($code)) . '</a></li>';
+        }
+        $out .= '</ul></details>';
     }
 
-    return '</div>'
-        . '<p class="auth-foot">'
-        . '<a href="' . h(vcs_url('index.php')) . '">' . vcs_t('返回首页', 'Back to the home page') . '</a>'
-        . ' &middot; <a href="' . h(vcs_url('doc.php')) . '">' . vcs_t('说明文件', 'Documentation') . '</a>'
-        . '</p></div></main></div>';
+    return $out . '</footer></div></main></div>';
 }
 
 /* ------------------------------------------------------------------ *

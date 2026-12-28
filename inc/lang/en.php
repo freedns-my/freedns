@@ -1266,6 +1266,33 @@ return [
 
     /* ---------------- user console (account/*.php) ---------------- */
 
+    /* Account access, verification and recovery. */
+    'authflow.workspace' => 'Account access',
+    'authflow.slogan' => 'A home for your domain names.',
+    'authflow.workspace_intro' => 'Register a name, manage DNS records and keep track of requests from your console.',
+    'authflow.merchant' => 'Merchant sign-in',
+    'authflow.merchant_title' => 'Your merchant console.',
+    'authflow.merchant_intro' => 'Use the merchant account issued by the registry operator. Personal accounts sign in on the main site.',
+    'authflow.not_merchant' => 'This console is for merchant accounts only. Sign in to the main site with your personal account.',
+    'authflow.main_login' => 'Personal account sign-in',
+    'authflow.methods' => 'Other ways to continue',
+    'authflow.continue' => 'Continue with %s',
+    'authflow.request_code' => 'Use a request code',
+    'authflow.resend_intro' => 'Enter the e-mail address you used to register.',
+    'authflow.resend_receipt' => 'If the address still needs confirmation, check your inbox and spam folder for the latest link. Wait a minute before asking again.',
+    'authflow.reset_receipt' => 'If this address belongs to an eligible account, check your inbox and spam folder for a reset link. Use the most recent message.',
+    'authflow.register_intro' => 'Use the same e-mail address as your existing domain requests to see them together after confirmation.',
+    'authflow.account_details' => 'Account details',
+    'authflow.invite_help' => 'Registration currently requires an invitation code from the registry.',
+    'authflow.invite_request' => 'Request an invitation',
+    'authflow.leave_empty' => 'Leave this field empty',
+    'authflow.welcome_title' => 'Welcome to FreeDNS',
+    'authflow.welcome_body' => 'Confirm your e-mail, then choose a suffix under New domain. You can add DNS records from the domain panel.',
+    'authflow.verify_intro' => 'Confirm that this is your e-mail address. Opening the message alone does not activate the account.',
+    'authflow.verify_unavailable' => 'This link is incomplete, expired or already used. Sign in if you have confirmed your address, or request a new message.',
+    'authflow.second_factor' => 'Enter the six-digit code from your authenticator, or a one-time recovery code you saved.',
+    'authflow.factor_label' => 'Authenticator or recovery code',
+
     'account.register_heading' => 'Create an account',
     'account.register_intro'  => 'An account keeps all your names in one place: their state, their records and new requests. Names are matched by the e-mail address they were requested with, so everything you asked for with the same address shows up here.',
     'account.register_submit' => 'Create the account',
