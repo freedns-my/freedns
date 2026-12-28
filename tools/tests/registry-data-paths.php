@@ -166,6 +166,30 @@ check((int)db_value('SELECT COUNT(*) FROM domains') === 0
     && (int)db_value('SELECT COUNT(*) FROM users') === 0, 'refusing a nonempty database');
 db_query('CREATE TABLE fd_test_provider_calls (domain_id INT NOT NULL) ENGINE=InnoDB');
 $owner = seedUser('fixture-owner');
+
+// Indexed VIRTUAL pending_domain is compatible with the domain_id delete
+// cascade on both MySQL and MariaDB. Resolved history must not use a slot.
+$first = (int)seedDomain('pending-slot-a', $owner)['id'];
+$second = (int)seedDomain('pending-slot-b', $owner)['id'];
+$insert = "INSERT INTO change_requests (domain_id,status,snapshot,submitted_at) VALUES(?,?, '[]', NOW())";
+db_query($insert, [$first, 'pending']);
+try {
+    db_query($insert, [$first, 'pending']);
+    throw new RuntimeException('second pending change was accepted');
+} catch (PDOException $expected) {
+    check((int)$expected->errorInfo[1] === 1062, 'expected unique pending index');
+}
+foreach ([[$first,'approved'], [$first,'approved'], [$second,'pending']] as $pair) {
+    db_query($insert, $pair);
+}
+db_query("UPDATE change_requests SET status='rejected' WHERE domain_id=? AND status='pending'", [$first]);
+db_query($insert, [$first, 'pending']);
+db_query('DELETE FROM domains WHERE id=?', [$first]);
+check(!(int)db_value('SELECT COUNT(*) FROM change_requests WHERE domain_id=?', [$first])
+    && (int)db_value('SELECT COUNT(*) FROM change_requests WHERE pending_domain=?', [$second]) === 1,
+    'pending uniqueness or scoped delete cascade was lost');
+db_query('DELETE FROM domains WHERE id=?', [$second]);
+echo "Pending-slot uniqueness, resolved history, release and scoped delete cascade passed.\n";
 $other = seedUser('fixture-other');
 for ($i = 0; $i < 64; ++$i) {
     $d = seedDomain(sprintf('d%02d', $i), $owner);

@@ -77,3 +77,15 @@ the old settings. No database migration or credential rotation is needed.
 This does not change the separate numeric TTL policy of other DNS providers.
 
 Offline adapter test: `php -d disable_functions=curl_init tools/tests/cloudflare-record-settings.php`.
+
+
+### Fresh MySQL installations
+
+`change_requests.pending_domain` is an indexed **virtual** generated column.
+The unique index still allows only one pending proposal per domain and any
+number of resolved proposals. MySQL rejects a delete cascade on a base column
+of a **stored** generated column ([MySQL reference](https://dev.mysql.com/doc/refman/8.0/en/create-table-generated-columns.html));
+the original fresh-install schema therefore stopped at this table on MySQL 8.
+The domain foreign key and its cascade remain in place. Fresh installs and
+instructions that add a missing column use the compatible declaration. No
+migration is required for an existing, working MariaDB installation.
