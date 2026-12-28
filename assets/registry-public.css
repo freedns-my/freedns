@@ -7,6 +7,9 @@ body.theme-vc .site-header .site-nav > a[aria-current="page"] {
 }
 body.theme-vc .site-header summary,
 body.theme-vc .site-header .site-actions > a { min-height: 44px; }
+/* Keep the native compact disclosure wide enough for an icon and a whole translated label. */
+body.theme-vc .site-header .site-menu > summary { white-space: nowrap; width: max-content; }
+body.theme-vc .site-header .site-menu > summary > svg { width: 18px; height: 18px; flex: 0 0 18px; }
 body.theme-vc .site-header .site-lang-menu a,
 body.theme-vc .site-header .site-theme-menu a { padding: 6px 9px; }
 body.theme-vc .site-main { scroll-margin-top: 4.5rem; }
