@@ -152,12 +152,20 @@ if ($fdIsVc && !$preview) {
               'account/nameservers.php' => 'ns.heading', 'account/connections.php' => 'member.linked_accounts',
               'account/apps.php' => 'member.apps', 'account/ddns.php' => 'ddns.heading',
               'account/transfers.php' => 'transfer.heading', 'account/theme.php' => 'member.theme', 'chat.php' => 'chat.heading',
-              'account/export.php' => 'account.export_heading', 'account/logout.php' => 'nav.signout',
+              'account/shared.php' => 'share.heading', 'account/messages.php' => 'member.messages',
+              'account/market.php' => 'market.mine_heading', 'account/logout.php' => 'nav.signout',
           ];
           foreach ($links as $href => $key): ?>
             <li><a href="<?= h(url($href)) ?>"><?= h(t($key)) ?></a></li>
           <?php endforeach; ?>
         </ul>
+      </section>
+      <section class="fd-work-panel" id="account-export">
+        <h2><?= h(t('account.export_heading')) ?></h2><p class="fd-work-hint"><?= h(t('member.export_help')) ?></p>
+        <div class="fd-work-actions">
+          <a class="btn btn-outline" href="<?= h(url('account/export.php?format=spreadsheet')) ?>"><?= h(t('member.export_csv')) ?></a>
+          <a class="btn btn-outline" href="<?= h(url('account/export.php?format=json')) ?>"><?= h(t('member.export_json')) ?></a>
+        </div>
       </section>
     </div>
     <?php

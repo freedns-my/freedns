@@ -702,6 +702,11 @@ return [
     'member.delete_provider' => 'DNSHE tidak tersedia. Semak semula kemudian.',
     'member.delete_status' => 'Hanya domain aktif boleh dilepaskan.',
     'member.delete_warn' => 'Tindakan ini mengeluarkan rekod DNS dan melepaskan domain untuk pendaftaran. Ia tidak boleh dibatalkan.',
+    'member.market_price' => 'Masukkan amaun tidak negatif, maksimum lapan digit bulat dan dua tempat perpuluhan.',
+    'member.market_date' => 'Masukkan tarikh pendaftaran dan tamat tempoh yang sah atau biarkan kosong.',
+    'member.export_csv' => 'CSV untuk hamparan',
+    'member.export_json' => 'Data DNS (JSON)',
+    'member.export_help' => 'Mengandungi domain, kod permohonan dan rekod anda. Simpan muat turun secara peribadi. Gunakan JSON untuk nilai DNS asal atau CSV untuk hamparan.',
 
     'account.my_domains'      => 'Domain saya',
     'account.no_domains'      => 'Belum ada domain yang dimohon dengan %s. Mohon melalui 「Mohon domain」 dan ia akan '

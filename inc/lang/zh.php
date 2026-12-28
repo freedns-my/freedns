@@ -1477,6 +1477,11 @@ return [
     'member.delete_provider' => 'DNSHE 当前不可用，请稍后再试。',
     'member.delete_status' => '只有已生效的域名才能释放。',
     'member.delete_warn' => '此操作会删除解析记录，并释放域名供他人注册，且无法撤销。',
+    'member.market_price' => '请输入非负金额，整数部分最多八位，小数部分最多两位。',
+    'member.market_date' => '请填写有效的注册和到期日期，或留空。',
+    'member.export_csv' => '表格 CSV',
+    'member.export_json' => 'DNS 原始数据（JSON）',
+    'member.export_help' => '包含你的域名、申请编号和记录。请妥善保管下载文件。JSON 保留 DNS 原始值，CSV 适合用表格软件查看。',
 
     'account.my_domains'      => '我的域名',
     'account.no_domains'      => '还没有用 %s 申请过域名。可以用「申请域名」提交一个，之后就会出现在这里。',

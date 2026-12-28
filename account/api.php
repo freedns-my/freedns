@@ -48,7 +48,7 @@ page_header(t('api.heading'));
 <div class="fd-workspace">
   <header class="fd-work-head"><div><p class="fd-work-kicker"><a href="<?= h(url('account/index.php')) ?>"><?= h(t('account.console_heading')) ?></a></p>
     <h1><?= h(t('api.heading')) ?></h1><p class="fd-work-hint"><?= h(t('api.intro')) ?></p></div></header>
-  <p class="fd-work-hint"><?= h(t('member.experimental')) ?> <a href="<?= h(url('experimental.php')) ?>"><?= h(t('member.experimental_link')) ?></a></p>
+  <p class="fd-work-hint"><?= h(t('member.experimental')) ?></p>
   <p class="fd-work-hint"><?= h(t('member.per_minute', fd_api_rate_limit_for($user))) ?></p>
   <?= error_list($errors) ?>
   <?php if (!$ready): ?><div class="msg error"><?= h(t('api.no_table')) ?></div>

@@ -617,6 +617,11 @@ return [
     'member.delete_provider' => 'DNSHE를 사용할 수 없습니다. 잠시 후 다시 확인하세요.',
     'member.delete_status' => '활성 도메인만 해제할 수 있습니다.',
     'member.delete_warn' => 'DNS 레코드를 삭제하고 다른 사람이 등록할 수 있게 합니다. 되돌릴 수 없습니다.',
+    'member.market_price' => '0 이상 금액을 정수 8자리, 소수 2자리 이내로 입력하세요.',
+    'member.market_date' => '유효한 등록일과 만료일을 입력하거나 비워 두세요.',
+    'member.export_csv' => '스프레드시트 CSV',
+    'member.export_json' => 'DNS 데이터(JSON)',
+    'member.export_help' => '도메인, 신청 코드, 레코드가 포함됩니다. 다운로드한 파일은 비공개로 보관하세요. 정확한 DNS 값은 JSON, 스프레드시트에는 CSV를 사용하세요.',
 
     'account.my_domains'      => '내 도메인',
     'account.no_domains'      => '%s로 신청한 도메인이 아직 없습니다. 「도메인 신청」으로 하나 신청하면 여기에 '

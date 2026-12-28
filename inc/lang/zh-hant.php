@@ -1436,6 +1436,11 @@ $over = [
     'member.delete_provider' => 'DNSHE 目前無法使用，請稍後再試。',
     'member.delete_status' => '只有已生效的網域才能釋放。',
     'member.delete_warn' => '此操作會刪除解析記錄，並釋放網域供他人註冊，且無法復原。',
+    'member.market_price' => '請輸入非負金額，整數部分最多八位，小數部分最多兩位。',
+    'member.market_date' => '請填入有效的註冊與到期日期，或留白。',
+    'member.export_csv' => '試算表 CSV',
+    'member.export_json' => 'DNS 原始資料（JSON）',
+    'member.export_help' => '包含你的網域、申請編號與記錄。請妥善保管下載檔案。JSON 保留 DNS 原始值，CSV 適合以試算表開啟。',
 
     'account.my_domains'      => '我的網域',
     'account.no_domains'      => '還沒有用 %s 申請過網域。可以用「申請網域」提交一個，之後就會出現在這裡。',

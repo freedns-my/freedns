@@ -729,6 +729,11 @@ return [
     'member.delete_provider' => 'DNSHE を利用できません。しばらくしてから確認してください。',
     'member.delete_status' => '有効なドメインのみ解除できます。',
     'member.delete_warn' => 'DNS レコードを削除し、他の人が登録できる状態に戻します。元に戻せません。',
+    'member.market_price' => '0 以上の金額を整数部 8 桁、小数部 2 桁以内で入力してください。',
+    'member.market_date' => '有効な登録日と有効期限を入力するか、空欄のままにしてください。',
+    'member.export_csv' => '表計算用 CSV',
+    'member.export_json' => 'DNS データ（JSON）',
+    'member.export_help' => 'ドメイン、申請コード、レコードを含みます。ダウンロードしたファイルは共有しないでください。正確な DNS 値には JSON、表計算には CSV を使ってください。',
 
     'account.my_domains'      => '私のドメイン',
     'account.no_domains'      => '%s で申請したドメインはまだありません。「ドメイン申請」から申請すると、ここに'

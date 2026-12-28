@@ -160,3 +160,11 @@ body.theme-vc .fd-workspace details.fd-transfer-choice p { max-width: 76ch; }
     body.theme-vc .fd-workspace .fd-ticket-detail th { display: block; width: 100%; text-align: start; white-space: normal; overflow-wrap: anywhere; }
     body.theme-vc .fd-workspace .fd-ticket-detail th { padding-bottom: 0; border-bottom: 0; }
 }
+
+.fd-market-disclaimer p { margin: .4rem 0 0; }
+.fd-market-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,11rem),1fr)); gap: .75rem; }
+@media (max-width: 410px) {
+    body.theme-vc .vc-main .vc-topbar { column-gap: 5px; }
+    body.theme-vc .vc-main .vc-topbar .vc-topbar-right { column-gap: 4px; min-width: 0; }
+    body.theme-vc .vc-topbar-title { min-width: 0; overflow-wrap: anywhere; }
+}

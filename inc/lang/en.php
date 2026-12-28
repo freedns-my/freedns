@@ -1549,6 +1549,11 @@ return [
     'member.delete_provider' => 'DNSHE is unavailable. Check again later.',
     'member.delete_status' => 'Only active domains can be released.',
     'member.delete_warn' => 'This releases the domain for registration and removes its DNS records. It cannot be undone.',
+    'member.market_price' => 'Enter a non-negative amount with up to eight whole digits and two decimal places.',
+    'member.market_date' => 'Enter valid registration and expiry dates, or leave them blank.',
+    'member.export_csv' => 'Spreadsheet CSV',
+    'member.export_json' => 'DNS data (JSON)',
+    'member.export_help' => 'Includes your domains, request codes and records. Keep the download private. Use JSON for exact DNS values, or CSV for a spreadsheet.',
 
     'account.my_domains'      => 'My names',
     'account.no_domains'      => 'No name has been requested with %s yet. Use "Request a domain" to ask for one; it appears here afterwards.',
