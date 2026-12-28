@@ -54,7 +54,26 @@ new DDNS credentials and invitations through their own console. An account
 changing its own email address is not an ownership transfer.
 
 A fresh registration reusing an eligible local tombstone does not inherit the
-previous registrant's passwords/tokens, invitation grants, review details or
+previous registrant's request code, DDNS token, invitation grants, review details or
 delegation. Evidence of an upstream allocation or mapping requires operator
 review first. The Flash manual-application form retains its line protocol and
 manual-review flow.
+
+
+### Cloudflare record settings
+
+Cloudflare publishes the numeric TTL of DNS-only records and preserves its
+`1` (Auto) sentinel. An individual A, AAAA or CNAME may opt into the proxy;
+the existing administrator's domain-wide switch still forces it on for all
+eligible records. Other record types remain DNS-only. Cloudflare, not this
+registry, controls the effective TTL of a proxied record
+([provider TTL policy](https://developers.cloudflare.com/dns/manage-dns-records/reference/ttl/)).
+
+On a TTL-only change the adapter updates the existing managed record, not a
+duplicate. With no list permission, it can read a known record by its mapped
+ID. If it can neither list nor read an existing record, or a conflicting
+record belongs to an unmapped ID, it reports the problem instead of guessing
+the old settings. No database migration or credential rotation is needed.
+This does not change the separate numeric TTL policy of other DNS providers.
+
+Offline adapter test: `php -d disable_functions=curl_init tools/tests/cloudflare-record-settings.php`.

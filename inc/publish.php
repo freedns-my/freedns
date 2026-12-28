@@ -109,6 +109,16 @@ function publish_sync_domain(int $domainId, string $name, string $zoneName, arra
     $filtered = publish_drop_unsupported($zoneName, $records);
     $records  = $filtered['records'];
     $sp = publish_provider($zoneName);
+    // 1 is Cloudflare's Auto sentinel, not a one-second DNS TTL. Preserve
+    // the numeric floor these other adapters received before Auto was carried
+    // through the shared input normalizer.
+    if (in_array($sp, ['dnshe', 'spaceship', 'anyns', 'zerexa'], true)) {
+        foreach ($records as $i => $record) {
+            if ((int)($record['ttl'] ?? 0) === 1) {
+                $records[$i]['ttl'] = 60;
+            }
+        }
+    }
     if ($sp === 'dnshe') {
         return dnshe_sync_domain($domainId, $name, $zoneName, $records, $proxied);
     }

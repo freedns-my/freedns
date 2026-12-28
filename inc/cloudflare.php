@@ -260,13 +260,14 @@ function cf_forget_mapping(int $domainId): void
 /** Builds the API payload for one record. TXT can never be proxied. */
 function cf_record_payload(string $name, string $sub, string $type, string $value, int $ttl, bool $proxied): array
 {
+    $proxyable = in_array($type, ['A', 'AAAA', 'CNAME'], true);
     $payload = [
         'type'    => $type,
         'name'    => cf_fqdn($name, $sub),
         'content' => $value,
-        'ttl'     => $ttl > 0 ? $ttl : 1,
+        'ttl'     => ($proxyable && $proxied) || $ttl <= 0 ? 1 : $ttl,
     ];
-    if (in_array($type, ['A', 'AAAA', 'CNAME'], true)) {
+    if ($proxyable) {
         $payload['proxied'] = $proxied;
     }
 
@@ -323,11 +324,15 @@ function cf_sync_domain(int $domainId, string $name, string $zoneName, array $re
         if ($type === '' || $value === '') {
             continue;
         }
+        // The legacy domain-wide setting forces all eligible records through
+        // the proxy. Otherwise each record may opt in independently.
+        $useProxy = in_array($type, ['A', 'AAAA', 'CNAME'], true) && ($proxied || !empty($record['proxied']));
         $desired[] = [
             'sub'     => $sub,
             'type'    => $type,
             'value'   => $value,
-            'proxied' => in_array($type, ['A', 'AAAA', 'CNAME'], true) ? ($proxied ? 1 : 0) : 0,
+            'proxied' => $useProxy ? 1 : 0,
+            'ttl'     => $useProxy ? 1 : record_ttl_normalize((int)($record['ttl'] ?? $ttl)),
             'fqdn'    => cf_fqdn($name, $sub),
         ];
     }
@@ -488,7 +493,7 @@ function cf_sync_domain(int $domainId, string $name, string $zoneName, array $re
         return $result;
     };
 
-    // 1. create what is missing, update what changed its proxy flag
+    // 1. Create missing records and update observed TTL/proxy changes on managed records.
     foreach ($desired as $record) {
         $key = strtolower($record['fqdn']) . '|' . $record['type'] . '|' . $record['value'];
 
@@ -498,7 +503,28 @@ function cf_sync_domain(int $domainId, string $name, string $zoneName, array $re
                 return $rollback('Cloudflare reported ' . $record['fqdn'] . ' (' . $record['type']
                     . ') without an identifier.');
             }
-            if ((int)$row['proxied'] !== $record['proxied']) {
+            $mappedId = (string)($mappedByKey[$key]['remote_id'] ?? '');
+            if ((!$record['proxied'] || !(int)$row['proxied']) && (int)$row['ttl'] <= 0) {
+                // Legacy mappings have no TTL. A token may allow a direct
+                // read even if it cannot list the zone. Never guess an old
+                // TTL for a write or a possible rollback.
+                $one = cf_request('GET', '/zones/' . rawurlencode($zoneId) . '/dns_records/'
+                    . rawurlencode($row['remote_id']), null, $token);
+                $oneRow = $one['data']['result'] ?? [];
+                if (!$one['ok'] || (string)($oneRow['id'] ?? '') !== $row['remote_id']
+                    || strcasecmp((string)($oneRow['name'] ?? ''), $record['fqdn']) !== 0
+                    || strtoupper((string)($oneRow['type'] ?? '')) !== $record['type']
+                    || (string)($oneRow['content'] ?? '') !== $record['value'] || (int)($oneRow['ttl'] ?? 0) <= 0) {
+                    return $rollback('Cannot verify the existing DNS record before applying its TTL. Check DNS read access.');
+                }
+                $row['ttl'] = (int)$oneRow['ttl'];
+                $row['proxied'] = !empty($oneRow['proxied']) ? 1 : 0;
+            }
+            if ((int)$row['proxied'] !== $record['proxied']
+                || (!$record['proxied'] && (int)$row['ttl'] !== $record['ttl'])) {
+                if ($mappedId !== $row['remote_id']) {
+                    return $rollback('An unmapped matching record has different DNS settings; review it before adoption.');
+                }
                 $response = cf_request(
                     'PATCH',
                     '/zones/' . rawurlencode($zoneId) . '/dns_records/' . rawurlencode((string)$row['remote_id']),
@@ -554,7 +580,9 @@ function cf_sync_domain(int $domainId, string $name, string $zoneName, array $re
                         if (strtolower((string)$row['fqdn']) === strtolower($record['fqdn'])
                             && strtoupper((string)$row['type']) === $record['type']
                             && (string)$row['value'] === $record['value']
-                            && (string)$row['remote_id'] !== '') {
+                            && (string)$row['remote_id'] !== ''
+                            && (int)$row['proxied'] === $record['proxied']
+                            && ($record['proxied'] || (int)$row['ttl'] === $record['ttl'])) {
                             $rows[] = [
                                 'remote_id' => (string)$row['remote_id'],
                                 'fqdn'      => $record['fqdn'],
@@ -818,7 +846,7 @@ function cf_records_of(array $records): array
         ];
         // Each record may carry its own TTL and its own proxy flag (the console and the bulk import set
         // them); the registry default is used when a record does not say anything.
-        $row['ttl'] = isset($record['ttl']) ? max(60, min(86400, (int)$record['ttl'])) : $defaultTtl;
+        $row['ttl'] = isset($record['ttl']) ? record_ttl_normalize((int)$record['ttl']) : $defaultTtl;
         if (array_key_exists('proxied', $record)) {
             $row['proxied'] = empty($record['proxied']) ? 0 : 1;
         }
