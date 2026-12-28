@@ -4,7 +4,8 @@ declare(strict_types=1);
 /**
  * freedns.my - the live availability answer for the home page and the new-name form.
  *
- * Read-only and never cached: the page asks here while the visitor types, so the answer has to be
+ * Read-only; the browser must not cache the response. The server briefly reuses public availability facts.
+ * The page asks here while the visitor types, so the answer has to be
  * quick and must not consume a CSRF token or a session write. One request answers three questions:
  *
  *   1. is the name free?
@@ -25,22 +26,26 @@ header('X-Content-Type-Options: nosniff');
 
 /* The home page may be under /zh/ while the endpoint always lives at the site root, so the caller
  * says which language it wants the answer in. */
-$fdWantedLang = strtolower(trim((string)($_GET['lang'] ?? ($_POST['lang'] ?? ''))));
-$zh = $fdWantedLang !== ''
-    ? in_array($fdWantedLang, ['zh', 'zh-hant', 'zh_cn'], true)
-    : (function_exists('is_zh') && is_zh());
+$requestedLocale = $_GET['lang'] ?? $_POST['lang'] ?? '';
+$requestedLocale = is_string($requestedLocale) ? strtolower(trim($requestedLocale)) : '';
+if ($requestedLocale === 'zh_cn') {
+    $requestedLocale = 'zh';
+}
+$locale = array_key_exists($requestedLocale, fd_languages()) ? $requestedLocale : lang();
+// Existing provider messages are Chinese/English; navigation stays in the caller's full locale.
+$zh = in_array($locale, ['zh', 'zh-hant'], true);
 
 $zone  = strtolower(trim((string)($_GET['zone'] ?? ($_POST['zone'] ?? ''))));
 $label = strtolower(trim((string)($_GET['label'] ?? ($_POST['label'] ?? ''))));
 
 /** The URL of the page a visitor should open to claim a free name. */
-$registerUrl = static function (string $zoneName, string $label) use ($zh): string {
+$registerUrl = static function (string $zoneName, string $label) use ($locale): string {
     $signedIn = function_exists('current_user') && current_user() !== null;
     if ($signedIn) {
-        return url('account/new-domain.php?zone=' . rawurlencode($zoneName) . '&label=' . rawurlencode($label));
+        return lang_url($locale, 'account/new-domain.php?zone=' . rawurlencode($zoneName) . '&label=' . rawurlencode($label));
     }
 
-    return url('account/register.php');
+    return lang_url($locale, 'account/register.php');
 };
 
 $send = static function (array $payload) use ($zh): void {
@@ -112,6 +117,8 @@ if (function_exists('reserved_labels') && in_array($label, reserved_labels(), tr
 }
 
 $fqdn        = $label . '.' . $zone;
+$whoisUrl = lang_url($locale, 'whois.php?domain=' . rawurlencode($fqdn));
+$registerUrl = $registerUrl($zone, $label);
 // Availability checks are the page's hottest endpoint; a one-minute cache absorbs repeat clicks and bots.
 $cacheKey    = 'namecheck:' . ($zh ? 'zh' : 'en') . ':' . $zone . ':' . $label;
 $GLOBALS['FD_NAMECHECK_CACHE_KEY'] = $cacheKey;
@@ -121,6 +128,17 @@ if (function_exists('whois_cache_get') && function_exists('whois_cache_put')) {
         if ($cached !== null && (string)($cached['source'] ?? '') === 'namecheck') {
             $payload = json_decode((string)($cached['payload'] ?? ''), true);
             if (is_array($payload)) {
+                // Actions are request-specific, not part of the shared availability result.
+                if (!empty($payload['register_url'])) {
+                    $payload['register_url'] = $registerUrl;
+                }
+                if (!empty($payload['whois_url'])) {
+                    // Local nested links follow the same locale; external provider links stay untouched.
+                    if (isset($payload['whois']['url']) && $payload['whois']['url'] === $payload['whois_url']) {
+                        $payload['whois']['url'] = $whoisUrl;
+                    }
+                    $payload['whois_url'] = $whoisUrl;
+                }
                 echo json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
                 exit;
             }
@@ -129,8 +147,6 @@ if (function_exists('whois_cache_get') && function_exists('whois_cache_put')) {
         // Fall through to a fresh check.
     }
 }
-$whoisUrl    = url('whois.php?domain=' . rawurlencode($fqdn));
-$registerUrl = $registerUrl($zone, $label);
 $provider    = function_exists('publish_provider') ? (string)publish_provider($zone) : '';
 $providerLabel = function_exists('publish_provider_label') ? (string)publish_provider_label($provider) : $provider;
 $isDnshe     = $provider === 'dnshe';
