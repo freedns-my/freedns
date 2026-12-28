@@ -11,7 +11,7 @@ $status = is_string($_GET['status'] ?? null) ? $_GET['status'] : 'all';
 if (!in_array($status, $states, true)) {
     $status = 'all';
 }
-$q = is_string($_GET['q'] ?? null) ? mb_substr(trim($_GET['q']), 0, 120) : '';
+$q = is_string($_GET['q'] ?? null) ? limit_chars(trim($_GET['q']), 120) : '';
 $zoneFilter = is_string($_GET['zone'] ?? null) ? strtolower(trim($_GET['zone'])) : '';
 $zones = admin_scope_zones();
 if (!in_array($zoneFilter, $zones, true)) {

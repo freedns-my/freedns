@@ -29,7 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect('logs.php');
 }
 
-$filter = is_string($_GET['action'] ?? null) ? mb_substr(trim($_GET['action']), 0, 120) : '';
+$filter = is_string($_GET['action'] ?? null) ? limit_chars(trim($_GET['action']), 120) : '';
 $page   = max(1, (int)($_GET['page'] ?? 1));
 
 $where  = [];

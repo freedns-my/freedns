@@ -65,3 +65,11 @@ function adw_return_path(string $script, array $query = []): string
     $base = rtrim((string)parse_url(app_base_url(), PHP_URL_PATH), '/');
     return $base . '/admin/' . $script . ($query ? '?' . http_build_query($query) : '');
 }
+
+/** A stale operator link or form must not fetch another suffix's proposal. */
+function adw_scoped_change(int $id): ?array
+{
+    [$scope, $params] = admin_scope_sql('d.zone');
+    return db_one('SELECT c.* FROM change_requests c JOIN domains d ON d.id = c.domain_id WHERE c.id = ?'
+        . $scope, [$id, ...$params]);
+}

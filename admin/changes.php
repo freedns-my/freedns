@@ -38,20 +38,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $done = 0;
-    $outOfScope = [];
+    $unavailable = false;
     foreach ($ids as $id) {
-        $change = change_request_by_id($id);
-        if ($change === null || (string)$change['status'] !== 'pending') {
+        $change = adw_scoped_change($id);
+        if ($change === null) {
+            $unavailable = true;
             continue;
         }
-        $domain   = domain_by_id((int)$change['domain_id']);
-        $proposed = change_snapshot_decode((string)$change['snapshot']);
-
-        // A reviewer may only decide changes that belong to the suffixes assigned to it.
+        if ((string)$change['status'] !== 'pending') {
+            continue;
+        }
+        $domain = domain_by_id((int)$change['domain_id']);
         if ($domain === null || !admin_may_zone((string)$domain['zone'])) {
-            $outOfScope[] = $domain === null ? ('#' . $id) : (string)$domain['name'];
+            $unavailable = true;
             continue;
         }
+        $proposed = change_snapshot_decode((string)$change['snapshot']);
 
         try {
             if ($action === 'approve') {
@@ -94,12 +96,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash($error, 'error');
         }
     }
-    if ($outOfScope !== []) {
-        flash(
-            'Not your suffixes, so nothing was done for: ' . implode(', ', array_unique($outOfScope))
-            . '. Your account may only decide ' . implode(', ', admin_scope_zones()) . '.',
-            'error'
-        );
+    if ($unavailable) {
+        flash('One or more selected change requests are no longer available.', 'error');
     }
     flash(
         $done === 0

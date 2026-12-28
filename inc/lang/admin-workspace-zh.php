@@ -198,6 +198,8 @@ return [
     'Submitted updates awaiting a decision' => '等待审核的解析记录变更',
     'Oldest pending names' => '最早待处理的域名',
     '#' => '序号', 'TTL' => 'TTL（秒）', 'Proxy' => '代理', 'Type' => '类型', 'Value' => '值',
+    'This change request is unavailable to your account.' => '此变更申请不在你的管理范围内。',
+    'One or more selected change requests are no longer available.' => '一项或多项所选变更申请已不可用。',
     'This domain is unavailable to your account.' => '此域名不在你的管理范围内。',
     'Report' => '举报', 'Reporter' => '举报人', 'Proposed records' => '拟议记录',
     'Seller' => '卖家', 'Buyer' => '买家', 'Publisher' => '发布服务',

@@ -12,9 +12,12 @@ $admin  = require_admin();
 $errors = [];
 
 $id     = (int)($_REQUEST['id'] ?? 0);
-$change = $id > 0 ? change_request_by_id($id) : null;
+$change = $id > 0 ? adw_scoped_change($id) : null;
 
 if ($change === null) {
+    if (!is_owner()) {
+        admin_deny('This change request is unavailable to your account.');
+    }
     flash('That change request does not exist.', 'error');
     redirect('changes.php');
 }
@@ -25,10 +28,7 @@ if ($domain === null) {
     redirect('changes.php');
 }
 if (!admin_may_zone((string)$domain['zone'])) {
-    admin_deny(
-        'Change request ' . $id . ' belongs to ' . (string)$domain['name'] . ' (suffix '
-        . (string)$domain['zone'] . '), which is not assigned to your account.'
-    );
+    admin_deny('This change request is unavailable to your account.');
 }
 
 $proposed = change_snapshot_decode_strict((string)$change['snapshot']);

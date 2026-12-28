@@ -323,7 +323,7 @@ if ($edit !== null) {
     // Viewing one holder must not also fetch a page of unrelated accounts.
     $signupLabels = user_signup_labels_for([$edit]);
 } else {
-    $q = is_string($_GET['q'] ?? null) ? mb_substr(trim($_GET['q']), 0, 190) : '';
+    $q = is_string($_GET['q'] ?? null) ? limit_chars(trim($_GET['q']), 190) : '';
     $status = is_string($_GET['status'] ?? null) && in_array($_GET['status'], $statuses, true)
         ? $_GET['status'] : 'all';
     $page = max(1, (int)($_GET['page'] ?? 1));
