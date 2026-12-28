@@ -23,7 +23,7 @@
     display: flex; align-items: center; gap: 12px;
 }
 .adw-mast-inner { min-height: 64px; justify-content: space-between; }
-.adw-shell .adw-brand .vc-logo { min-height: 44px; padding: 0; border: 0; color: white; gap: 10px; }
+.adw-shell .adw-brand .vc-logo { flex: 1 1 auto; max-width: 100%; min-height: 44px; padding: 0; border: 0; color: white; gap: 10px; }
 .adw-shell .adw-brand .vc-logo-mark { background: white; border-radius: 8px; }
 .adw-shell .adw-brand .vc-logo-text { color: white; font-size: 17px; }
 .adw-brand > span { padding-inline-start: 14px; border-inline-start: 1px solid #496076; color: #c6d4e2; font-size: 13px; }
