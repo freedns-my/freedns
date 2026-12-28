@@ -16,14 +16,14 @@ require __DIR__ . '/inc/bootstrap.php';
 
 $zh = function_exists('lang') && is_zh();
 
-$q = is_string($_GET['q'] ?? null) ? mb_substr(trim($_GET['q']), 0, 80) : '';
-$slug = is_string($_GET['c'] ?? null) ? strtolower(mb_substr(trim($_GET['c']), 0, 80)) : '';
+$q = registry_query_text('q', 80);
+$slug = strtolower(registry_query_text('c', 80));
 $cats = faq_categories();
 $rows = faq_items($q, $slug);
 
 $vc = function_exists('theme_active') && theme_active() === 'vc';
 
-page_header($zh ? '常见问题' : 'Frequently asked questions');
+page_header(t('public.faq'));
 
 if ($vc):
     $allHref = url('faq.php' . ($q !== '' ? '?q=' . urlencode($q) : ''));
@@ -35,10 +35,10 @@ if ($vc):
 
   <form class="faq-search" method="get" action="<?= h(url('faq.php')) ?>">
     <div class="faq-search-row">
-      <input type="search" name="q" maxlength="80" aria-label="<?= h(t('list.search_btn')) ?>"  value="<?= h($q) ?>" autocomplete="off"
+      <input type="search" name="q" maxlength="80" aria-label="<?= h(t('list.search_btn')) ?>" value="<?= h($q) ?>" autocomplete="off"
              placeholder="<?= h($zh ? '搜索问题或关键词' : 'search questions or keywords') ?>">
       <?php if ($slug !== ''): ?><input type="hidden" name="c" value="<?= h($slug) ?>"><?php endif; ?>
-      <input type="submit" value="<?= h($zh ? '搜索' : 'Search') ?>">
+      <input type="submit" value="<?= h(t('list.search_btn')) ?>">
       <?php if ($q !== '' || $slug !== ''): ?>
         <a class="faq-clear" href="<?= h(url('faq.php')) ?>"><?= h($zh ? '清除' : 'Clear') ?></a>
       <?php endif; ?>
@@ -48,9 +48,9 @@ if ($vc):
   <?php if ($cats !== []): ?>
   <div class="faq-filters">
     <?php if ($slug === ''): ?>
-      <span class="faq-chip is-active"><?= h($zh ? '全部' : 'All') ?></span>
+      <span class="faq-chip is-active"><?= h(t('public.all')) ?></span>
     <?php else: ?>
-      <a class="faq-chip" href="<?= h($allHref) ?>"><?= h($zh ? '全部' : 'All') ?></a>
+      <a class="faq-chip" href="<?= h($allHref) ?>"><?= h(t('public.all')) ?></a>
     <?php endif; ?>
     <?php foreach ($cats as $c): ?>
       <?php $label = faq_text((string)$c['title_en'], (string)$c['title_zh']); ?>
@@ -112,10 +112,10 @@ if ($vc):
 
 <form method="get" action="<?= h(url('faq.php')) ?>">
   <p>
-    <input type="search" name="q" maxlength="80" aria-label="<?= h(t('list.search_btn')) ?>"  value="<?= h($q) ?>" size="34"
+    <input type="search" name="q" maxlength="80" aria-label="<?= h(t('list.search_btn')) ?>" value="<?= h($q) ?>" size="34"
            placeholder="<?= h($zh ? '搜索问题或关键词' : 'search questions or keywords') ?>">
     <?php if ($slug !== ''): ?><input type="hidden" name="c" value="<?= h($slug) ?>"><?php endif; ?>
-    <input type="submit" value="<?= h($zh ? '搜索' : 'Search') ?>">
+    <input type="submit" value="<?= h(t('list.search_btn')) ?>">
     <?php if ($q !== '' || $slug !== ''): ?>
       <a href="<?= h(url('faq.php')) ?>"><?= h($zh ? '清除' : 'Clear') ?></a>
     <?php endif; ?>
@@ -125,9 +125,9 @@ if ($vc):
 <?php if ($cats !== []): ?>
 <p class="small">
   <?php if ($slug === ''): ?>
-    <strong><?= h($zh ? '全部' : 'All') ?></strong>
+    <strong><?= h(t('public.all')) ?></strong>
   <?php else: ?>
-    <a href="<?= h(url('faq.php' . ($q !== '' ? '?q=' . urlencode($q) : ''))) ?>"><?= h($zh ? '全部' : 'All') ?></a>
+    <a href="<?= h(url('faq.php' . ($q !== '' ? '?q=' . urlencode($q) : ''))) ?>"><?= h(t('public.all')) ?></a>
   <?php endif; ?>
   <?php foreach ($cats as $c): ?>
     &middot;

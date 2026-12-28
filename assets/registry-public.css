@@ -95,6 +95,13 @@ body.theme-vc .registry-metrics dd {
 }
 body.theme-vc .registry-partner { min-width: 0; }
 body.theme-vc .registry-partner .ai-pill { max-width: 100%; white-space: normal; }
+/* The partner pill sits against the end of the metrics rail. A centered long
+   translation can otherwise widen the whole document, even while hidden. */
+body.theme-vc .registry-partner .ai-pill::after {
+    left: auto; right: 0; width: max-content; max-width: min(260px, calc(100vw - 40px)); transform: translateY(4px);
+}
+body.theme-vc .registry-partner .ai-pill:hover::after,
+body.theme-vc .registry-partner .ai-pill:focus-visible::after { transform: translateY(0); }
 body.theme-vc .vc-directory { scroll-margin-top: 5rem; }
 body.theme-vc .vc-directory .vc-dir-head-row { align-items: end; gap: 20px; }
 body.theme-vc .registry-filter { margin: 0; min-width: 0; }
@@ -294,3 +301,29 @@ body.theme-vc .language-list .small { display: block; color: var(--slate-600); }
 @media (scripting: none) {
     body.theme-vc #fd-chat-widget { display: none; }
 }
+body.theme-vc .registry-status .registry-search-grid { grid-template-columns: minmax(0,1fr) minmax(0,1.3fr) auto; }
+body.theme-vc .registry-status .registry-hint { margin-bottom: 0; }
+body.theme-vc .registry-status .registry-source > h2 { margin-top: 0; overflow-wrap: anywhere; }
+body.theme-vc .registry-market .registry-market-filter { grid-template-columns: minmax(0,2fr) repeat(2,minmax(0,1fr)) auto; }
+body.theme-vc .registry-offer {
+    display: grid; grid-template-columns: minmax(0,1fr) minmax(0,2fr); align-items: start; gap: 18px;
+    margin: 0; padding: 18px; overflow-wrap: anywhere;
+}
+body.theme-vc .registry-offer + .registry-offer { border-top: 1px solid var(--line); }
+body.theme-vc .registry-offer .registry-facts { grid-template-columns: repeat(4,minmax(0,1fr)); }
+body.theme-vc .registry-offer .registry-hint { margin-block: 4px 0; }
+body.theme-vc .registry-offer .registry-facts small { display: block; }
+@media (max-width: 740px) {
+    body.theme-vc .registry-status .registry-search-grid, body.theme-vc .registry-market .registry-market-filter,
+    body.theme-vc .registry-offer { grid-template-columns: minmax(0,1fr); }
+    body.theme-vc .registry-offer .registry-facts { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px 12px; }
+}
+body.theme-vc .registry-journal { max-width: 900px; margin-inline: auto; }
+body.theme-vc .registry-post {
+    margin-block: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px;
+    background: var(--card); overflow-wrap: anywhere;
+}
+body.theme-vc .registry-post > :first-child { margin-top: 0; }
+body.theme-vc .registry-post > :last-child { margin-bottom: 0; }
+body.theme-vc .pd-page .registry-panel { margin-block: 20px; }
+body.theme-vc .pd-page .pd-card[hidden], body.theme-vc .pd-page #pd-none[hidden] { display: none; }

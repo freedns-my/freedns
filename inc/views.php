@@ -885,24 +885,57 @@ function vc_is_auth_page(): bool
         && in_array(basename($script, '.php'), ['login', 'register', 'forgot', 'reset', 'verify'], true);
 }
 
+/** Share the Modern rendering between the normal route and the historical home.php entry point. */
+function registry_render_modern_home(): bool
+{
+    if (!function_exists('theme_active') || theme_active() !== 'vc' || !function_exists('vcs_landing')) {
+        return false;
+    }
+
+    page_header(t('index.heading'));
+    $title = (string)setting_lang('site_title');
+    echo vcs_landing($title === '' ? 'freedns.my' : $title);
+    page_footer();
+    return true;
+}
+
+/** HTML form limits apply to pasted URLs too. Arrays are not search text. */
+function registry_query_text(string $key, int $maxLength): string
+{
+    $value = $_GET[$key] ?? null;
+    return is_string($value) ? mb_substr(trim($value), 0, $maxLength) : '';
+}
+
+/** Request-local, shared by the homepage total and the per-suffix cards. Null is not a zero count. */
+function registry_active_counts(): ?array
+{
+    static $loaded = false;
+    static $counts = null;
+    if (!$loaded) {
+        $loaded = true;
+        try {
+            $rows = db_all("SELECT zone, COUNT(*) AS n FROM domains WHERE status = 'active' GROUP BY zone");
+            $counts = [];
+            foreach ($rows as $row) {
+                $counts[(string)$row['zone']] = (int)$row['n'];
+            }
+        } catch (Throwable $e) {
+            $counts = null;
+        }
+    }
+    return $counts;
+}
+
 /** The homepage directory is searchable with an ordinary GET, including without JavaScript. */
 function vc_directory(): string
 {
     $zh = is_zh();
-    $query = is_string($_GET['suffix'] ?? null) ? mb_substr(trim($_GET['suffix']), 0, 80) : '';
+    $query = registry_query_text('suffix', 80);
     $zones = zone_list();
     // zone_list is already cached by the hero. Keep the configured sort order within each group.
     usort($zones, static fn(array $a, array $b): int => (int)$b['is_open'] <=> (int)$a['is_open']);
-    $counts = [];
-    $available = true;
-    try {
-        foreach (db_all("SELECT zone, COUNT(*) AS n FROM domains WHERE status = 'active' GROUP BY zone") as $row) {
-            $counts[(string)$row['zone']] = (int)$row['n'];
-        }
-    } catch (Throwable $e) {
-        $available = false;
-    }
-
+    $counts = registry_active_counts();
+    $available = $counts !== null;
     $cards = '';
     foreach ($zones as $zone) {
         $name = (string)$zone['name'];
@@ -1309,16 +1342,10 @@ function page_header(string $title): void
     /* Which skin frames this page. Each of the two interfaces owns its shell:
      *   vc      - the public site header and footer, a centred auth card, or the dark console shell;
      *   classic - the plain header the site has always printed. */
-    $fdScriptPath = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '/index.php'));
-    $fdScriptName = basename($fdScriptPath);
-    /* Only the site home pages count as "home": /index.php and /<language>/index.php - a console or
-     * blog index.php is an interior page. */
-    $fdIsHome     = trim((string)$title) === ''
-        || (bool)preg_match('#^/(?:[a-z]{2}(?:-[a-z]{2,4})?/)?index\.php$#', $fdScriptPath);
-    $fdVcSkin     = function_exists('theme_active') && theme_active() === 'vc';
-    $fdVcAdmin    = $fdVcSkin && is_admin_area();
-    $fdVcHome     = $fdVcSkin && !is_admin_area()
-        && in_array(fd_relative_request_path(), ['/', '/index.php', '/home.php'], true);
+    $fdIsHome = trim($title) === '' || in_array(fd_relative_request_path(), ['/', '/index.php', '/home.php'], true);
+    $fdVcSkin = function_exists('theme_active') && theme_active() === 'vc';
+    $fdVcAdmin = $fdVcSkin && is_admin_area();
+    $fdVcHome = $fdVcSkin && !$fdVcAdmin && $fdIsHome;
     $fdVcApp      = $fdVcSkin && !is_admin_area() && function_exists('vc_console_shell') && vc_console_shell();
     $fdVcAuth     = $fdVcSkin && !is_admin_area() && function_exists('vc_is_auth_page') && vc_is_auth_page();
 

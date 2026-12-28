@@ -8,16 +8,13 @@ declare(strict_types=1);
 require __DIR__ . '/inc/bootstrap.php';
 
 $zones = zone_list();
-$filter = static function (string $key, int $limit): string {
-    return is_string($_GET[$key] ?? null) ? mb_substr(trim($_GET[$key]), 0, $limit) : '';
-};
-$q = $filter('q', 80);
-$zoneName = strtolower($filter('zone', 190));
-$letter = strtoupper($filter('letter', 3));
+$q = registry_query_text('q', 80);
+$zoneName = strtolower(registry_query_text('zone', 190));
+$letter = strtoupper(registry_query_text('letter', 3));
 if ($letter !== '0-9' && !preg_match('/^[A-Z]$/D', $letter)) {
     $letter = 'ALL';
 }
-$page = max(1, (int)$filter('page', 10));
+$page = max(1, (int)registry_query_text('page', 10));
 $perPage = max(20, min(1000, (int)setting('listing_page_size', '200')));
 
 $where  = ["status = 'active'"];
@@ -164,6 +161,29 @@ page_header(t('list.heading'));
     <?= $pagination() ?>
     <?php if ($rows === []): ?>
         <p class="registry-empty"><?= h(t('list.none')) ?></p>
+    <?php elseif (theme_active() === 'classic'): ?>
+        <table>
+            <thead><tr>
+                <?php foreach (['name', 'zone', 'records', 'org', 'registered'] as $column): ?>
+                    <th scope="col"><?= h(t('list.col_' . $column)) ?></th>
+                <?php endforeach; ?>
+            </tr></thead>
+            <tbody>
+                <?php foreach ($rows as $row): ?>
+                    <?php $id = (int)$row['id']; $preview = $recordsByDomain[$id] ?? []; ?>
+                    <tr>
+                        <td><?= h($row['name']) ?></td><td><?= h($row['zone']) ?></td>
+                        <td class="small">
+                            <?= $preview ? implode(' &middot; ', array_map('h', array_map($summarise, $preview)))
+                                : h(t('common.none')) ?>
+                            <?php if (($recordCounts[$id] ?? 0) > 4): ?><?= h(t('list.more', $recordCounts[$id] - 4)) ?><?php endif; ?>
+                        </td>
+                        <td><?= h($row['organization'] ?? '') ?></td>
+                        <td><?= h(format_date((string)($row['decided_at'] ?? $row['created_at']))) ?></td>
+                    </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
     <?php else: ?>
         <ul class="registry-results">
             <?php foreach ($rows as $row): ?>

@@ -539,33 +539,20 @@ function vcs_hero(string $siteTitle, ?int $domainCount, array $zones): string
     $zh        = vcs_zh();
     $siteTitle = trim($siteTitle) !== '' ? trim($siteTitle) : vcs_site_title();
 
-    // The suffix offered first: the first open one, otherwise the first one in the list.
-    $zoneNames   = [];
-    $zoneMeta    = [];
-    $firstOpen   = '';
+    $zoneNames = [];
+    $zoneMeta = [];
     foreach ($zones as $zone) {
-        if (is_array($zone)) {
-            $name = trim((string)($zone['name'] ?? ''));
-            $open = (int)($zone['is_open'] ?? 0) === 1;
-            $zoneMeta[$name] = function_exists('zone_public_owner')
-                ? zone_public_owner($name)
-                : ((int)($zone['third_party'] ?? 0) === 1 ? 'third_party' : 'freedns');
-        } else {
-            $name = trim((string)$zone);
-            $open = true;
-            $zoneMeta[$name] = function_exists('zone_public_owner') ? zone_public_owner($name) : 'freedns';
+        if (is_array($zone) && (int)($zone['is_open'] ?? 0) !== 1) {
+            continue;
         }
+        $name = trim(is_array($zone) ? (string)($zone['name'] ?? '') : (string)$zone);
         if ($name === '') {
             continue;
         }
         $zoneNames[] = $name;
-        if ($firstOpen === '' && $open) {
-            $firstOpen = $name;
-        }
+        $zoneMeta[$name] = zone_public_owner($name);
     }
-    if ($firstOpen === '' && $zoneNames !== []) {
-        $firstOpen = $zoneNames[0];
-    }
+    $firstOpen = $zoneNames[0] ?? '';
 
     /* Group the suffix list by the service that publishes it.  With the Zerexa roots on board the
      * raw list is long; groups keep kz.ci at the top and put the partner suffixes together. */
@@ -600,26 +587,17 @@ function vcs_hero(string $siteTitle, ?int $domainCount, array $zones): string
 
     /* The availability panel under the search box: the JSON payload drives assets/vc-check.js. */
     $checkI18n = [
-        'checking'     => $zh ? '检查中…' : 'Checking…',
-        'error'        => $zh ? '检查失败，请稍后再试。' : 'The check could not be completed. Try again.',
-        'need_name'    => $zh ? '请先输入名字。' : 'Type a name first.',
-        'free'         => $zh ? '可用 · 免费注册' : 'Available · free to register',
-        'register'     => $zh ? '免费注册' : 'Register free',
-        'whois'        => $zh ? '查看 WHOIS' : 'WHOIS',
-        'whois_full'   => $zh ? '查看完整 WHOIS' : 'Full WHOIS',
-        'dnshe'        => $zh ? '打开 dnshe.com' : 'Open dnshe.com',
-        'source'       => $zh ? '来源' : 'Source',
-        'status'       => $zh ? '状态' : 'Status',
-        'registered'   => $zh ? '注册时间' : 'Registered',
-        'records'      => $zh ? '解析记录' : 'Records',
-        'domain'       => $zh ? '域名' : 'Domain',
-        'continue'     => $zh ? '继续注册' : 'Continue to registration',
+        'checking' => t('public.checking'), 'error' => t('public.check_error'), 'need_name' => t('public.type_name'),
+        'free' => t('public.available'), 'register' => t('nav.register'), 'whois' => t('nav.whois'),
+        'whois_full' => t('public.full_whois'), 'dnshe' => t('public.open_dnshe'), 'source' => t('public.source'),
+        'status' => t('status.status'), 'registered' => t('list.col_registered'), 'records' => t('list.col_records'),
+        'domain' => t('list.col_name'), 'continue' => t('public.continue'),
     ];
     $checkConfig = [
         /* The endpoint lives at the site root, never under a language directory: /zh/ajax/... is not a page. */
         'endpoint'    => (function_exists('app_base_url') ? rtrim(app_base_url(), '/') : '') . '/ajax/check-name.php',
         'defaultZone' => $firstOpen,
-        'lang'        => $zh ? 'zh' : 'en',
+        'lang'        => lang(),
         'i18n'        => $checkI18n,
     ];
     $checkDataJson = json_encode($checkConfig, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
@@ -1167,14 +1145,8 @@ function vcs_cta(): string
  */
 function vcs_landing(string $siteTitle): string
 {
-    $domains = null;
-    if (function_exists('db_value')) {
-        try {
-            $domains = (int)db_value("SELECT COUNT(*) FROM domains WHERE status = 'active'", [], 0);
-        } catch (Throwable $e) {
-            $domains = null;
-        }
-    }
+    $counts = registry_active_counts();
+    $domains = $counts === null ? null : array_sum($counts);
 
     $zones = [];
     if (function_exists('zone_list')) {

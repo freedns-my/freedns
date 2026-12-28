@@ -70,6 +70,22 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 
 $catalog = partner_catalog();
 $total   = count($catalog);
+$query = registry_query_text('q', 80);
+$scope = registry_query_text('scope', 12);
+if (!in_array($scope, ['open', 'github'], true)) {
+    $scope = '';
+}
+$filtered = $query !== '' || $scope !== '';
+if ($filtered) {
+    $catalog = array_filter($catalog, static function (array $partner) use ($query, $scope, $zh): bool {
+        if (($scope === 'open' && empty($partner['open']))
+            || ($scope === 'github' && partner_repo_url((string)($partner['repo'] ?? '')) === '')) {
+            return false;
+        }
+        $text = implode(' ', [$partner['name'], $partner['url'], partner_blurb($partner, $zh), $partner['repo'] ?? '']);
+        return $query === '' || mb_stripos($text, $query) !== false;
+    });
+}
 $stats   = partner_rating_stats();
 $user    = function_exists('current_user') ? current_user() : null;
 $mine    = partner_rating_mine($user !== null ? (int)$user['id'] : null);
@@ -98,7 +114,7 @@ if (!function_exists('theme_active') || theme_active() !== 'vc') {
 // still never set a cookie).
 fd_start_session();
 
-page_header($zh ? '其它免费域名平台' : 'Other registries');
+page_header(t('public.partners'));
 ?>
 <div class="pd-page">
   <p><?= h($intro) ?></p>
@@ -110,29 +126,25 @@ page_header($zh ? '其它免费域名平台' : 'Other registries');
         . 'their terms yourself, and please do not ask us to act as their support desk. Platform icons belong to '
         . 'their respective owners.' ?></div>
 
-  <div class="pd-panel">
-    <div class="pd-search-wrap">
-      <input type="search" id="pd-search" class="pd-search" autocomplete="off"
-             placeholder="<?= h($zh ? '搜索平台名称或网址…' : 'Search a platform or address…') ?>"
-             aria-label="<?= h($zh ? '搜索平台' : 'Search platforms') ?>">
-      <span class="pd-kbd">/</span>
+  <form class="registry-panel registry-search-grid" method="get" action="<?= h(url('partners.php')) ?>">
+    <div><label for="pd-search"><?= h(t('public.provider_filter')) ?></label>
+      <input type="search" id="pd-search" name="q" maxlength="80" value="<?= h($query) ?>" autocomplete="off">
     </div>
-    <div class="vc-pd-filters" role="group" aria-label="<?= h($zh ? '筛选平台' : 'Filter platforms') ?>">
-      <button type="button" class="vc-pd-filter-btn is-active" data-filter="all"><?= $zh ? '全部' : 'All' ?></button>
-      <button type="button" class="vc-pd-filter-btn" data-filter="open"><?= $zh ? '开放注册' : 'Open' ?></button>
-      <button type="button" class="vc-pd-filter-btn" data-filter="github">GitHub</button>
+    <div><label for="pd-scope"><?= h(t('public.coverage')) ?></label>
+      <select id="pd-scope" name="scope">
+        <option value=""><?= h(t('public.all')) ?></option>
+        <option value="open"<?= $scope === 'open' ? ' selected' : '' ?>><?= h(t('public.open_registration')) ?></option>
+        <option value="github"<?= $scope === 'github' ? ' selected' : '' ?>>GitHub</option>
+      </select>
     </div>
-  </div>
-
+    <button type="submit" class="btn btn-outline"><?= h(t('list.search_btn')) ?></button>
+  </form>
   <div class="pd-collection-head">
-    <div>
-      <h2><?= $zh ? '全部平台' : 'All platforms' ?></h2>
-      <p class="pd-showing" id="pd-count"><?= $zh
-          ? '共 ' . $total . ' 个平台'
-          : $total . ' platform' . ($total === 1 ? '' : 's') ?></p>
+    <div><h2><?= h(t('public.platforms')) ?></h2>
+      <p class="pd-showing" id="pd-count"><?= h(t('public.matches', count($catalog), $total)) ?></p>
     </div>
+    <?php if ($filtered): ?><a class="registry-reset" href="<?= h(url('partners.php')) ?>"><?= h(t('list.reset')) ?></a><?php endif; ?>
   </div>
-
   <div class="pd-grid" id="pd-grid">
     <?php foreach ($catalog as $partner): ?>
     <?php
@@ -189,7 +201,7 @@ page_header($zh ? '其它免费域名平台' : 'Other registries');
     <?php endforeach; ?>
   </div>
 
-  <p class="pd-showing" id="pd-none" hidden><?= $zh ? '没有匹配的平台。' : 'No platform matches that search.' ?></p>
+  <p class="registry-empty" id="pd-none"<?= $catalog !== [] ? ' hidden' : '' ?>><?= h(t('public.no_platform')) ?></p>
 
   <h2><?= $zh ? '希望上榜？' : 'Would you like to be listed?' ?></h2>
   <p><?= $zh
@@ -232,7 +244,8 @@ page_header($zh ? '其它免费域名平台' : 'Other registries');
 $jsPath = (defined('FD_ROOT') ? FD_ROOT : __DIR__) . '/assets/partners.js';
 $jsUrl  = app_base_url() . '/assets/partners.js' . (is_file($jsPath) ? '?v=' . (int)filemtime($jsPath) : '');
 ?>
-<script src="<?= h($jsUrl) ?>" defer></script>
+<?php // An unfiltered list can still be searched as you type. GET results can be broadened by re-submitting. ?>
+<?php if (!$filtered): ?><script src="<?= h($jsUrl) ?>" defer></script><?php endif; ?>
 <?= partner_rating_assets($canRate, $zh) ?>
 <?php
 page_footer();

@@ -48,40 +48,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 page_header(t('status.heading'));
 ?>
-<p><?= h(t('status.intro')) ?></p>
-
-<?= error_list($errors) ?>
-
-<form method="post" action="<?= h(url('status.php')) ?>">
-<?= csrf_field() ?>
-<label for="code"><?= h(t('status.code')) ?></label>
-<input type="text" id="code" name="code" value="<?= h($code) ?>" maxlength="20" autocomplete="off" required>
-<p class="hint"><?= t('status.code_hint') ?></p>
-
-<label for="email"><?= h(t('status.email')) ?></label>
-<input type="text" id="email" name="email" value="<?= h($email) ?>" maxlength="190" required>
-
-<p><input type="submit" value="<?= h(t('status.show')) ?>"></p>
-</form>
+<div class="registry-status">
+<section class="registry-panel" aria-label="<?= h(t('status.heading')) ?>">
+    <p><?= h(t('status.intro')) ?></p>
+    <?= error_list($errors) ?>
+    <form class="registry-search-grid" method="post" action="<?= h(url('status.php')) ?>">
+        <?= csrf_field() ?>
+        <div><label for="code"><?= h(t('status.code')) ?></label>
+            <input type="text" id="code" name="code" value="<?= h($code) ?>" maxlength="20"
+                   autocomplete="off" spellcheck="false" aria-describedby="status-code-hint" required>
+        </div>
+        <div><label for="email"><?= h(t('status.email')) ?></label>
+            <input type="email" id="email" name="email" value="<?= h($email) ?>" maxlength="190"
+                   autocapitalize="none" spellcheck="false" autocomplete="email" required>
+        </div>
+        <button class="btn btn-primary" type="submit"><?= h(t('status.show')) ?></button>
+    </form>
+    <p class="registry-hint" id="status-code-hint"><?= t('status.code_hint') ?></p>
+</section>
 
 <?php if ($found !== null): ?>
-<hr>
-<h3><?= h((string)$found['name']) ?></h3>
-<table>
-  <tr><th><?= h(t('status.status')) ?></th><td><strong><?= h(status_text((string)$found['status'])) ?></strong></td></tr>
-  <tr><th><?= h(t('status.code')) ?></th><td><?= h((string)$found['request_code']) ?></td></tr>
-  <tr><th><?= h(t('request.done_domain')) ?></th><td><?= h((string)$found['name']) ?></td></tr>
-  <tr><th><?= h(t('status.zone')) ?></th><td><?= h((string)$found['zone']) ?></td></tr>
-  <tr><th><?= h(t('status.applicant')) ?></th><td><?= h((string)$found['registrant_name']) ?></td></tr>
+<section class="registry-source" aria-labelledby="status-result-title">
+<h2 id="status-result-title"><?= h((string)$found['name']) ?></h2>
+<table class="registry-reference-table">
+  <tr><th scope="row"><?= h(t('status.status')) ?></th><td><strong><?= h(status_text((string)$found['status'])) ?></strong></td></tr>
+  <tr><th scope="row"><?= h(t('status.code')) ?></th><td><?= h((string)$found['request_code']) ?></td></tr>
+  <tr><th scope="row"><?= h(t('request.done_domain')) ?></th><td><?= h((string)$found['name']) ?></td></tr>
+  <tr><th scope="row"><?= h(t('status.zone')) ?></th><td><?= h((string)$found['zone']) ?></td></tr>
+  <tr><th scope="row"><?= h(t('status.applicant')) ?></th><td><?= h((string)$found['registrant_name']) ?></td></tr>
   <?php if (trim((string)($found['organization'] ?? '')) !== ''): ?>
-  <tr><th><?= h(t('status.org')) ?></th><td><?= h((string)$found['organization']) ?></td></tr>
+  <tr><th scope="row"><?= h(t('status.org')) ?></th><td><?= h((string)$found['organization']) ?></td></tr>
   <?php endif; ?>
-  <tr><th><?= h(t('status.submitted')) ?></th><td><?= h(format_date((string)$found['created_at'])) ?></td></tr>
-  <tr><th><?= h(t('status.updated')) ?></th><td><?= h(format_date((string)$found['updated_at'])) ?></td></tr>
+  <tr><th scope="row"><?= h(t('status.submitted')) ?></th><td><?= h(format_date((string)$found['created_at'])) ?></td></tr>
+  <tr><th scope="row"><?= h(t('status.updated')) ?></th><td><?= h(format_date((string)$found['updated_at'])) ?></td></tr>
   <?php if (trim((string)($found['decided_at'] ?? '')) !== ''): ?>
-  <tr><th><?= h(t('status.decided')) ?></th><td><?= h(format_date((string)$found['decided_at'])) ?></td></tr>
+  <tr><th scope="row"><?= h(t('status.decided')) ?></th><td><?= h(format_date((string)$found['decided_at'])) ?></td></tr>
   <?php endif; ?>
-  <tr><th><?= h(t('status.records')) ?></th><td><?= count($records) ?></td></tr>
+  <tr><th scope="row"><?= h(t('status.records')) ?></th><td><?= count($records) ?></td></tr>
 </table>
 
 <p><?= h((string)$found['status'] === 'active' ? t('status.published') : t('status.kept')) ?></p>
@@ -116,6 +119,8 @@ page_header(t('status.heading'));
 <?php elseif ((string)$found['status'] === 'rejected'): ?>
 <p><?= t('status.rejected_text', '<a href="' . h(url('doc.php')) . '">' . h(t('index.docs_link')) . '</a>') ?></p>
 <?php endif; ?>
+</section>
 <?php endif; ?>
+</div>
 <?php
 page_footer();

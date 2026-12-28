@@ -22,8 +22,7 @@ require dirname(__DIR__) . '/inc/bootstrap.php';
 $zh = function_exists('lang') && is_zh();
 
 if (!blog_enabled()) {
-    page_header('Blog');
-    echo '<h1>Blog</h1><hr>';
+    page_header(t('public.blog'));
     echo '<p class="msg error">' . h($zh
         ? '博客还没准备好：请先导入 upgrade-blog.sql，并在后台打开 blog_enabled。'
         : 'The blog is not ready: import upgrade-blog.sql and switch blog_enabled on.') . '</p>';
@@ -31,9 +30,9 @@ if (!blog_enabled()) {
     exit;
 }
 
-$view   = strtolower(trim((string)($_GET['view'] ?? 'index')));
-$page   = max(1, (int)($_GET['page'] ?? 1));
-$q      = trim((string)($_GET['q'] ?? ''));
+$view   = strtolower(registry_query_text('view', 12));
+$page   = max(1, (int)registry_query_text('page', 10));
+$q      = registry_query_text('q', 80);
 $year = is_string($_GET['y'] ?? null) ? trim($_GET['y']) : '';
 $month = is_string($_GET['m'] ?? null) ? trim($_GET['m']) : '';
 $monthRange = blog_archive_bounds($year, $month);
@@ -41,11 +40,8 @@ $user   = current_user();
 $perPage = blog_per_page();
 
 $titles = [
-    'index'    => $zh ? '首页' : 'Home',
-    'featured' => $zh ? '精选' : 'Featured',
-    'events'   => $zh ? '活动' : 'Events',
-    'archive'  => $zh ? '归档' : 'Archive',
-    'search'   => $zh ? '搜索' : 'Search',
+    'index' => t('public.articles'), 'featured' => t('public.featured'), 'events' => t('public.events'),
+    'archive' => t('public.archive'), 'search' => t('list.search_btn'),
 ];
 if (!isset($titles[$view])) {
     $view = 'index';
@@ -91,44 +87,36 @@ $archive = $view === 'archive' && $monthRange === null ? blog_archive_index() : 
 $cats    = blog_categories_all();
 
 $navFor = static function (string $v, string $label, string $current) use ($page): string {
-    $cls = $v === $current ? ' class="here"' : '';
+    $cls = $v === $current ? ' aria-current="page"' : '';
     $url = $v === 'index' ? url('blog/') : url('blog/?view=' . $v);
 
     return '<a href="' . h($url) . '"' . $cls . '>' . h($label) . '</a>';
 };
 
-page_header(($titles[$view] ?? 'Blog') . ' · Blog');
+page_header(t('public.blog'));
 ?>
-<h1>FreeDns Blog</h1>
-<p class="sub"><?= h($zh ? '公告、教程与更新日志' : 'Announcements, tutorials and changelog') ?></p>
-<hr>
-
-<p class="nav">
-<?= $navFor('index', $zh ? '首页' : 'Home', $view) ?> &middot;
-<?= $navFor('featured', $zh ? '精选' : 'Featured', $view) ?> &middot;
-<?= $navFor('events', $zh ? '活动' : 'Events', $view) ?> &middot;
-<?= $navFor('archive', $zh ? '归档' : 'Archive', $view) ?> &middot;
-<?= $navFor('search', $zh ? '搜索' : 'Search', $view) ?> &middot;
-<a href="<?= h(url('blog/rss.php')) ?>">RSS</a> &middot;
+<div class="registry-journal">
+<p class="registry-guide-intro"><?= h(t('public.blog_intro')) ?></p>
+<nav class="registry-tools" aria-label="<?= h(t('public.blog')) ?>">
+<?php foreach ($titles as $key => $label): ?><?= $navFor($key, $label, $view) ?><?php endforeach; ?>
+<a href="<?= h(url('blog/rss.php')) ?>">RSS</a>
 <?php if ($user === null): ?>
-  <a href="<?= h(url('account/login.php')) ?>"><?= h($zh ? '登录' : 'Sign in') ?></a>
+  <a href="<?= h(url('account/login.php')) ?>"><?= h(t('nav.signin')) ?></a>
 <?php else: ?>
   <a href="<?= h(url('blog/console.php')) ?>"><?= h((string)$user['username']) ?></a>
   <?php if (blog_unread_count((int)$user['id']) > 0): ?>
     <span class="pill"><?= (int)blog_unread_count((int)$user['id']) ?></span>
   <?php endif; ?>
 <?php endif; ?>
-</p>
+</nav>
 
 <?php if ($view === 'search'): ?>
-<h2><?= h($zh ? '搜索' : 'Search') ?></h2>
-<form method="get" action="<?= h(url('blog/')) ?>">
-  <input type="hidden" name="view" value="search">
-  <p>
-    <input type="text" name="q" value="<?= h($q) ?>" maxlength="80" style="width:100%;max-width:420px"
-           placeholder="<?= h($zh ? '标题或正文关键字' : 'title or body') ?>">
-    <input type="submit" value="<?= h($zh ? '搜索' : 'Search') ?>">
-  </p>
+<form class="registry-panel registry-search-grid" method="get" action="<?= h(url('blog/')) ?>">
+    <input type="hidden" name="view" value="search">
+    <div><label for="blog-q"><?= h(t('list.search_btn')) ?></label>
+        <input id="blog-q" type="search" name="q" value="<?= h($q) ?>" maxlength="80">
+    </div>
+    <button class="btn btn-outline" type="submit"><?= h(t('list.search_btn')) ?></button>
 </form>
 <?php if ($q !== ''): ?>
 <p class="hint"><?= h($zh ? '关键词：' : 'For: ') ?><code><?= h($q) ?></code> ·
@@ -159,6 +147,7 @@ page_header(($titles[$view] ?? 'Blog') . ' · Blog');
 <p class="hint"><?= h($zh ? '这里还没有文章。' : 'No posts here yet.') ?></p>
 <?php else: ?>
 <?php foreach ($result['posts'] as $post): ?>
+<article class="registry-post">
 <h3><a href="<?= h(url('blog/post.php?slug=' . rawurlencode((string)$post['slug']))) ?>"><?= h(blog_text($post, 'title')) ?></a>
 <?php if ((int)$post['featured'] === 1): ?> <span class="pill"><?= h($zh ? '精选' : 'featured') ?></span><?php endif; ?>
 </h3>
@@ -172,6 +161,7 @@ page_header(($titles[$view] ?? 'Blog') . ' · Blog');
 &middot; <?= (int)$post['comment_count'] ?> <?= h($zh ? '条评论' : 'comments') ?>
 </p>
 <p><?= h(blog_excerpt($post)) ?></p>
+</article>
 <?php endforeach; ?>
 
 <?php if ((int)$result['pages'] > 1): ?>
@@ -223,4 +213,5 @@ if ((int)$result['page'] < (int)$result['pages']) {
     : 'The blog shares the registry accounts. Posting needs author rights - request them in the console.') ?>
 </p>
 
+</div>
 <?php page_footer(); ?>
