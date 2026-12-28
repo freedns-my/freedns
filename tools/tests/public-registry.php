@@ -128,4 +128,8 @@ check(registry_query_text('q', 10) === '' && registry_query_text('suffix', 80) =
 check(registry_text_contains('Überblick', 'ÜBEr') && registry_text_contains('有点心意', '心意'), 'Unicode text search');
 check(!registry_text_contains('Example only', '.*'), 'User text is not a regular expression');
 check($GLOBALS['count_queries'] === 1, 'Home total and every rendered card share one grouped read');
+$_GET = ['suffix' => 'lab', 'theme' => 'dark'];
+$_SERVER['SCRIPT_NAME'] = '/prefix/zh/index.php';
+check(theme_switch_url('auto') === '/prefix/zh/index.php?suffix=lab&theme=auto',
+    'Following the system explicitly clears the theme and keeps the local filtered route');
 echo "Public registry renderer contracts passed in six locales.\n";

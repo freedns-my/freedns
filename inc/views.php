@@ -341,10 +341,8 @@ function fd_private_action_view(): bool
 function theme_switch_url(string $value): string
 {
     $query = !fd_private_action_view() && is_array($_GET) ? $_GET : [];
-    unset($query['theme']);
-    if ($value !== 'auto') {
-        $query['theme'] = $value;
-    }
+    // The handler needs an explicit "auto" to clear a previously chosen light/dark cookie.
+    $query['theme'] = $value;
 
     $path = (string)($_SERVER['SCRIPT_NAME'] ?? '/index.php');
     $path = str_replace(["\r", "\n", "\0", '\\'], '', $path);
