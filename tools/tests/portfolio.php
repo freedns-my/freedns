@@ -19,6 +19,8 @@ $assert = static function (bool $pass, string $message): void {
         throw new RuntimeException($message);
     }
 };
+$assert(account_avatar_initial('member') === 'M' && account_avatar_initial('花园') === '花'
+    && account_avatar_initial('') === '' && account_avatar_initial("\xFF") === '?', 'avatar initials without a byte-sliced Unicode label');
 $assert(member_portfolio_filter([]) === ['q' => '', 'status' => '', 'page' => 1], 'default filter');
 $assert(member_portfolio_filter(['q' => [], 'status' => ['active'], 'page' => -4]) === ['q' => '', 'status' => '', 'page' => 1], 'malformed filter');
 $assert(member_portfolio_filter(['q' => str_repeat('x', 250), 'status' => 'unknown', 'page' => 700]) === ['q' => str_repeat('x',190), 'status' => '', 'page' => 700], 'filter bounds');

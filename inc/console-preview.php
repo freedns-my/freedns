@@ -338,7 +338,7 @@ function fd_console_preview_open(string $siteTitle, string $title): string
         . '<a class="fd-preview-iconbtn" href="' . h($themeHref) . '" title="' . h($themeLabel) . '" aria-label="' . h($themeLabel) . '">' . $themeIcon . '</a>'
         . ($name !== ''
             ? '<a class="fd-preview-avatar" href="' . h(url('account/profile.php')) . '" title="' . h($name) . '">'
-                . h(mb_strtoupper(mb_substr($name, 0, 1))) . '</a>'
+                . h(account_avatar_initial($name)) . '</a>'
             : '')
         . '<a class="fd-preview-signout" href="' . h(url('account/logout.php')) . '">' . h($zh ? '退出' : 'Sign out') . '</a>'
         . '</div>';

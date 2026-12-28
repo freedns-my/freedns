@@ -1852,6 +1852,14 @@ function status_options(): array
     return ['pending', 'active', 'rejected', 'suspended', 'deleted'];
 }
 
+/** A visible Unicode avatar initial even when the optional mbstring extension is absent. */
+function account_avatar_initial(string $name): string
+{
+    if ($name === '') { return ''; }
+    if (preg_match('/^\X/u', $name, $match) !== 1) { return '?'; }
+    return function_exists('mb_strtoupper') ? mb_strtoupper($match[0], 'UTF-8') : strtoupper($match[0]);
+}
+
 /** Shortens free text for table columns; multibyte safe when mbstring is present. */
 function shorten(?string $text, int $length = 100): string
 {

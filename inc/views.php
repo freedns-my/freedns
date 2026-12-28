@@ -877,7 +877,7 @@ function vc_app_open(string $siteTitle, string $title): string
             : '<a class="vc-topbar-back" href="' . h(url('account/theme.php')) . '">'
                 . h($zh ? '切换界面' : 'Interface') . '</a>')
         . (function_exists('fd_preview_switcher_html') ? fd_preview_switcher_html() : '')
-        . ($name !== '' ? '<span class="vc-avatar">' . h(mb_strtoupper(mb_substr($name, 0, 1))) . '</span>' : '')
+        . ($name !== '' ? '<span class="vc-avatar">' . h(account_avatar_initial($name)) . '</span>' : '')
         . '</span></div>';
     $out .= '<div class="vc-body" id="fd-member-main" role="main" tabindex="-1">';
 
