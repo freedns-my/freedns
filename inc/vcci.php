@@ -145,6 +145,7 @@ function vcci_begin(string $mode = 'login', ?int $linkUserId = null): void
     $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
 
     $_SESSION['FD_VCCI'] = [
+        'actor'    => (int)(current_user()['id'] ?? 0),
         'state'    => $state,
         'verifier' => $verifier,
         'nonce'    => $nonce,
@@ -178,17 +179,11 @@ function vcci_callback(): array
         return ['ok' => false, 'error' => $message, 'mode' => 'login', 'link' => 0, 'profile' => []];
     };
 
-    $saved = $_SESSION['FD_VCCI'] ?? null;
-    unset($_SESSION['FD_VCCI']);
-
-    if (!is_array($saved) || (int)($saved['at'] ?? 0) < time() - 900) {
-        return $fail('The sign-in attempt expired. Please start again.');
+    $handoff = user_take_provider_handoff('FD_VCCI', trim((string)($_GET['state'] ?? '')));
+    if ($handoff['saved'] === null) {
+        return $fail(t($handoff['error']));
     }
-
-    $state = trim((string)($_GET['state'] ?? ''));
-    if ($state === '' || !hash_equals((string)$saved['state'], $state)) {
-        return $fail('The state did not match. Please start again.');
-    }
+    $saved = $handoff['saved'];
     if (($_GET['error'] ?? '') !== '') {
         return $fail('vc.ci answered: ' . (string)$_GET['error']);
     }
@@ -442,8 +437,7 @@ function vcci_login(array $identity): array
 /** Sign a local user row in (same session key the rest of the site uses). */
 function vcci_sign_in(array $user): void
 {
-    session_regenerate_id(true);
-    $_SESSION[FD_USER_SESSION] = (int)$user['id'];
+    user_establish_session((int)$user['id']);
     unset($GLOBALS['FD_CURRENT_USER']);
     try {
         db_query('UPDATE users SET last_login_at = NOW() WHERE id = ?', [(int)$user['id']]);

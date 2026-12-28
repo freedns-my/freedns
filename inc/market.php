@@ -169,8 +169,8 @@ function market_create(array $user, array $data): array
     if (!valid_email_addr($contact)) {
         return ['ok' => false, 'error' => t('val.email_invalid')];
     }
-    if (trim((string)($data['price'] ?? '')) === '') {
-        return ['ok' => false, 'error' => t('val.market_price')];
+    if (($validation = market_form_problem($data)) !== '') {
+        return ['ok' => false, 'error' => t($validation)];
     }
 
     db_query(
@@ -204,25 +204,37 @@ function market_create(array $user, array $data): array
     return ['ok' => true, 'error' => '', 'id' => $id];
 }
 
+/** Accept only values representable by the listing schema. Invalid input is not an absent price/date. */
+function market_form_problem(array $data): string
+{
+    $asking = trim(post_scalar($data['price'] ?? ''));
+    $transfer = trim(post_scalar($data['transfer_price'] ?? ''));
+    if (market_decimal($asking) === null || ($transfer !== '' && market_decimal($transfer) === null)) {
+        return 'member.market_price';
+    }
+    foreach (['registered_on','expires_on'] as $field) {
+        $date = trim(post_scalar($data[$field] ?? ''));
+        if ($date !== '' && market_date($date) === null) { return 'member.market_date'; }
+    }
+    return '';
+}
+
 function market_date($value): ?string
 {
-    $value = trim((string)$value);
-    if ($value === '' || preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) !== 1) {
+    $value = trim(post_scalar($value));
+    if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $value, $parts)
+        || (int)$parts[1] < 1000 || !checkdate((int)$parts[2], (int)$parts[3], (int)$parts[1])) {
         return null;
     }
-    $stamp = strtotime($value);
-
-    return $stamp === false ? null : date('Y-m-d', $stamp);
+    return $value;
 }
 
 function market_decimal($value): ?string
 {
-    $value = trim((string)$value);
-    if ($value === '' || !is_numeric($value)) {
-        return null;
-    }
-
-    return number_format((float)$value, 2, '.', '');
+    $value = trim(post_scalar($value));
+    if (!preg_match('/^(\d{1,8})(?:\.(\d{1,2}))?$/D', $value, $parts)) { return null; }
+    $whole = ltrim($parts[1], '0');
+    return ($whole === '' ? '0' : $whole) . '.' . str_pad($parts[2] ?? '', 2, '0');
 }
 
 function market_update(int $id, array $user, array $data): array
@@ -256,22 +268,28 @@ function market_update(int $id, array $user, array $data): array
         return ['ok' => false, 'error' => t('val.email_invalid')];
     }
 
-    // An edited offer goes back to the review queue, unless only the seller side of it changed.
-    $status = (string)$listing['status'] === 'active' && $domain !== (string)$listing['domain']
+    if (($validation = market_form_problem($data)) !== '') {
+        return ['ok' => false, 'error' => t($validation)];
+    }
+    // Resubmitting a rejected offer or renaming a published one must go back through review.
+    $status = $listing['status'] === 'rejected' || ($listing['status'] === 'active' && $domain !== $listing['domain'])
         ? 'pending' : (string)$listing['status'];
-
-    db_query(
+    $changed = db_query(
         'UPDATE market_listings SET domain = ?, registered_on = ?, expires_on = ?, registrar = ?,
             transfer_price = ?, price = ?, currency = ?, negotiable = ?, description = ?, contact_email = ?,
-            status = ?, reject_reason = NULL, updated_at = NOW() WHERE id = ?',
+            status = ?, reject_reason = NULL, updated_at = NOW() WHERE id = ? AND user_id = ? AND status = ?',
         [
             $domain, market_date($data['registered_on'] ?? ''), market_date($data['expires_on'] ?? ''),
             trim((string)($data['registrar'] ?? '')),
             market_decimal($data['transfer_price'] ?? ''), market_decimal($data['price'] ?? ''),
             $currency, empty($data['negotiable']) ? 0 : 1,
-            trim((string)($data['description'] ?? '')), $contact, $status, $id,
+            trim((string)($data['description'] ?? '')), $contact, $status, $id, (int)$user['id'], (string)$listing['status'],
         ]
-    );
+    )->rowCount();
+    if (!$changed && (string)db_value('SELECT status FROM market_listings WHERE id=? AND user_id=?',
+        [$id, (int)$user['id']], '') !== (string)$listing['status']) {
+        return ['ok' => false, 'error' => t('val.market_closed')];
+    }
     log_action('market_updated', 'market', $id, $domain . ' by ' . (string)$user['username']);
 
     return ['ok' => true, 'error' => ''];
@@ -288,11 +306,12 @@ function market_seller_status(int $id, array $user, string $status): array
         return ['ok' => false, 'error' => t('val.market_closed')];
     }
 
-    db_query(
+    $changed = db_query(
         'UPDATE market_listings SET status = ?, sold_at = ' . ($status === 'sold' ? 'NOW()' : 'NULL')
-        . ', pinned = 0, updated_at = NOW() WHERE id = ?',
-        [$status, $id]
-    );
+        . ", pinned = 0, updated_at = NOW() WHERE id = ? AND user_id = ? AND status IN ('active','pending')",
+        [$status, $id, (int)$user['id']]
+    )->rowCount();
+    if ($changed !== 1) { return ['ok' => false, 'error' => t('val.market_closed')]; }
     log_action('market_' . $status, 'market', $id, (string)$listing['domain'] . ' by ' . (string)$user['username']);
 
     return ['ok' => true, 'error' => ''];

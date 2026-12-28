@@ -61,7 +61,7 @@ function mt_list(string $name, string $email, ?int $userId, string $title, strin
         'INSERT INTO mt_listings (domain_id, domain_name, zone, from_email, from_user_id, title, note, status, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, \'open\', NOW())',
         [(int)$domain['id'], (string)$domain['name'], (string)$domain['zone'],
-         (string)$domain['registrant_email'], $userId, mb_substr($title, 0, 190), $note]
+         (string)$domain['registrant_email'], $userId, limit_chars($title, 190), $note]
     );
     log_action('market_listed', 'domain', (int)$domain['id'], (string)$domain['name']);
 
@@ -106,7 +106,7 @@ function mt_apply(int $listingId, array $user, string $reason): array
         'INSERT INTO mt_applications (listing_id, user_id, email, username, reason, status, created_at)
          VALUES (?, ?, ?, ?, ?, \'pending\', NOW())',
         [$listingId, (int)$user['id'], strtolower((string)$user['email']),
-         mb_substr((string)$user['username'], 0, 64), $reason]
+         limit_chars((string)$user['username'], 64), $reason]
     );
     log_action('market_applied', 'settings', $listingId, (string)$user['email'] . ' -> ' . (string)$row['domain_name']);
 
@@ -148,6 +148,21 @@ function mt_approve(int $applicationId, string $ownerEmail): array
     $pdo = db();
     $pdo->beginTransaction();
     try {
+        $current = db_one('SELECT * FROM domains WHERE id = ? FOR UPDATE', [(int)$listing['domain_id']]);
+        $lockedListing = db_one('SELECT * FROM mt_listings WHERE id = ? FOR UPDATE', [(int)$listing['id']]);
+        $lockedApp = db_one('SELECT * FROM mt_applications WHERE id = ? FOR UPDATE', [$applicationId]);
+        if ($current === null || $lockedListing === null || $lockedApp === null
+            || $lockedListing['status'] !== 'open' || $lockedApp['status'] !== 'pending'
+            || (int)$lockedListing['domain_id'] !== (int)$current['id']
+            || (int)$lockedApp['listing_id'] !== (int)$lockedListing['id']
+            || (int)$lockedApp['user_id'] !== (int)$newOwner['id']
+            || strcasecmp((string)$lockedApp['email'], (string)$newOwner['email']) !== 0
+            || strcasecmp((string)$current['registrant_email'], $ownerEmail) !== 0
+            || strcasecmp((string)$lockedListing['from_email'], $ownerEmail) !== 0
+            || strcasecmp((string)$current['name'], (string)$lockedListing['domain_name']) !== 0) {
+            $pdo->rollBack();
+            return [false, t('instant.changed')];
+        }
         db_query(
             'UPDATE domains SET registrant_email = ?, registrant_name = ?, updated_at = NOW(),
                 admin_note = CONCAT(COALESCE(admin_note, \'\'), ?) WHERE id = ?',
@@ -157,13 +172,15 @@ function mt_approve(int $applicationId, string $ownerEmail): array
         db_query("UPDATE mt_applications SET status = 'approved', decided_at = NOW() WHERE id = ?", [$applicationId]);
         db_query("UPDATE mt_applications SET status = 'rejected', decided_at = NOW() WHERE listing_id = ? AND id <> ? AND status = 'pending'", [(int)$listing['id'], $applicationId]);
         db_query("UPDATE mt_listings SET status = 'closed', closed_at = NOW() WHERE id = ?", [(int)$listing['id']]);
+        domain_revoke_holder_access((int)$current['id']);
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
 
-        return [false, 'Transfer failed: ' . $e->getMessage()];
+        log_action('market_transfer_failed', 'domain', (int)$domain['id'], limit_chars($e->getMessage(), 200));
+        return [false, t('val.save_error')];
     }
 
     log_action('market_transferred', 'domain', (int)$domain['id'],

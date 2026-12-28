@@ -251,7 +251,7 @@ function transfer_create(array $domain, array $user, string $recipientName, stri
 /**
  * PUSH a name to another existing FreeDNS account. This is immediate and has no registration-age or
  * suffix restriction. The provider subdomain, records and delegation stay exactly where they are:
- * ownership is the registrant e-mail on the domain row, so only that (and the holder name) changes.
+ * ownership follows the registrant e-mail. Outgoing holder credentials and read-only shares are revoked.
  *
  * @return array{ok:bool, error:string, recipient_username:string, recipient_email:string}
  */
@@ -330,6 +330,7 @@ function transfer_push(array $domain, array $user, string $recipient): array
                 'That name has a pending record change; finish it before PUSHing.');
         }
 
+        domain_revoke_holder_access($domainId);
         db_query(
             'UPDATE domains SET registrant_name = ?, registrant_email = ?, updated_at = NOW() WHERE id = ?',
             [(string)$target['username'], (string)$target['email'], $domainId]
@@ -456,19 +457,32 @@ function transfer_complete(int $id, string $staff, bool $byRecipient): array
         return ['ok' => false, 'error' => 'That ticket is not waiting for an acceptance.'];
     }
 
-    $domain = db_one('SELECT * FROM domains WHERE id = ?', [(int)$request['domain_id']]);
-    if ($domain === null) {
-        return ['ok' => false, 'error' => 'The name of that ticket no longer exists.'];
+    $pdo = db();
+    try {
+        $pdo->beginTransaction();
+        // Domain first, just as PUSH does. Recheck the approved ticket while both
+        // locks are held: a decision made for an old holder cannot move a later one.
+        $domain = db_one('SELECT * FROM domains WHERE id = ? FOR UPDATE', [(int)$request['domain_id']]);
+        $request = db_one('SELECT * FROM transfer_requests WHERE id = ? FOR UPDATE', [$id]);
+        if ($domain === null || $request === null || (int)$domain['id'] !== (int)$request['domain_id']
+            || $domain['status'] !== 'active' || $request['status'] !== 'approved' || transfer_seconds_left($request) <= 0
+            || strcasecmp((string)$domain['registrant_email'], (string)$request['requester_email']) !== 0) {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => t('instant.changed')];
+        }
+        db_query('UPDATE domains SET registrant_name = ?, registrant_email = ?, updated_at = NOW() WHERE id = ?',
+            [(string)$request['recipient_name'], (string)$request['recipient_email'], (int)$domain['id']]);
+        db_query("UPDATE transfer_requests SET status = 'accepted', decided_by = ?, updated_at = NOW() WHERE id = ?",
+            [$staff, $id]);
+        domain_revoke_holder_access((int)$domain['id']);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        log_action('transfer_failed', 'transfer', $id, limit_chars($e->getMessage(), 200));
+        return ['ok' => false, 'error' => t('val.save_error')];
     }
-
-    db_query(
-        'UPDATE domains SET registrant_name = ?, registrant_email = ?, updated_at = NOW() WHERE id = ?',
-        [(string)$request['recipient_name'], (string)$request['recipient_email'], (int)$domain['id']]
-    );
-    db_query(
-        "UPDATE transfer_requests SET status = 'accepted', decided_by = ?, updated_at = NOW() WHERE id = ?",
-        [$staff, $id]
-    );
     log_action('transfer_completed', 'domain', (int)$domain['id'],
         'Ticket ' . $id . ': ' . (string)$domain['name'] . ' moved to ' . (string)$request['recipient_email']
         . ($byRecipient ? ' (confirmed by the recipient)' : ' (confirmed by the operator)'));

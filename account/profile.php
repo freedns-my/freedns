@@ -9,6 +9,7 @@ declare(strict_types=1);
  */
 
 require dirname(__DIR__) . '/inc/bootstrap.php';
+require_once dirname(__DIR__) . '/inc/auth-flow.php';
 
 fd_start_session();
 
@@ -59,24 +60,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $new     = (string)($_POST['new_password'] ?? '');
         $confirm = (string)($_POST['new_password2'] ?? '');
-        if ($confirm !== $new) {
-            $errors[] = t('val.password_mismatch');
+        $result = password_set_direct($user, $new, $confirm);
+        if (!$result['ok']) {
+            $errors[] = t($result['error'] === 'mismatch' ? 'val.password_mismatch'
+                : (str_starts_with($result['error'], 'val.') ? $result['error'] : 'authflow.change_failed'));
         } else {
-            $problem = password_problem($new, (string)$user['username'], (string)$user['email']);
-            if ($problem !== '') {
-                $errors[] = t($problem);
-            } else {
-                db_query('UPDATE users SET password_hash = ? WHERE id = ?', [
-                    password_hash($new, PASSWORD_DEFAULT), (int)$user['id'],
-                ]);
-                // The column only exists once upgrade-github.sql was imported.
-                if (github_columns_ready()) {
-                    db_query('UPDATE users SET has_password = 1 WHERE id = ?', [(int)$user['id']]);
-                }
-                log_action('user_password_changed', 'user', (int)$user['id'], (string)$user['username']);
-                flash(t('account.password_changed'), 'ok');
-                redirect(url('account/profile.php'));
-            }
+            flash(t('account.password_changed'), 'ok');
+            redirect(url('account/profile.php'));
         }
     } elseif ($action === 'email') {
         $new = trim((string)($_POST['email'] ?? ''));
@@ -94,17 +84,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!$changed['ok']) {
                     $errors[] = $changed['error'] === 'email_taken'
                         ? t('val.user_email_taken')
-                        : ($changed['error'] === 'email_invalid'
-                            ? t('val.email_invalid')
-                            : ((function_exists('is_zh') && is_zh())
-                                ? '邮箱修改失败，请稍后重试。'
-                                : 'The e-mail address could not be changed. Please try again.'));
+                        : t($changed['error'] === 'email_invalid' ? 'val.email_invalid' : 'authflow.email_failed');
                 } else {
                     $fresh = db_one('SELECT * FROM users WHERE id = ?', [(int)$user['id']]);
-                    if ($fresh !== null) {
-                        user_verify_send($fresh);
+                    $sent = $fresh !== null && user_verify_send($fresh);
+                    flash(t('account.email_changed', $new), 'ok');
+                    if (!$sent) {
+                        flash(t('account.verify_mail_failed'), 'info');
                     }
-                    flash(t('account.email_changed', h($new)), 'ok');
                     redirect(url('account/profile.php'));
                 }
             }
@@ -144,123 +131,106 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$domains = users_table_ready() ? user_domains($user) : [];
+$domainCount = user_held_domain_count($user);
 $unverified = trim((string)($user['verify_token'] ?? '')) !== '';
+$canPassword = user_has_password($user);
+$submitted = $_SERVER['REQUEST_METHOD'] === 'POST' ? (string)($_POST['action'] ?? '') : '';
 
-// An account created through GitHub has no local password yet, so those forms ask for nothing.
-$passwordRows = static function (string $id) use ($user): string {
-    if (!user_has_password($user)) {
+$passwordRows = static function (string $id) use ($canPassword): string {
+    if (!$canPassword) {
         return '';
     }
-
     return '<label for="' . $id . '">' . h(t('account.current_password')) . '</label>'
-        . '<input type="password" id="' . $id . '" name="current_password" maxlength="200" required>';
+        . '<input type="password" id="' . $id . '" name="current_password" maxlength="200" autocomplete="current-password" required>';
 };
-
 $fdPreview = function_exists('fd_console_preview_active') && fd_console_preview_active();
-$fdZhProfile = function_exists('is_zh') && is_zh();
-$fdProfileTitle = $fdPreview
-    ? ($fdZhProfile ? '账户详情' : 'Account details')
-    : t('account.profile_heading');
-
-page_header($fdProfileTitle);
+page_header(t('account.profile_heading'));
 if ($fdPreview) {
-    echo fd_console_preview_page_head($fdProfileTitle);
+    echo fd_console_preview_page_head(t('account.profile_heading'));
     echo fd_console_preview_account_tabs('profile');
 }
 ?>
-<p><?= t('account.profile_intro', h((string)$user['username'])) ?></p>
-
+<div class="af-settings auth-flow">
+<?php if (!$fdPreview): ?><h1><?= h(t('account.profile_heading')) ?></h1><?php endif; ?>
+<dl class="af-overview">
+  <div><dt><?= h(t('account.username')) ?></dt><dd><?= h((string)$user['username']) ?></dd></div>
+  <div><dt><?= h(t('account.member_since')) ?></dt><dd><?= h(format_date((string)$user['created_at'])) ?></dd></div>
+  <div><dt><?= h(t('account.last_login')) ?></dt><dd><?= empty($user['last_login_at']) ? h(t('common.none')) : h(format_date((string)$user['last_login_at'])) ?></dd></div>
+</dl>
 <?= error_list($errors) ?>
-
 <?php if ($unverified): ?>
 <div class="msg info">
-  <?= t('account.email_unverified', h((string)$user['email'])) ?>
-  <form method="post" action="<?= h(url('account/profile.php')) ?>" style="margin-top:.5em">
-    <?= csrf_field() ?>
-    <input type="hidden" name="action" value="verify">
-    <?= $passwordRows('vpass') ?>
-    <input type="submit" value="<?= h(t('account.verify_resend')) ?>">
+  <p><?= t('account.email_unverified', h((string)$user['email'])) ?></p>
+  <form method="post" action="<?= h(url('account/profile.php')) ?>">
+    <?= csrf_field() ?><input type="hidden" name="action" value="verify">
+    <?= $passwordRows('vpass') ?><input type="submit" value="<?= h(t('account.verify_resend')) ?>">
   </form>
 </div>
 <?php endif; ?>
 
-<h3><?= h(t('account.username')) ?></h3>
-<form method="post" action="<?= h(url('account/profile.php')) ?>">
-<?= csrf_field() ?>
-<input type="hidden" name="action" value="username">
-<label for="username"><?= h(t('account.new_username')) ?></label>
-<input type="text" id="username" name="username" value="<?= h((string)$user['username']) ?>" maxlength="32">
-<p class="hint"><?= t('account.username_hint') ?></p>
-<?= $passwordRows('upass') ?>
-<p><input type="submit" value="<?= h(t('account.save')) ?>"></p>
-</form>
+<section class="af-section">
+  <h2><?= h(t('authflow.account_details')) ?></h2>
+  <details class="af-setting"<?= $submitted === 'username' ? ' open' : '' ?>>
+    <summary><strong><?= h(t('account.username')) ?></strong> <span><?= h((string)$user['username']) ?></span></summary>
+    <form method="post" action="<?= h(url('account/profile.php')) ?>">
+      <?= csrf_field() ?><input type="hidden" name="action" value="username">
+      <label for="username"><?= h(t('account.new_username')) ?></label>
+      <input type="text" id="username" name="username" value="<?= h($submitted === 'username' ? (string)($_POST['username'] ?? '') : (string)$user['username']) ?>"
+             maxlength="32" autocomplete="username" spellcheck="false" aria-describedby="uname-help" required>
+      <p class="hint" id="uname-help"><?= t('account.username_hint') ?></p>
+      <?= $passwordRows('upass') ?><p><input type="submit" value="<?= h(t('account.save')) ?>"></p>
+    </form>
+  </details>
+  <details class="af-setting"<?= $submitted === 'email' ? ' open' : '' ?>>
+    <summary><strong><?= h(t('account.email')) ?></strong> <span><?= h((string)$user['email']) ?></span></summary>
+    <form method="post" action="<?= h(url('account/profile.php')) ?>">
+      <?= csrf_field() ?><input type="hidden" name="action" value="email">
+      <label for="email"><?= h(t('account.new_email')) ?></label>
+      <input type="email" id="email" name="email" value="<?= h($submitted === 'email' ? (string)($_POST['email'] ?? '') : (string)$user['email']) ?>"
+             maxlength="190" autocomplete="email" aria-describedby="change-mail-help" required>
+      <p class="hint" id="change-mail-help"><?= h(t('account.email_change_warning', $domainCount, (string)$user['email'])) ?></p>
+      <?= $passwordRows('epass') ?><p><input type="submit" value="<?= h(t('account.save')) ?>"></p>
+    </form>
+  </details>
+</section>
 
-<h3><?= h(t('account.change_password')) ?></h3>
-<?php if (user_has_password($user)): ?>
-<p><?= h((function_exists('is_zh') && is_zh())
-    ? ($fdPreview
-        ? '更改密码需要通过注册邮箱确认。请到「密码更改」页面发起修改，我们会发送确认链接。'
-        : '更改密码需要通过注册邮箱确认。请到「密码与关联账户」页面发起修改，我们会发送确认链接。')
-    : ($fdPreview
-        ? 'Changing an existing password requires confirmation from your registered e-mail. Open Password to start the change; we will send a confirmation link.'
-        : 'Changing an existing password requires confirmation from your registered e-mail. Open Password and linked accounts to start the change; we will send a confirmation link.')) ?></p>
-<p><a href="<?= h(url('account/password.php')) ?>"><?= h($fdZhProfile ? '更改密码（邮件确认）' : 'Change password (e-mail confirmation)') ?></a></p>
-<?php else: ?>
-<p><?= h((function_exists('is_zh') && is_zh())
-    ? '该账号还没有本站密码。设置密码立即生效，不需要邮件确认。'
-    : 'This account has no local password yet. Setting one is immediate and needs no e-mail confirmation.') ?></p>
-<p><a href="<?= h(url('account/password.php')) ?>"><?= h((function_exists('is_zh') && is_zh()) ? '设置密码' : 'Set a password') ?></a></p>
-<?php endif; ?>
-
-<h3><?= h(t('account.change_email')) ?></h3>
-<p class="hint"><?= h(t('account.email_change_warning', (string)count($domains), (string)$user['email'])) ?></p>
-<form method="post" action="<?= h(url('account/profile.php')) ?>">
-<?= csrf_field() ?>
-<input type="hidden" name="action" value="email">
-<label for="email"><?= h(t('account.new_email')) ?></label>
-<input type="text" id="email" name="email" value="<?= h((string)$user['email']) ?>" maxlength="190">
-<?= $passwordRows('epass') ?>
-<p><input type="submit" value="<?= h(t('account.save')) ?>"></p>
-</form>
+<section class="af-section">
+  <h2><?= h(t('authflow.signin_security')) ?></h2>
+  <p><?= h(t($canPassword ? 'authflow.change_intro' : 'authflow.first_password')) ?></p>
+  <?php auth_flow_links([[url('account/password.php'), t($canPassword ? 'account.change_password' : 'authflow.set_password')],
+      [url('account/security.php'), t('totp.heading')]]); ?>
+  <?php if (!$fdPreview): ?>
+  <details class="af-setting"<?= $submitted === 'unlink_github' ? ' open' : '' ?>>
+    <summary><strong><?= h(t('account.github_heading')) ?></strong></summary>
+    <?php if (!empty($user['github_id'])): ?>
+      <p><?= t('account.github_linked', h((string)($user['github_login'] ?? '')), h((string)($user['github_linked_at'] ?? ''))) ?></p>
+      <?php if (!$canPassword): ?><p class="hint"><?= h(t('account.github_no_password_hint')) ?></p><?php endif; ?>
+      <form method="post" action="<?= h(url('account/profile.php')) ?>">
+        <?= csrf_field() ?><input type="hidden" name="action" value="unlink_github">
+        <?= $passwordRows('gpass') ?><p><input type="submit" value="<?= h(t('account.github_unlink')) ?>"<?= $canPassword ? '' : ' disabled' ?>></p>
+      </form>
+    <?php elseif (github_available()): ?>
+      <p><a href="<?= h(url('account/github.php?action=link')) ?>"><?= h(t('account.github_link')) ?></a></p>
+    <?php else: ?><p><?= h(t('val.github_off')) ?></p><?php endif; ?>
+  </details>
+  <?php endif; ?>
+</section>
 
 <?php if (!$fdPreview): ?>
-<h3><?= h(t('account.github_heading')) ?></h3>
-<?php if (trim((string)($user['github_id'] ?? '')) !== ''): ?>
-<p><?= t('account.github_linked', h((string)($user['github_login'] ?? '')), h((string)($user['github_linked_at'] ?? ''))) ?></p>
-<?php if (!user_has_password($user)): ?>
-<p class="hint"><?= h(t('account.github_no_password_hint')) ?></p>
-<?php endif; ?>
-<form method="post" action="<?= h(url('account/profile.php')) ?>">
-<?= csrf_field() ?>
-<input type="hidden" name="action" value="unlink_github">
-<?= $passwordRows('gpass') ?>
-<p><input type="submit" value="<?= h(t('account.github_unlink')) ?>"></p>
-</form>
-<?php else: ?>
-<p><?= h(t('account.github_not_linked')) ?></p>
-<p><?php if (github_available()): ?><a href="<?= h(url('account/github.php?action=link')) ?>"><?= h(t('account.github_link')) ?></a><?php else: ?><?= h(t('val.github_off')) ?><?php endif; ?></p>
-<?php endif; ?>
-
-<h3><?= h(t('account.delete_heading')) ?></h3>
-<div class="msg error">
-  <p><?= t('account.delete_warning', (string)count($domains)) ?></p>
+<details class="af-setting af-danger"<?= $submitted === 'delete' ? ' open' : '' ?>>
+  <summary><strong><?= h(t('account.delete_heading')) ?></strong></summary>
+  <p id="delete-warning"><?= t('account.delete_warning', $domainCount) ?></p>
   <form method="post" action="<?= h(url('account/profile.php')) ?>">
-    <?= csrf_field() ?>
-    <input type="hidden" name="action" value="delete">
-    <p>
-      <input type="checkbox" id="confirm_delete" name="confirm_delete" value="1">
-      <label class="inline" for="confirm_delete"><?= h(t('account.delete_confirm')) ?></label>
-    </p>
-    <?= $passwordRows('dpass') ?>
-    <p><input type="submit" value="<?= h(t('account.delete_submit')) ?>"></p>
+    <?= csrf_field() ?><input type="hidden" name="action" value="delete">
+    <div class="af-policy">
+      <input type="checkbox" id="confirm_delete" name="confirm_delete" value="1" required aria-describedby="delete-warning">
+      <label for="confirm_delete"><?= h(t('account.delete_confirm')) ?></label>
+    </div>
+    <?= $passwordRows('dpass') ?><p><input type="submit" value="<?= h(t('account.delete_submit')) ?>"></p>
   </form>
+</details>
+<?php endif;
+auth_flow_links([[url('account/index.php'), t('account.console_heading')], [url('account/logout.php'), t('nav.signout')]]);
+?>
 </div>
-<?php endif; ?>
-
-<p>
-<a href="<?= h(url('account/index.php')) ?>"><?= h(t('account.console_heading')) ?></a> &middot;
-<a href="<?= h(url('account/logout.php')) ?>"><?= h(t('nav.signout')) ?></a>
-</p>
-<?php
-page_footer();
+<?php page_footer(); ?>

@@ -14,33 +14,31 @@ declare(strict_types=1);
  */
 
 require dirname(__DIR__) . '/inc/bootstrap.php';
+require_once FD_INC . '/member-workspace.php';
+member_workspace_assets();
 
 fd_start_session();
 
-$zh    = function_exists('is_zh') && is_zh();
 $user  = function_exists('current_user') ? current_user() : null;
 $error = '';
 $notice = '';
-$done  = 0;
-
-/** Small helper: localise a pair. */
-$txt = static function (string $zhText, string $enText) use ($zh): string {
-    return $zh ? $zhText : $enText;
-};
-
 /* ------------------------------------------------------------------ guest */
 if ($user === null) {
     $self = safe_relative_url((string)($_SERVER['REQUEST_URI'] ?? ''), url('account/new-domain.php'));
     $_SESSION['after_user_login'] = $self;
 
-    page_header($txt('领一个域名', 'Get a name'));
-    echo '<p>' . h($txt('域名归属于控制台账号：先登录或注册一个账号，再回来选名字。', 'A name belongs to a console account. Sign in or create one, then come back and pick your name.')) . '</p>';
-    echo '<div class="vc-card"><div class="vc-card-body">';
-    echo '<p>' . h($txt('注册免费，只需要一个能收信的邮箱。', 'Registration is free and only needs a mailbox that works.')) . '</p>';
-    echo '<p><a class="btn btn-primary" href="' . h(url('account/register.php')) . '">' . h($txt('创建账号', 'Create an account')) . '</a> ';
-    echo '<a class="btn btn-outline" href="' . h(url('account/login.php')) . '">' . h(t('account.login_heading')) . '</a></p>';
-    echo '<p class="small"><a href="' . h(url('doc.php')) . '">' . h(t('nav.doc')) . '</a> &middot; <a href="' . h(url('domains.php')) . '">' . h(t('nav.domains')) . '</a></p>';
-    echo '</div></div>';
+    page_header(t('nav.request'));
+    ?>
+    <div class="fd-workspace"><section class="fd-work-panel fd-receipt">
+      <h1><?= h(t('nav.request')) ?></h1><p><?= h(t('member.register_guest')) ?></p>
+      <div class="fd-work-actions">
+        <a class="btn btn-primary" href="<?= h(url('account/login.php')) ?>"><?= h(t('account.login_heading')) ?></a>
+        <a class="btn btn-outline" href="<?= h(url('account/register.php')) ?>"><?= h(t('account.register_heading')) ?></a>
+        <a href="<?= h(url('doc.php')) ?>"><?= h(t('nav.doc')) ?></a>
+        <a href="<?= h(url('domains.php')) ?>"><?= h(t('nav.domains')) ?></a>
+      </div>
+    </section></div>
+    <?php
     page_footer();
     exit;
 }
@@ -58,23 +56,24 @@ if (!$verified) {
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && (string)($_POST['action'] ?? '') === 'resend') {
         csrf_verify();
         if (function_exists('user_verify_send') && user_verify_send($user)) {
-            flash($txt('验证邮件已重新发送。', 'The verification mail has been sent again.'), 'ok');
+            flash(t('account.resend_done', (string)$user['email']), 'ok');
         } else {
             flash(t('account.resend_failed'), 'error');
         }
         redirect(url('account/new-domain.php'));
     }
 
-    page_header($txt('先验证邮箱', 'Verify your e-mail first'));
-    if (function_exists('fd_console_preview_active') && fd_console_preview_active()) {
-        echo fd_console_preview_page_head($txt('先验证邮箱', 'Verify your e-mail first'));
-    }
-    echo '<div class="vc-card"><div class="vc-card-body">';
-    echo '<p>' . h($txt('账号还差一步：打开注册时收到的验证邮件并点击链接。验证邮箱之后才能注册域名。', 'One step is missing: open the verification mail sent at registration and click the link. You can register a name only after the address is verified.')) . '</p>';
-    echo '<form method="post" action="' . h(url('account/new-domain.php')) . '">' . csrf_field()
-        . '<input type="hidden" name="action" value="resend">'
-        . '<p><input type="submit" class="btn btn-outline" value="' . h($txt('重新发送验证邮件', 'Send the verification mail again')) . '"></p></form>';
-    echo '</div></div>';
+    page_header(t('account.verify_heading'));
+    ?>
+    <div class="fd-workspace"><section class="fd-work-panel fd-receipt">
+      <h1><?= h(t('account.verify_heading')) ?></h1>
+      <p><?= h(t('account.email_unverified', (string)$user['email'])) ?></p>
+      <form method="post" action="<?= h(url('account/new-domain.php')) ?>">
+        <?= csrf_field() ?><input type="hidden" name="action" value="resend">
+        <button type="submit" class="btn btn-outline"><?= h(t('account.resend_submit')) ?></button>
+      </form>
+    </section></div>
+    <?php
     page_footer();
     exit;
 }
@@ -92,55 +91,43 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && (int)($_GET['done'] ?? 0)
     }
 
     $records = domain_records($doneId);
-    $status  = (string)$owned['status'];
-    $failed  = $status !== 'active';
-    $retryable = $status === 'pending';
-
-    page_header($status === 'active' || $retryable
-        ? $txt('域名已开通', 'Name issued')
-        : $txt('域名状态', 'Name status'));
-    echo '<div class="vc-page-head"><div class="vc-page-head-text">';
-    echo '<h1>' . h((string)$owned['name']) . '</h1>';
-    if ($retryable) {
-        $statusLine = h($txt('名字已保留，但发布到 DNS 服务商时暂时失败。可以重试，或稍后由注册局自动重试。', 'The name is reserved, but publishing to the DNS provider failed for now. You can retry, or the registry will retry later.'));
-    } elseif ($status === 'active') {
-        $statusLine = h($txt('已在注册局生效。DNS 全球生效需要等待 TTL。', 'Issued at the registry. DNS takes effect worldwide after the TTL.'));
-    } else {
-        $statusLine = h($txt('这个域名当前是 ', 'This name is currently ') . strtoupper($status)
-            . $txt(' 状态，不能在开通页重试发布。', '; it cannot be retried from this page.'));
-    }
-    echo '<p class="sub">' . $statusLine . '</p>';
-    echo '</div><a class="btn btn-outline" href="' . h(url('account/domains.php')) . '">' . h($txt('我的域名', 'My domains')) . '</a></div>';
-
-    echo '<div class="vc-card"><div class="vc-card-head"><h2>' . h($txt('状态', 'Status')) . '</h2></div><div class="vc-card-body">';
-    echo '<table class="data"><tbody>';
-    echo '<tr><th>' . h($txt('域名', 'Name')) . '</th><td class="mono">' . h((string)$owned['name']) . '</td></tr>';
-    echo '<tr><th>Status</th><td><span class="vc-pill ' . ($status === 'active' ? 'vc-pill-ok' : 'vc-pill-warn') . '">' . h(strtoupper($status)) . '</span></td></tr>';
-    echo '<tr><th>' . h($txt('申请编号', 'Request code')) . '</th><td class="mono">' . h((string)$owned['request_code']) . '</td></tr>';
-    echo '</tbody></table>';
-    echo '<p class="hint">' . h($txt('这个编号和注册邮箱仍可用于旧的 Manage records / Check a request 页面。', 'This code and the account e-mail still work on the old Manage records / Check a request pages.')) . '</p>';
-    if (function_exists('record_zone_lines')) {
-        $lines = record_zone_lines($records, (string)$owned['name']);
-        if ($lines !== []) {
-            echo '<pre class="code-block">' . h(implode("\n", $lines)) . '</pre>';
-        }
-    }
-    if ($retryable) {
-        echo '<form method="post" action="' . h(url('account/new-domain.php')) . '">' . csrf_field()
-            . '<input type="hidden" name="action" value="retry"><input type="hidden" name="id" value="' . (int)$doneId . '">'
-            . '<p><input type="submit" class="btn btn-primary" value="' . h($txt('重试发布', 'Retry publishing')) . '"></p></form>';
-    }
-    echo '<p><a class="btn btn-primary" href="' . h(url('account/manage.php?id=' . (int)$doneId)) . '">' . h($txt('管理解析记录', 'Manage records')) . '</a> ';
-    echo '<a class="btn btn-outline" href="' . h(url('account/new-domain.php')) . '">' . h($txt('再领一个', 'Get another name')) . '</a></p>';
-    echo '</div></div>';
+    $status = (string)$owned['status'];
+    $needsOperator = function_exists('instant_needs_reconciliation') && instant_needs_reconciliation($owned);
+    $title = $status === 'active' ? 'member.issued' : ($status === 'pending' ? 'member.reserved' : 'status.status');
+    page_header(t($title));
+    ?>
+    <div class="fd-workspace">
+      <header class="fd-work-head"><div>
+        <p class="fd-work-kicker"><?= h(t($title)) ?></p><h1><bdi><?= h((string)$owned['name']) ?></bdi></h1>
+      </div><span class="vc-pill <?= member_status_class($status) ?>"><?= h(status_text($status)) ?></span></header>
+      <section class="fd-work-panel fd-receipt">
+        <h2><?= h(t('status.status')) ?></h2>
+        <p><?= h(t($needsOperator ? 'instant.reconcile' : ($status === 'pending' ? 'member.receipt_pending' : ($status === 'active' ? 'member.receipt_active' : 'member.receipt_other')))) ?></p>
+        <dl class="fd-work-facts"><div><dt><?= h(t('manage.code_label')) ?></dt><dd><code><?= h((string)$owned['request_code']) ?></code></dd></div></dl>
+        <?php if ($records !== []): ?><h3><?= h(t('manage.records_on_file')) ?></h3>
+          <pre class="wrap code-block"><?= h(implode("\n", record_zone_lines($records, (string)$owned['name']))) ?></pre><?php endif; ?>
+        <?php if ($status === 'pending' && !$needsOperator): ?>
+          <form method="post" action="<?= h(url('account/new-domain.php')) ?>">
+            <?= csrf_field() ?><input type="hidden" name="action" value="retry"><input type="hidden" name="id" value="<?= $doneId ?>">
+            <button type="submit" class="btn btn-primary"><?= h(t('member.retry_publish')) ?></button>
+          </form>
+        <?php endif; ?>
+        <div class="fd-work-actions">
+          <a class="btn btn-outline" href="<?= h(url('account/manage.php?id=' . $doneId)) ?>"><?= h(t('manage.heading')) ?></a>
+          <a href="<?= h(url('account/domains.php')) ?>"><?= h(t('account.my_domains')) ?></a>
+          <a href="<?= h(url('account/new-domain.php')) ?>"><?= h(t('nav.request')) ?></a>
+        </div>
+      </section>
+    </div>
+    <?php
     page_footer();
     exit;
 }
 
 /* ------------------------------------------------------------------ POST */
 $values = [
-    'zone'  => strtolower(trim((string)($_POST['zone'] ?? ($_GET['zone'] ?? '')))),
-    'label' => strtolower(trim((string)($_POST['label'] ?? ($_GET['label'] ?? ($_GET['name'] ?? ''))))),
+    'zone'  => strtolower(trim(post_scalar($_POST['zone'] ?? $_GET['zone'] ?? ''))),
+    'label' => strtolower(trim(post_scalar($_POST['label'] ?? $_GET['label'] ?? $_GET['name'] ?? ''))),
 ];
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
@@ -155,14 +142,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             flash(t('val.save_error'), 'error');
             redirect(url('account/domains.php'));
         }
-        $pub = instant_publish($id);
+        $pub = instant_publish($id, (string)$owned['request_code']);
         if (!empty($pub['ok'])) {
-            flash($txt('发布成功，域名已生效。', 'Published: the name is live.'), 'ok');
+            flash(t('member.receipt_active'), 'ok');
+        } elseif (($pub['kind'] ?? '') === 'reconcile') {
+            flash((string)$pub['error'], 'info');
         } else {
             $pubError = (string)$pub['error'];
             flash(instant_error_prefix_forbidden($pubError)
-                ? $txt('上游 DNS 不支持注册这个前缀，请换一个名字。', 'The upstream DNS does not allow this prefix; choose another name.')
-                : $txt('发布仍然失败：', 'Publishing failed again: ') . instant_short_error($pubError), 'error');
+                ? t('member.prefix_refused')
+                : t('member.publish_error', instant_short_error($pubError)), 'error');
         }
         redirect(url('account/new-domain.php?done=' . $id));
     }
@@ -178,12 +167,19 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $errors[] = t('val.name_required');
         } elseif (!valid_label($label)) {
             $errors[] = t('val.name_invalid');
+        } elseif (strlen($label) < max(1, (int)setting('min_label_length', '2')) || strlen($label) > 63) {
+            $errors[] = t('val.name_length');
+        } elseif (in_array($label, reserved_labels(), true)
+            || (reserved_table_ready() && reserved_name_is_listed($values['zone'], $label))) {
+            $errors[] = t('val.name_reserved', $label);
         } elseif (in_array($label, forbidden_prefixes(), true)) {
             $errors[] = t('val.name_forbidden', $label);
         }
         if ($errors === []) {
             $fqdn = $label . '.' . $values['zone'];
-            if (db_one("SELECT id FROM domains WHERE name = ? AND status NOT IN ('rejected','deleted') LIMIT 1", [$fqdn]) !== null) {
+            $existing = db_one('SELECT * FROM domains WHERE name = ? LIMIT 1', [$fqdn]);
+            if ($existing !== null && (!in_array($existing['status'], ['rejected', 'deleted'], true)
+                || !empty($existing['provider_owned']) || trim((string)($existing['provider_ref'] ?? '')) !== '')) {
                 $errors[] = t('val.name_taken', $fqdn);
             } else {
                 try {
@@ -194,10 +190,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 if (!empty($probe['ok']) && ($probe['available'] ?? null) === false) {
                     $errors[] = t('val.name_taken', $fqdn);
                 } elseif (!empty($probe['ok']) && ($probe['available'] ?? null) === true) {
-                    $notice = $txt('看起来可以注册：', 'Looks available: ') . $fqdn
-                        . $txt('（服务商当前状态，最终以提交时的发布结果为准）', ' (current provider state; the publish result at submit time is final)');
+                    $notice = t('member.available', $fqdn);
                 } else {
-                    $notice = $txt('未能从服务商确认，仍可提交，以发布结果为准。', 'The provider could not confirm; you can still submit and the publish result is final.');
+                    $notice = t('member.check_unknown');
                 }
             }
         }
@@ -207,7 +202,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $values['label'] = $label !== '' ? $label : $values['label'];
     } elseif ($action === 'create') {
         if (!$instantOn) {
-            $error = $txt('即时开通目前暂停，请稍后再试或联系注册局。', 'Instant registration is paused right now; try again later or contact the registry.');
+            $error = t('member.no_suffix');
         } elseif (trim((string)($_POST['website'] ?? '')) !== '') {
             $error = t('val.spam');
         } elseif (!isset($_POST['policy'])) {
@@ -223,21 +218,35 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     $error = (string)$reserved['error'];
                 } else {
                     $domainId = (int)$reserved['domain_id'];
-                    $pub = instant_publish($domainId);
+                    // Older installations returned only the ID. Never derive the expected
+                    // generation from the browser or start a retry for another holder.
+                    $generation = (string)($reserved['request_code'] ?? '');
+                    if ($generation === '') {
+                        $justReserved = user_domain($user, $domainId);
+                        if ($justReserved === null || (string)$justReserved['name'] !== (string)$validated['name']) {
+                            flash(t('account.manage_not_found'), 'error');
+                            redirect(url('account/domains.php'));
+                        }
+                        $generation = (string)$justReserved['request_code'];
+                    }
+                    $pub = instant_publish($domainId, $generation);
                     if (!empty($pub['ok'])) {
                         log_action('instant_registration', 'domain', $domainId, (string)$validated['name'] . ' from ' . client_ip());
-                        flash($txt('域名已开通：', 'Name issued: ') . (string)$validated['name'], 'ok');
+                        flash(t('member.issued_name', (string)$validated['name']), 'ok');
+                        redirect(url('account/new-domain.php?done=' . $domainId));
+                    }
+                    if (($pub['kind'] ?? '') === 'reconcile') {
+                        flash((string)$pub['error'], 'info');
                         redirect(url('account/new-domain.php?done=' . $domainId));
                     }
                     if ((string)($pub['kind'] ?? '') === 'conflict') {
                         $pubError = (string)$pub['error'];
                         $error = instant_error_prefix_forbidden($pubError)
-                            ? $txt('上游 DNS 不支持注册这个前缀，请换一个名字。', 'The upstream DNS does not allow this prefix; choose another name.')
-                            : $txt('这个名字无法开通：', 'This name could not be issued: ') . instant_short_error($pubError)
-                                . ' ' . $txt('可以换一个名字再试。', 'Try a different name.');
+                            ? t('member.prefix_refused')
+                            : t('member.publish_error', instant_short_error($pubError));
                     } else {
                         /* The name is reserved; the publish step will be retried from the status page. */
-                        flash($txt('名字已保留，发布暂时失败：', 'The name is reserved; publishing failed for now: ') . instant_short_error((string)$pub['error']), 'error');
+                        flash(t('member.publish_error', instant_short_error((string)$pub['error'])), 'error');
                         redirect(url('account/new-domain.php?done=' . $domainId));
                     }
                 }
@@ -256,183 +265,126 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 }
 
 /* ------------------------------------------------------------------ render */
-page_header($txt('领一个域名', 'Get a name'));
-
+page_header(t('nav.request'));
 $rows = [];
-if (function_exists('raw_records_from_post') && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
-    $rows = raw_records_from_post();
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && is_array($_POST['new_value'] ?? null)) {
+    // Keep the actual row positions, including an empty first row, after a dry run.
+    $types = is_array($_POST['new_type'] ?? null) ? $_POST['new_type'] : [];
+    for ($i = 0; $i < 4; $i++) {
+        $rows[] = ['type' => post_scalar($types[$i] ?? 'A'), 'value' => post_scalar($_POST['new_value'][$i] ?? '')];
+    }
+} else {
+    $rows = array_fill(0, 4, ['type' => 'A', 'value' => '']);
 }
-if ($rows === []) {
-    $rows = [['sub' => '', 'type' => 'A', 'value' => '']];
+$zoneName = isset($zones[$values['zone']]) ? $values['zone'] : '';
+$groups = [];
+$zoneNotes = [];
+foreach ($zones as $name => $zone) {
+    $owner = zone_public_owner((string)$name);
+    $group = $owner === 'zerexa' ? 'Zerexa Domains' : (in_array($owner, ['dnshe', 'third_party'], true) ? 'DNSHE' : 'FreeDNS');
+    $groups[$group][] = $name;
+    if ($owner === 'zerexa' && ($hint = zerexa_zone_ui_note((string)$name)) !== '') {
+        $zoneNotes[$name] = $hint;
+    }
 }
-while (count($rows) < 4) {
-    $rows[] = ['sub' => '', 'type' => 'A', 'value' => ''];
+$quota = null;
+try {
+    $quota = quota_for_email((string)$user['email']);
+} catch (Throwable $e) {
+    // Missing optional quota data must not block a registration or imply unlimited access.
 }
-$rows = array_slice($rows, 0, 4);
-
-$zoneName = $values['zone'];
-$provider = $zoneName !== '' ? instant_provider_label($zoneName) : '';
-$quotaNote = instant_quota_note($user);
-$zoneLimit = 0;
-if ($zoneName !== '' && isset($zones[$zoneName]) && function_exists('zone_max_domains_per_email')) {
-    $zoneLimit = zone_max_domains_per_email($zones[$zoneName]);
-}
+$zoneLimit = $zoneName === '' ? 0 : zone_max_domains_per_email($zones[$zoneName]);
 ?>
-<div class="vc-page-head">
-  <div class="vc-page-head-text">
-    <h1><?= h($txt('领一个域名', 'Get a name')) ?></h1>
-    <p class="sub"><?= h($txt('选一个后缀，填一个名字和它的解析记录，提交后立即开通。', 'Pick a suffix, type a name and its records; the name is live as soon as you submit.')) ?></p>
-  </div>
-  <a class="btn btn-outline" href="<?= h(url('account/domains.php')) ?>"><?= h($txt('我的域名', 'My domains')) ?></a>
-</div>
-
-<?php if ($error !== ''): ?>
-<div class="msg error"><?= h($error) ?></div>
-<?php endif; ?>
-<?php if ($notice !== ''): ?>
-<div class="msg info"><?= h($notice) ?></div>
-<?php endif; ?>
-
-<div class="vc-two">
-  <div>
-    <form method="post" action="<?= h(url('account/new-domain.php')) ?>" class="vc-card vc-newdomain">
-      <?= csrf_field() ?>
-      <input type="hidden" name="action" value="create">
-
-      <div class="vc-card-head"><h2><?= h($txt('名字', 'The name')) ?></h2></div>
-      <div class="vc-card-body">
-        <div class="vc-field vc-field-name">
-          <label for="label"><?= h($txt('你想要的名字', 'The label you want')) ?></label>
-          <div class="vc-input-group">
-            <input id="label" name="label" type="text" value="<?= h((string)$values['label']) ?>"
-                   maxlength="63" autocomplete="off" spellcheck="false" required
-                   pattern="[A-Za-z0-9-]+" placeholder="yourname">
-            <?php
-              $zoneGroups = ['freedns' => '', 'dnshe' => '', 'zerexa' => ''];
-              foreach ($zones as $name => $zone) {
-                  $zoneOwner = function_exists('zone_public_owner') ? zone_public_owner((string)$name) : ((int)($zone['third_party'] ?? 0) === 1 ? 'third_party' : 'freedns');
-                  $zoneNote = ($zoneOwner === 'zerexa' && function_exists('zerexa_zone_ui_note')) ? zerexa_zone_ui_note((string)$name) : '';
-                  $groupKey = $zoneOwner === 'zerexa' ? 'zerexa' : (($zoneOwner === 'dnshe' || $zoneOwner === 'third_party') ? 'dnshe' : 'freedns');
-                  $zoneGroups[$groupKey] .= '<option value="' . h((string)$name) . '"' . ((string)$name === $zoneName ? ' selected' : '')
-                      . ($zoneNote !== '' ? ' data-note="' . h($zoneNote) . '"' : '') . '>.' . h((string)$name) . '</option>';
-              }
-              $zoneGroupTitles = [
-                  'freedns' => $txt('FreeDNS 后缀', 'FreeDNS'),
-                  'dnshe'   => $txt('DNSHE 后缀', 'DNSHE'),
-                  'zerexa'  => $txt('Zerexa Domains 后缀', 'Zerexa Domains'),
-              ];
-            ?>
-            <select name="zone" id="zone" aria-label="<?= h($txt('后缀', 'Suffix')) ?>">
-              <?php foreach ($zoneGroups as $groupKey => $groupHtml): ?>
-              <?php if ($groupHtml !== ''): ?>
-              <optgroup label="<?= h($zoneGroupTitles[$groupKey]) ?>"><?= $groupHtml ?></optgroup>
-              <?php endif; ?>
-              <?php endforeach; ?>
-            </select>
+<div class="fd-workspace fd-registration">
+  <header class="fd-work-head">
+    <div><p class="fd-work-kicker"><a href="<?= h(url('account/domains.php')) ?>"><?= h(t('account.my_domains')) ?></a></p>
+      <h1><?= h(t('nav.request')) ?></h1>
+      <p class="fd-work-hint"><?= h(t('member.registration_intro')) ?></p>
+    </div>
+  </header>
+  <?php if ($zones === []): ?>
+    <section class="fd-work-empty"><h2><?= h(t('member.no_suffix')) ?></h2>
+      <p><a href="<?= h(url('account/domains.php')) ?>"><?= h(t('account.my_domains')) ?></a>
+        &middot; <a href="<?= h(url('doc.php')) ?>"><?= h(t('nav.doc')) ?></a></p>
+    </section>
+  <?php else: ?>
+  <div class="fd-work-split">
+  <form method="post" class="fd-registration-form" action="<?= h(url('account/new-domain.php')) ?>">
+    <?= csrf_field() ?>
+    <section class="fd-work-panel" aria-labelledby="choose-name">
+      <p class="fd-work-index" aria-hidden="true">01 / 03</p>
+      <h2 id="choose-name"><?= h(t('list.col_name')) ?></h2>
+      <div class="fd-work-name-group">
+        <label for="label"><?= h(t('ns.name')) ?>
+          <input id="label" name="label" type="text" value="<?= h($values['label']) ?>" maxlength="63"
+                 autocomplete="off" spellcheck="false" autocapitalize="none" required aria-describedby="name-hint"></label>
+        <label for="zone"><?= h(t('ns.zone')) ?>
+          <select name="zone" id="zone">
+            <?php foreach ($groups as $group => $names): ?><optgroup label="<?= h($group) ?>">
+              <?php foreach ($names as $name): ?><option value="<?= h((string)$name) ?>"<?= $name === $zoneName ? ' selected' : '' ?>>
+                .<?= h((string)$name) ?></option><?php endforeach; ?>
+            </optgroup><?php endforeach; ?>
+          </select></label>
+      </div>
+      <p class="fd-work-hint" id="name-hint"><?= h(t('member.label_hint')) ?></p>
+      <button class="btn btn-outline" type="submit" name="action" value="check" formnovalidate><?= h(t('member.check')) ?></button>
+      <?php if (($_POST['action'] ?? '') === 'check' && ($error !== '' || $notice !== '')): ?>
+        <p class="msg <?= $error !== '' ? 'error' : 'info' ?>" role="status"><?= h($error !== '' ? $error : $notice) ?></p>
+      <?php endif; ?>
+      <?php if ($zoneNotes !== []): ?>
+        <details class="fd-work-details"><summary><?= h(t('member.suffix_notes')) ?></summary><dl>
+          <?php foreach ($zoneNotes as $name => $hint): ?><dt><code>.<?= h((string)$name) ?></code></dt><dd><?= h($hint) ?></dd><?php endforeach; ?>
+        </dl></details>
+      <?php endif; ?>
+    </section>
+    <section class="fd-work-panel" aria-labelledby="initial-records">
+      <p class="fd-work-index" aria-hidden="true">02 / 03</p>
+      <h2 id="initial-records"><?= h(t('status.records')) ?></h2>
+      <p class="fd-work-hint"><?= h(t('member.initial_records')) ?></p>
+      <?php foreach ($rows as $i => $row): ?>
+        <?php if ($i === 1): ?><details class="fd-work-details fd-extra-records"<?= count(array_filter(array_column(array_slice($rows, 1), 'value'), static fn($v) => $v !== '')) ? ' open' : '' ?>>
+          <summary><?= h(t('member.more_rows')) ?></summary><?php endif; ?>
+        <fieldset class="fd-record-card">
+          <legend><?= h(t('member.row', $i + 1)) ?></legend>
+          <div class="fd-record-grid fd-record-grid--initial">
+            <label><?= h(t('manage.col_type')) ?>
+              <select name="new_type[<?= $i ?>]">
+                <?php foreach (['A','AAAA','CNAME','TXT'] as $type): ?><option value="<?= h($type) ?>"<?= $type === $row['type'] ? ' selected' : '' ?>><?= h($type) ?></option><?php endforeach; ?>
+              </select>
+            </label>
+            <input type="hidden" name="new_sub[<?= $i ?>]" value="">
+            <label><?= h(t('manage.col_value')) ?>
+              <input type="text" name="new_value[<?= $i ?>]" value="<?= h($row['value']) ?>" maxlength="255"
+                     spellcheck="false" autocomplete="off" placeholder="<?= h(t('manage.value_placeholder')) ?>">
+            </label>
           </div>
-          <p class="hint"><?= h($txt('只能是字母、数字和中间的短横线；提交后立即校验并开通。', 'Letters, digits and inner dashes only; it is checked and issued the moment you submit.')) ?></p>
-          <p class="hint" id="zone-note" hidden></p>
-          <div id="availability" class="vc-availability" aria-live="polite"></div>
-        </div>
-      </div>
-
-      <div class="vc-card-head"><h2><?= h($txt('解析记录', 'DNS records')) ?></h2></div>
-      <div class="vc-card-body">
-        <p class="hint"><?= h($txt('至少一条 A / AAAA / CNAME 记录，TXT 可选。开通后可以在控制台随时修改，立即生效。', 'At least one A / AAAA / CNAME record; TXT is optional. After the name is issued you can change records in the console, and changes apply immediately.')) ?></p>
-        <table class="data">
-          <thead><tr><th><?= h($txt('类型', 'Type')) ?></th><th><?= h($txt('值', 'Value')) ?></th></tr></thead>
-          <tbody>
-          <?php foreach ($rows as $i => $row): ?>
-            <tr>
-              <td>
-                <select name="new_type[<?= (int)$i ?>]">
-                  <?php foreach (['A', 'AAAA', 'CNAME', 'TXT'] as $type): ?>
-                  <option value="<?= h($type) ?>"<?= strtoupper((string)($row['type'] ?? 'A')) === $type ? ' selected' : '' ?>><?= h($type) ?></option>
-                  <?php endforeach; ?>
-                </select>
-                <input type="hidden" name="new_sub[<?= (int)$i ?>]" value="">
-              </td>
-              <td><input type="text" name="new_value[<?= (int)$i ?>]" value="<?= h((string)($row['value'] ?? '')) ?>" maxlength="255" placeholder="<?= h($i === 0 ? '1.2.3.4' : '') ?>"></td>
-            </tr>
-          <?php endforeach; ?>
-          </tbody>
-        </table>
-        <input type="text" name="website" value="" class="vc-hp" tabindex="-1" autocomplete="off" aria-hidden="true">
-        <p><label class="vc-check"><input type="checkbox" name="policy" value="1"<?= ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['policy']) ? ' checked' : '' ?>> <?= h($txt('我已阅读并同意注册政策。', 'I have read and agree to the registration policy.')) ?></label>
-          <a class="small" href="<?= h(url('doc.php')) ?>"><?= h(t('nav.doc')) ?></a></p>
-        <p>
-          <input type="submit" class="btn btn-primary" value="<?= h($txt('立即开通', 'Issue it now')) ?>">
-          <button type="submit" class="btn btn-outline" name="action" value="check"><?= h($txt('先检查一下', 'Check first')) ?></button>
-        </p>
-      </div>
-    </form>
-  </div>
-
-  <aside class="vc-rail-card">
-    <div class="vc-card">
-      <div class="vc-card-head"><h2><?= h($txt('账号与名额', 'Account & allowance')) ?></h2></div>
-      <div class="vc-card-body">
-        <table class="data"><tbody>
-          <tr><th><?= h($txt('账号', 'Account')) ?></th><td><?= h((string)($user['username'] ?? '')) ?></td></tr>
-          <tr><th><?= h(t('account.email')) ?></th><td class="mono"><?= h((string)($user['email'] ?? '')) ?></td></tr>
-          <?php if ($quotaNote !== ''): ?><tr><th><?= h($txt('名额', 'Allowance')) ?></th><td><?= h($quotaNote) ?></td></tr><?php endif; ?>
-          <?php if ($zoneLimit > 0): ?><tr><th><?= h($txt('每个后缀上限', 'Per suffix')) ?></th><td><?= (int)$zoneLimit ?></td></tr><?php endif; ?>
-          <?php if ($provider !== ''): ?><tr><th>DNS</th><td><?= h($provider) ?></td></tr><?php endif; ?>
-        </tbody></table>
-        <p class="hint"><?= h($txt('开通后名字立即归到这个账号下，解析记录会同步到服务商。', 'Once issued the name belongs to this account and its records are pushed to the provider.')) ?></p>
-        <p><a class="btn btn-outline btn-sm" href="<?= h(url('account/domains.php')) ?>"><?= h($txt('查看我的域名', 'See my names')) ?></a></p>
-      </div>
-    </div>
-    <div class="vc-card">
-      <div class="vc-card-head"><h2><?= h($txt('先看看别的', 'Looking around?')) ?></h2></div>
-      <div class="vc-card-body">
-        <p class="small"><a href="<?= h(url('domains.php')) ?>"><?= h(t('nav.domains')) ?></a> &middot;
-          <a href="<?= h(url('doc.php')) ?>"><?= h(t('nav.doc')) ?></a> &middot;
-          <a href="<?= h(url('whois.php')) ?>">WHOIS</a></p>
-      </div>
-    </div>
+        </fieldset>
+      <?php endforeach; ?>
+      </details>
+    </section>
+    <section class="fd-work-panel" aria-labelledby="policy">
+      <p class="fd-work-index" aria-hidden="true">03 / 03</p>
+      <h2 id="policy"><?= h(t('request.policy_link')) ?></h2>
+      <input type="text" name="website" value="" class="vc-hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <p><label class="fd-work-check"><input type="checkbox" name="policy" value="1"<?= isset($_POST['policy']) ? ' checked' : '' ?> required>
+        <?= t('request.policy_accept', '<a href="' . h(url('doc.php')) . '">' . h(t('request.policy_link')) . '</a>') ?></label></p>
+      <?php if (($_POST['action'] ?? '') !== 'check' && $error !== ''): ?><p class="msg error" role="alert"><?= h($error) ?></p><?php endif; ?>
+      <button type="submit" name="action" value="create" class="btn btn-primary"><?= h(t('request.submit')) ?></button>
+    </section>
+  </form>
+  <aside class="fd-work-panel fd-registration-rail">
+    <h2><?= h(t('shop.current')) ?></h2>
+    <dl class="fd-work-facts">
+      <div><dt><?= h(t('account.username')) ?></dt><dd><?= h((string)$user['username']) ?></dd></div>
+      <div><dt><?= h(t('account.email')) ?></dt><dd><?= h((string)$user['email']) ?></dd></div>
+      <?php if (is_array($quota)): ?><div><dt><?= h(t('account.my_domains')) ?></dt>
+        <dd><?= h(!empty($quota['unlimited']) ? t('member.unlimited') : t('member.allowance', (int)$quota['used'], (int)$quota['limit'])) ?></dd></div><?php endif; ?>
+      <?php if ($zoneLimit > 0): ?><div><dt><?= h(t('member.suffix_limit', $zoneName)) ?></dt><dd><?= $zoneLimit ?></dd></div><?php endif; ?>
+      <?php if ($zoneName !== ''): ?><div><dt>DNS · <?= h($zoneName) ?></dt><dd><?= h(instant_provider_label($zoneName)) ?></dd></div><?php endif; ?>
+    </dl>
+    <p><a href="<?= h(url('domains.php')) ?>"><?= h(t('nav.domains')) ?></a> &middot; <a href="<?= h(url('whois.php')) ?>">WHOIS</a></p>
   </aside>
+  </div>
+  <?php endif; ?>
 </div>
-
-<?php if ($zones === []): ?>
-<div class="msg info"><?= h($txt('目前没有可以即时开通的后缀。请稍后再看，或联系我们。', 'No suffix can be issued instantly at the moment. Check again later or contact us.')) ?></div>
-<?php endif; ?>
-
-<script>
-(function () {
-  var label = document.getElementById('label');
-  var zone = document.getElementById('zone');
-  var box = document.getElementById('availability');
-  var note = document.getElementById('zone-note');
-  if (!label || !zone || !box) { return; }
-  function syncNote() {
-    if (!note) { return; }
-    var opt = zone.options[zone.selectedIndex];
-    var text = opt ? (opt.getAttribute('data-note') || '') : '';
-    note.textContent = text;
-    note.hidden = text === '';
-  }
-  syncNote();
-  var timer = 0;
-  function check() {
-    var v = label.value.trim(), z = zone.value;
-    if (v === '' || z === '') { box.textContent = ''; box.className = 'vc-availability'; return; }
-    box.textContent = '…';
-    box.className = 'vc-availability';
-    fetch('<?= h((function_exists('app_base_url') ? rtrim(app_base_url(), '/') : '') . '/ajax/check-name.php') ?>?zone=' + encodeURIComponent(z) + '&label=' + encodeURIComponent(v) + '&lang=<?= h(function_exists('is_zh') && is_zh() ? 'zh' : 'en') ?>')
-      .then(function (r) { return r.json(); })
-      .then(function (data) {
-        box.textContent = (data.message || '') + (data.via_label ? ' · ' + data.via_label : '') + (data.detail ? ' — ' + data.detail : '');
-        box.className = 'vc-availability ' + (data.available ? 'is-ok' : 'is-err');
-      })
-      .catch(function () { box.textContent = ''; box.className = 'vc-availability'; });
-  }
-  function later() { clearTimeout(timer); timer = setTimeout(check, 420); }
-  label.addEventListener('input', later);
-  label.addEventListener('blur', check);
-  zone.addEventListener('change', syncNote);
-  zone.addEventListener('change', check);
-})();
-</script>
-<?php
-page_footer();
+<?php page_footer(); ?>

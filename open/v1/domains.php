@@ -53,25 +53,7 @@ $user = $auth['user'];
 
 /** One name, in the shape the platform promises. */
 $shape = static function (array $domain): array {
-    $records = 0;
-    try {
-        $records = count(domain_records((int)$domain['id']));
-    } catch (Throwable $e) {
-        $records = 0;
-    }
-
-    return [
-        'name'       => (string)$domain['name'],
-        'status'     => (string)$domain['status'],
-        'zone'       => (string)$domain['zone'],
-        'label'      => (string)($domain['label'] ?? ''),
-        'proxied'    => (int)($domain['proxied'] ?? 0) === 1,
-        'delegated'  => (int)($domain['delegated'] ?? 0) === 1,
-        'nameservers' => function_exists('ns_of_domain') ? ns_of_domain($domain) : [],
-        'reserved'   => (int)($domain['reserved'] ?? 0) === 1,
-        'records'    => $records,
-        'created_at' => (string)($domain['created_at'] ?? ''),
-    ];
+    return api_domain_shape($domain) + ['reserved' => (int)($domain['reserved'] ?? 0) === 1];
 };
 
 if ($write) {
@@ -86,8 +68,7 @@ if ($write) {
     }
 
     $domainId = (int)($created['domain_id'] ?? 0);
-    $fresh    = $domainId > 0 ? db_one('SELECT * FROM domains WHERE id = ?', [$domainId]) : null;
-    if ($fresh !== null) {
+    if ($domainId > 0) {
         log_action('open_domain_create', 'domain', $domainId,
             'Created via ' . $appName . ' (' . (string)($auth['app']['client_id'] ?? '') . ') from ' . client_ip());
     }
@@ -96,8 +77,10 @@ if ($write) {
         'ok'        => true,
         'created'   => true,
         'domain_id' => $domainId,
-        'domain'    => $fresh === null ? ($created['domain'] ?? null) : $shape($fresh),
-        'records'   => $fresh === null ? ($created['records'] ?? []) : api_record_rows($fresh),
+        // Instant registrations are never reserved-label allocations. Return the
+        // already owner/generation-checked snapshot instead of reloading by ID.
+        'domain'    => isset($created['domain']) ? $created['domain'] + ['reserved' => false] : null,
+        'records'   => $created['records'] ?? [],
     ]);
 }
 
@@ -110,9 +93,6 @@ if ($wanted !== '') {
     op_send(['ok' => true, 'domain' => $shape($domain)]);
 }
 
-$out = [];
-foreach (user_domains($user) as $domain) {
-    $out[] = $shape($domain);
-}
+$out = api_domains_of($user, true);
 
 op_send(['ok' => true, 'count' => count($out), 'domains' => $out]);

@@ -6,12 +6,12 @@ declare(strict_types=1);
  */
 
 require dirname(__DIR__) . '/inc/bootstrap.php';
+require_once dirname(__DIR__) . '/inc/auth-flow.php';
 
-// This page renders a form with a CSRF token, so the session has to exist before any output.
-fd_start_session();
-
-// Hidden entry: without the secret address this page answers 404 like any missing file.
+// Keep a closed, unknown entry indistinguishable from a missing page, including its cookie behavior.
 admin_gate_enforce();
+// The actual sign-in form always has a session/CSRF token before any output.
+fd_start_session();
 
 // The gate form itself posts the pass phrase; the CSRF token is checked inside the sign-in
 // handler below, and the gate keeps its own throttling.
@@ -39,7 +39,7 @@ if ($boundRow !== null) {
     $username = (string)$boundRow['username'];
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['username'])) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['username']) && $errors === []) {
 
     $username = trim((string)($_POST['username'] ?? ''));
     $password = (string)($_POST['password'] ?? '');
@@ -63,36 +63,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['username'])) {
 
 page_header('Administrator sign-in');
 ?>
-<p>
-This area is restricted to the registry operators. Every administrative action is written to the audit log.
-</p>
-
-<?php if ($boundRow !== null): ?>
-<p class="small">
-This is a personal entry address: it signs in the account
-<strong><?= h((string)$boundRow['username']) ?></strong> only.
-</p>
-<?php endif; ?>
-
+<div class="auth-flow af-admin">
+<p class="af-intro">Sign in with your operator account. Administrative actions are recorded in the audit log.</p>
 <?= error_list($errors) ?>
-
+<?php if ($boundId <= 0 || $boundRow !== null): ?>
 <form method="post" action="login.php">
-<?= csrf_field() ?>
-<label for="username">User name</label>
-<input type="text" id="username" name="username" value="<?= h($username) ?>" maxlength="32"
-       autocomplete="username" required autofocus<?= $boundRow !== null ? ' readonly' : '' ?>>
-
-<label for="password">Password</label>
-<input type="password" id="password" name="password" autocomplete="current-password" required>
-
-<p><input type="submit" value="Sign in"></p>
+  <?= csrf_field() ?>
+  <label for="username">User name</label>
+  <input type="text" id="username" name="username" value="<?= h($username) ?>" maxlength="32"
+         autocomplete="username" autocapitalize="none" spellcheck="false" required<?= $boundRow !== null ? ' readonly aria-describedby="entry-help"' : '' ?>>
+  <?php if ($boundRow !== null): ?><p class="hint" id="entry-help">This personal entry is assigned to this account only.</p><?php endif; ?>
+  <label for="password">Password</label>
+  <input type="password" id="password" name="password" maxlength="200" autocomplete="current-password" required>
+  <p><input type="submit" class="af-primary" value="Sign in"></p>
 </form>
-
-<h3>Lost the password?</h3>
-<p class="small">
-Open phpMyAdmin in aaPanel, empty the <code>admins</code> table, then open
-<a href="<?= h(url('install.php')) ?>">install.php</a> again: with no administrator left it will let you
-create a new account. Delete install.php afterwards.
-</p>
-<?php
-page_footer();
+<?php endif; ?>
+<details class="af-help"><summary>Need help signing in?</summary>
+  <p>Contact the registry owner through your usual recovery channel. Keep your personal entry address private.</p>
+</details>
+</div>
+<?php page_footer(); ?>

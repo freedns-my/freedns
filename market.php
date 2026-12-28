@@ -43,39 +43,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'enqui
 }
 
 $filters = [
-    'q'      => trim((string)($_GET['q'] ?? '')),
-    'suffix' => trim((string)($_GET['suffix'] ?? '')),
-    'max'    => trim((string)($_GET['max'] ?? '')),
+    'q' => registry_query_text('q', 190),
+    'suffix' => registry_query_text('suffix', 63),
+    'max' => registry_query_text('max', 12),
 ];
-$page    = max(1, (int)($_GET['page'] ?? 1));
-$perPage = 25;
-$total   = market_public_count($filters);
-$pager   = paginate($total, $perPage, $page);
-$offers  = market_enabled() ? market_public($filters, $perPage, (int)$pager['offset']) : [];
+$enabled = market_enabled();
+$offers = [];
+if ($enabled && $listing === null) {
+    $page = max(1, (int)registry_query_text('page', 10));
+    $pager = paginate(market_public_count($filters), 25, $page);
+    $offers = market_public($filters, 25, (int)$pager['offset']);
+}
 
 page_header($listing === null ? t('market.heading') : (string)$listing['domain']);
 ?>
+<div class="registry-market">
 <div class="msg info"><strong><?= h(t('market.disclaimer_heading')) ?></strong>
   <div><?= h(market_disclaimer()) ?></div>
 </div>
 
-<?php if (!market_enabled()): ?>
+<?php if (!$enabled): ?>
 <div class="msg info"><?= h(t('market.off')) ?></div>
 <?php elseif ($listing !== null): ?>
 
-<h2><?= h((string)$listing['domain']) ?></h2>
-<table>
-  <tr><th><?= h(t('market.price')) ?></th><td><strong><?= h(market_money((string)$listing['price'])) ?>
+<div class="registry-panel">
+<table class="registry-reference-table">
+  <tr><th scope="row"><?= h(t('market.price')) ?></th><td><strong><?= h(market_money((string)$listing['price'])) ?>
       <?= h(market_currency_text((string)$listing['currency'])) ?></strong>
       <?= (int)$listing['negotiable'] === 1 ? ' &middot; ' . h(t('market.negotiable')) : '' ?></td></tr>
-  <tr><th><?= h(t('market.transfer_price')) ?></th>
+  <tr><th scope="row"><?= h(t('market.transfer_price')) ?></th>
       <td><?= h(market_money((string)$listing['transfer_price'])) ?> <?= h((string)$listing['currency']) ?></td></tr>
-  <tr><th><?= h(t('market.registered_on')) ?></th><td><?= h((string)($listing['registered_on'] ?? '-')) ?></td></tr>
-  <tr><th><?= h(t('market.expires_on')) ?></th><td><?= h((string)($listing['expires_on'] ?? '-')) ?></td></tr>
-  <tr><th><?= h(t('market.registrar')) ?></th><td><?= h((string)($listing['registrar'] ?? '-')) ?></td></tr>
-  <tr><th><?= h(t('market.status_heading')) ?></th><td><?= h(market_status_text((string)$listing['status'])) ?></td></tr>
-  <tr><th><?= h(t('market.listed')) ?></th><td><?= h(format_date((string)$listing['created_at'])) ?></td></tr>
+  <tr><th scope="row"><?= h(t('market.registered_on')) ?></th><td><?= h((string)($listing['registered_on'] ?? '-')) ?></td></tr>
+  <tr><th scope="row"><?= h(t('market.expires_on')) ?></th><td><?= h((string)($listing['expires_on'] ?? '-')) ?></td></tr>
+  <tr><th scope="row"><?= h(t('market.registrar')) ?></th><td><?= h((string)($listing['registrar'] ?? '-')) ?></td></tr>
+  <tr><th scope="row"><?= h(t('market.status_heading')) ?></th><td><?= h(market_status_text((string)$listing['status'])) ?></td></tr>
+  <tr><th scope="row"><?= h(t('market.listed')) ?></th><td><?= h(format_date((string)$listing['created_at'])) ?></td></tr>
 </table>
+</div>
 <p class="small">
 <a href="<?= h(url('abuse.php?domain=' . rawurlencode((string)$listing['domain']))) ?>">
   <?= h(t('market.report_link')) ?></a>
@@ -109,7 +113,7 @@ page_header($listing === null ? t('market.heading') : (string)$listing['domain']
 <input type="text" id="contact_name" name="contact_name" maxlength="190"
        value="<?= h((string)$user['username']) ?>">
 <label for="contact_email"><?= h(t('market.your_email')) ?></label>
-<input type="text" id="contact_email" name="contact_email" maxlength="190" value="<?= h((string)$user['email']) ?>">
+<input type="email" autocapitalize="none" spellcheck="false" id="contact_email" name="contact_email" maxlength="190" value="<?= h((string)$user['email']) ?>">
 <p class="hint"><?= h(t('market.email_hint')) ?></p>
 <label for="message"><?= h(t('market.message')) ?></label>
 <textarea id="message" name="message" rows="4"></textarea>
@@ -123,49 +127,85 @@ page_header($listing === null ? t('market.heading') : (string)$listing['domain']
 
 <p><?= h(t('market.intro')) ?></p>
 
-<form method="get" action="<?= h(url('market.php')) ?>">
-<label for="q"><?= h(t('market.search')) ?></label>
-<input type="text" id="q" name="q" maxlength="190" value="<?= h($filters['q']) ?>">
-<label for="suffix"><?= h(t('market.suffix')) ?></label>
-<input type="text" id="suffix" name="suffix" maxlength="63" value="<?= h($filters['suffix']) ?>"
-       placeholder="com">
-<label for="max"><?= h(t('market.max_price')) ?></label>
-<input type="text" id="max" name="max" maxlength="12" value="<?= h($filters['max']) ?>">
-<p><input type="submit" value="<?= h(t('market.filter')) ?>">
-<?php if ($filters['q'] !== '' || $filters['suffix'] !== '' || $filters['max'] !== ''): ?>
-<a href="<?= h(url('market.php')) ?>"><?= h(t('market.reset')) ?></a>
-<?php endif; ?></p>
-</form>
+<div class="registry-panel">
+    <form class="registry-search-grid registry-market-filter" method="get" action="<?= h(url('market.php')) ?>">
+        <div><label for="q"><?= h(t('market.search')) ?></label>
+            <input type="search" id="q" name="q" maxlength="190" value="<?= h($filters['q']) ?>">
+        </div>
+        <div><label for="suffix"><?= h(t('market.suffix')) ?></label>
+            <input type="text" id="suffix" name="suffix" maxlength="63" value="<?= h($filters['suffix']) ?>"
+                   autocapitalize="none" spellcheck="false" placeholder="com">
+        </div>
+        <div><label for="max"><?= h(t('market.max_price')) ?></label>
+            <input type="text" id="max" name="max" maxlength="12" inputmode="decimal" value="<?= h($filters['max']) ?>">
+        </div>
+        <button class="btn btn-primary" type="submit"><?= h(t('market.filter')) ?></button>
+    </form>
+    <?php if ($filters['q'] !== '' || $filters['suffix'] !== '' || $filters['max'] !== ''): ?>
+        <a class="registry-reset" href="<?= h(url('market.php')) ?>"><?= h(t('market.reset')) ?></a>
+    <?php endif; ?>
+</div>
 
 <?= error_list($errors) ?>
 
 <?php if ($offers === []): ?>
-<p><?= h(t('market.empty')) ?></p>
-<?php else: ?>
+<p class="registry-empty"><?= h(t('market.empty')) ?></p>
+<?php elseif (theme_active() === 'classic'): ?>
 <table>
-  <tr><th><?= h(t('market.domain')) ?></th><th><?= h(t('market.price')) ?></th>
-      <th><?= h(t('market.transfer_price')) ?></th><th><?= h(t('market.expires_on')) ?></th>
-      <th><?= h(t('market.registrar')) ?></th><th></th></tr>
-  <?php foreach ($offers as $offer): ?>
-  <tr>
-    <td><?php if ((int)$offer['pinned'] === 1): ?><span class="pill"><?= h(t('market.pinned')) ?></span> <?php endif; ?>
-        <a href="<?= h(url('market.php?id=' . (int)$offer['id'])) ?>"><code><?= h((string)$offer['domain']) ?></code></a>
-        <?php if ((int)$offer['negotiable'] === 1): ?> <span class="small"><?= h(t('market.negotiable')) ?></span><?php endif; ?>
-        <br><span class="small"><?= h(shorten((string)($offer['description'] ?? ''), 90)) ?></span></td>
-    <td><?= h(market_money((string)$offer['price'])) ?> <?= h(market_currency_text((string)$offer['currency'])) ?></td>
-    <td><?= h(market_money((string)$offer['transfer_price'])) ?></td>
-    <td><?= h((string)($offer['expires_on'] ?? '-')) ?></td>
-    <td><?= h((string)($offer['registrar'] ?? '-')) ?></td>
-    <td class="actions"><a href="<?= h(url('market.php?id=' . (int)$offer['id'])) ?>"><?= h(t('market.open')) ?></a></td>
-  </tr>
-  <?php endforeach; ?>
+    <thead><tr>
+        <?php foreach (['domain', 'price', 'transfer_price', 'expires_on', 'registrar'] as $column): ?>
+            <th scope="col"><?= h(t('market.' . $column)) ?></th>
+        <?php endforeach; ?>
+    </tr></thead>
+    <tbody>
+        <?php foreach ($offers as $offer): ?>
+            <tr>
+                <td>
+                    <?php if ($offer['pinned']): ?><span class="pill"><?= h(t('market.pinned')) ?></span><?php endif; ?>
+                    <a href="<?= h(url('market.php?id=' . (int)$offer['id'])) ?>"><code><?= h($offer['domain']) ?></code></a>
+                    <?php if ($offer['negotiable']): ?><span class="small"><?= h(t('market.negotiable')) ?></span><?php endif; ?>
+                    <br><span class="small"><?= h(shorten((string)($offer['description'] ?? ''), 90)) ?></span>
+                </td>
+                <td><?= h(market_money((string)$offer['price'])) ?> <?= h(market_currency_text($offer['currency'])) ?></td>
+                <td><?= h(market_money((string)$offer['transfer_price'])) ?> <?= h($offer['currency']) ?></td>
+                <td><?= h($offer['expires_on'] ?? '-') ?></td><td><?= h($offer['registrar'] ?? '-') ?></td>
+            </tr>
+        <?php endforeach; ?>
+    </tbody>
 </table>
-<?= page_links($pager, ['q' => $filters['q'], 'suffix' => $filters['suffix'], 'max' => $filters['max']]) ?>
+<?php else: ?>
+<ul class="registry-results">
+    <?php foreach ($offers as $offer): ?>
+        <li class="registry-offer">
+            <div class="registry-identity">
+                <a href="<?= h(url('market.php?id=' . (int)$offer['id'])) ?>"><strong><?= h($offer['domain']) ?></strong></a>
+                <?php if ((int)$offer['pinned'] === 1): ?><span class="pill"><?= h(t('market.pinned')) ?></span><?php endif; ?>
+                <?php if ($offer['description'] !== ''): ?><p class="registry-hint">
+                    <?= h(shorten((string)($offer['description'] ?? ''), 90)) ?>
+                </p><?php endif; ?>
+            </div>
+            <dl class="registry-facts">
+                <div><dt><?= h(t('market.price')) ?></dt>
+                    <dd><?= h(market_money((string)$offer['price'])) ?> <?= h(market_currency_text($offer['currency'])) ?>
+                        <?php if ((int)$offer['negotiable'] === 1): ?><small><?= h(t('market.negotiable')) ?></small><?php endif; ?>
+                    </dd></div>
+                <div><dt><?= h(t('market.transfer_price')) ?></dt>
+                    <dd><?= h(market_money((string)$offer['transfer_price'])) ?> <?= h($offer['currency']) ?></dd></div>
+                <div><dt><?= h(t('market.expires_on')) ?></dt><dd><?= h($offer['expires_on'] ?? '-') ?></dd></div>
+                <div><dt><?= h(t('market.registrar')) ?></dt><dd><?= h($offer['registrar'] ?? '-') ?></dd></div>
+            </dl>
+        </li>
+    <?php endforeach; ?>
+</ul>
+<?php endif; ?>
+<?php if ($offers !== []): ?>
+<?= page_links($pager, $filters) ?>
 <?php endif; ?>
 
 <p class="hint">
 <?= t('market.sell_hint', '<a href="' . h(url('account/market.php')) . '">' . h(t('market.sell_link')) . '</a>') ?>
 </p>
 <?php endif; ?>
+</div>
 <?php
 page_footer();

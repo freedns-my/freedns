@@ -584,19 +584,11 @@ function set_setting(string $key, string $value): void
 /* ------------------------------------------------------------------ *
  * Languages                                                           *
  *                                                                     *
- * The public site exists in English (site root) and Chinese (/zh/).   *
- * A page under /zh/ sets $FD_FORCE_LANG before including the page     *
- * from the site root; the back office always runs in English.         *
+ * English is served at the installation root; other locales have thin *
+ * wrappers that select a catalogue. No cookie or redirect is needed. *
  * ------------------------------------------------------------------ */
 
-/**
- * The languages the site knows about.
- *
- * English and Simplified Chinese are complete; the other four are being translated, which is why the array also
- * says roughly how far along each one is. Nothing here decides what a page shows - a missing entry already falls
- * back to English inside t() - it only decides what the switcher offers and whether a page tells its reader that
- * it is not finished yet.
- */
+/** Native and English names in menu order. */
 function fd_languages(): array
 {
     return [
@@ -646,14 +638,9 @@ function lang_switch(string $lang): string
 function lang_incomplete(): bool
 {
     $current = lang();
-    if ($current === 'en') {
-        return false;
-    }
-    if ($current === 'zh') {
-        return false;       // Simplified Chinese is complete
-    }
+    static $incomplete = [];
 
-    return count(lang_catalogue_for($current)) < count(lang_catalogue_for('en'));
+    return $incomplete[$current] ??= (bool)array_diff_key(lang_catalogue_for('en'), lang_catalogue_for($current));
 }
 
 /** The language to show in a switcher: its own name, or its English name. */
@@ -667,96 +654,144 @@ function lang_label(string $code, bool $native = true): string
     return $native ? $names[0] : $names[1];
 }
 
-/**
- * The footer's language line: English - 简体中文 - 其它語言.
- *
- * Listing all six languages grew into a long line, so only the two complete ones stay in it, the language in use
- * is marked, and everything else - however many languages the list holds, this function does not care - is
- * reached through one link to language.php, which shows them together with how far each translation has got.
- *
- * The addresses are built the same way as in lang_switcher_html(): the current path loses any language prefix,
- * and the chosen one takes its place, query string and all.
- */
-function lang_line_html(): string
+/** The current entry point relative to the installation, without its language wrapper. */
+function lang_request_page(): string
 {
-    $current = lang();
-    $uri     = (string)($_SERVER['REQUEST_URI'] ?? '/');
-
-    $path = '/' . ltrim((string)parse_url($uri, PHP_URL_PATH), '/');
-    foreach (array_keys(fd_languages()) as $code) {
-        if ($code !== 'en' && str_starts_with($path, '/' . $code . '/')) {
-            $path = substr($path, strlen($code) + 1);
-            break;
-        }
+    $path = (string)($_SERVER['SCRIPT_NAME'] ?? '/index.php');
+    $mount = rtrim((string)parse_url(app_base_url(), PHP_URL_PATH), '/');
+    if ($mount !== '' && str_starts_with($path, $mount . '/')) {
+        $path = substr($path, strlen($mount));
     }
-    if (basename($path) === 'language.php') {
-        $path = '/index.php';           // the chooser itself: changing language lands on the home page
-    }
-    $query = (string)parse_url($uri, PHP_URL_QUERY);
-    $tail  = $query === '' ? '' : '?' . $query;
-
-    $parts = [];
-    foreach (['en', 'zh'] as $code) {
-        $name    = lang_label($code);
-        $parts[] = $code === $current
-            ? '<strong>' . h($name) . '</strong>'
-            : '<a href="' . h(($code === 'en' ? '' : '/' . $code) . $path . $tail) . '" hreflang="' . h($code)
-              . '">' . h($name) . '</a>';
+    $path = ltrim($path, '/');
+    $parts = explode('/', $path, 2);
+    if (isset($parts[1]) && isset(fd_languages()[$parts[0]])) {
+        $path = $parts[1];
     }
 
-    // The language in use, when it is one of the others: a reader of /ja/ should see where he is.
-    if (!in_array($current, ['en', 'zh'], true)) {
-        $parts[] = '<strong>' . h(lang_label($current)) . '</strong>';
-    }
-    $parts[] = '<a href="' . h('/language.php' . $tail) . '">'
-        . h(function_exists('is_zh') && is_zh() ? '其它語言' : 'Other languages') . '</a>';
-
-    return implode(' &middot; ', $parts);
+    return $path === '' ? 'index.php' : $path;
 }
 
 /**
- * The language switcher: one link per language.
- *
- * A language is only offered when it can actually be shown - English lives in the site root, the others in a
- * directory named after the code. The moment such a directory exists the language joins the menu, and until then
- * nobody is sent to an address that does not exist yet.
- *
- * The current address decides the rest: any language prefix on it is stripped and the chosen one takes its place,
- * query string and all.
+ * Only ordinary reading destinations may cross the language chooser. In particular,
+ * account callbacks, verification codes, one-use links and exports are not return addresses.
+ * Values are allowlisted per page below; no Referer, arbitrary URL or query is forwarded.
  */
-function lang_switcher_html(): string
+function lang_switch_pages(): array
 {
-    $current = lang();
-    $root    = defined('FD_ROOT') ? FD_ROOT : dirname(__DIR__);
-    $uri     = (string)($_SERVER['REQUEST_URI'] ?? '/');
+    return [
+        'index.php' => ['suffix'], 'about.php' => [], 'abuse.php' => [], 'advertise.php' => [],
+        'api.php' => [], 'changelog.php' => [], 'chat.php' => [], 'ddns.php' => [],
+        'developers.php' => [], 'doc.php' => [], 'domains.php' => ['q', 'zone', 'letter', 'page'],
+        'experimental.php' => [], 'faq.php' => [], 'health.php' => [], 'jobs.php' => [],
+        'language.php' => [], 'legal.php' => [], 'manage.php' => [], 'market-giveaway.php' => [],
+        'market.php' => ['id', 'q', 'suffix', 'max', 'page'], 'names.php' => [],
+        'partners.php' => ['q', 'scope'], 'rate-partner.php' => ['key'],
+        'prs.php' => ['number', 'state', 'q', 'page'],
+        'request.php' => [], 'reviews.php' => [], 'sitemap.php' => [], 'status.php' => [],
+        'whois.php' => ['domain'], 'blog/index.php' => ['q', 'page', 'view', 'y', 'm', 'category'],
+        'blog/post.php' => ['slug'], 'account/index.php' => [], 'account/login.php' => [],
+        'account/forgot.php' => [], 'account/register.php' => [], 'account/domains.php' => ['q', 'status', 'page'],
+        'account/manage.php' => ['id'], 'account/nameservers.php' => ['id', 'domain', 'zone'],
+        'account/new-domain.php' => ['zone', 'label', 'name', 'done'], 'account/profile.php' => [], 'account/security.php' => [],
+        'account/messages.php' => ['tab', 'page'], 'account/redeem.php' => [],
+        'account/shared.php' => ['look', 'received_page', 'granted_page'],
+        'account/transfers.php' => ['id'], 'account/api.php' => ['page'], 'account/ddns.php' => ['id'],
+        'account/ads.php' => [], 'account/apps.php' => [], 'account/bonus.php' => [],
+        'account/connections.php' => [], 'account/developer.php' => [], 'account/email.php' => [],
+        'account/forwarding.php' => [], 'account/market.php' => ['id', 'page', 'enquiries'], 'account/notify.php' => [],
+        'account/password.php' => [], 'account/servers.php' => [], 'account/server.php' => ['id'],
+        'account/shop.php' => [], 'account/theme.php' => [], 'account/upgrade.php' => [],
+    ];
+}
 
-    $path = '/' . ltrim((string)parse_url($uri, PHP_URL_PATH), '/');
-    foreach (array_keys(fd_languages()) as $code) {
-        if ($code !== 'en' && str_starts_with($path, '/' . $code . '/')) {
-            $path = substr($path, strlen($code) + 1);
-            break;
+/** [page, display-only GET parameters] for matching links and the full chooser. */
+function lang_destination(): array
+{
+    $pages = lang_switch_pages();
+    $page = lang_request_page();
+    if ($page === 'language.php') {
+        $from = $_GET['from'] ?? null;
+        if (!is_string($from) || !isset($pages[$from]) || $from === 'language.php') {
+            return ['index.php', []];
+        }
+        $page = $from;
+    } elseif (!isset($pages[$page])) {
+        return [str_starts_with($page, 'account/') ? 'account/index.php' : 'index.php', []];
+    }
+
+    $filters = [];
+    foreach ($pages[$page] as $name) {
+        $value = $_GET[$name] ?? null;
+        if (is_string($value) && $value !== '' && strlen($value) <= 255) {
+            $filters[$name] = $value;
         }
     }
-    $query = (string)parse_url($uri, PHP_URL_QUERY);
 
+    return [$page, $filters];
+}
+
+/** Empty rather than a broken link when this page does not have that locale's wrapper. */
+function lang_destination_url(string $code, string $page, array $filters = []): string
+{
+    if (!isset(fd_languages()[$code], lang_switch_pages()[$page])) {
+        return '';
+    }
+    $relative = ($code === 'en' ? '' : $code . '/') . $page;
+    if (!is_file(FD_ROOT . '/' . $relative)) {
+        return '';
+    }
+
+    return lang_url($code, $page) . ($filters ? '?' . http_build_query($filters, '', '&', PHP_QUERY_RFC3986) : '');
+}
+
+function lang_chooser_url(): string
+{
+    [$page, $filters] = lang_destination();
+
+    return url('language.php') . '?' . http_build_query(['from' => $page] + $filters, '', '&', PHP_QUERY_RFC3986);
+}
+
+/** A short footer menu (or all alternative languages for a larger menu). */
+function lang_links_html(bool $compact): string
+{
+    [$page, $filters] = lang_destination();
+    $codes = $compact ? array_unique(['en', 'zh', lang()]) : array_keys(fd_languages());
     $links = [];
-    foreach (fd_languages() as $code => $names) {
-        if ($code === $current) {
+    foreach ($codes as $code) {
+        $label = h(lang_label($code));
+        if ($code === lang()) {
+            if ($compact) {
+                $links[] = '<strong lang="' . h($code) . '">' . $label . '</strong>';
+            }
             continue;
         }
-        if ($code !== 'en' && !is_dir($root . '/' . $code)) {
-            continue;                       // no directory yet: that language cannot be shown
+        $href = lang_destination_url($code, $page, $filters);
+        if ($href !== '') {
+            $links[] = '<a href="' . h($href) . '" hreflang="' . h($code) . '" lang="' . h($code) . '">' . $label . '</a>';
         }
-        $href = ($code === 'en' ? '' : '/' . $code) . $path . ($query === '' ? '' : '?' . $query);
-        $links[] = '<a href="' . h($href) . '" hreflang="' . h($code) . '" title="'
-            . h(lang_label($code, false)) . '">' . h(lang_label($code)) . '</a>';
+    }
+    if ($compact) {
+        $links[] = '<a href="' . h(lang_chooser_url()) . '">' . h(t('langpicker.all')) . '</a>';
     }
 
-    return $links === [] ? '' : implode(' &middot; ', $links);
+    return implode(' &middot; ', $links);
+}
+
+function lang_line_html(): string
+{
+    return lang_links_html(true);
+}
+
+function lang_switcher_html(): string
+{
+    return lang_links_html(false);
 }
 
 function lang_catalogue_for(string $lang): array
 {
+    if (!isset(fd_languages()[$lang])) {
+        return [];
+    }
     if (!isset($GLOBALS['FD_LANG_CAT'][$lang])) {
         $file = FD_INC . '/lang/' . $lang . '.php';
         $data = is_file($file) ? require $file : [];
@@ -826,29 +861,10 @@ function lang_url(string $lang, string $path = ''): string
  */
 function other_lang_url(): string
 {
-    $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '/index.php'));
+    [$page, $filters] = lang_destination();
+    $other = is_zh() ? 'en' : 'zh';
 
-    // Drop the installation directory (the site may live in a subdirectory).
-    $basePath = rtrim((string)(parse_url(app_base_url(), PHP_URL_PATH) ?? ''), '/');
-    if ($basePath !== '' && str_starts_with($script, $basePath)) {
-        $script = substr($script, strlen($basePath));
-    }
-
-    $path = ltrim($script, '/');
-    if (str_starts_with($path, 'zh/')) {
-        $path = substr($path, 3);
-    } elseif ($path === 'zh') {
-        $path = '';
-    }
-
-    $url = lang_url(is_zh() ? 'en' : 'zh', $path);
-
-    $query = (string)($_SERVER['QUERY_STRING'] ?? '');
-    if ($query !== '') {
-        $url .= '?' . $query;
-    }
-
-    return $url;
+    return lang_destination_url($other, $page, $filters) ?: lang_url($other, 'index.php');
 }
 
 /** An administrator editable text in the current language, falling back to the English value. */
@@ -1063,22 +1079,30 @@ function zone_hidden_from_home(string $zoneName): bool
 }
 
 /** True when the suffix's DNS records are frozen for holders (view-only in the console). */
-function zone_dns_frozen(string $zoneName): bool
+function zone_dns_frozen(string $zoneName, bool $refresh = false): bool
 {
     static $cache = [];
+    static $hasColumn = null;
     $name = strtolower(trim($zoneName));
     if ($name === '') {
         return false;
     }
-    if (array_key_exists($name, $cache)) {
+    if (!$refresh && array_key_exists($name, $cache)) {
         return $cache[$name];
     }
-    $cache[$name] = false;
     try {
+        // Checking an optional column with SELECT would invoke the global
+        // missing-schema error page before a legacy installation can fall back.
+        if ($hasColumn === null) {
+            $hasColumn = db_one("SHOW COLUMNS FROM zones LIKE 'dns_frozen'") !== null;
+        }
+        if (!$hasColumn) {
+            return false;
+        }
         $row = db_one('SELECT dns_frozen FROM zones WHERE name = ? LIMIT 1', [$name]);
         $cache[$name] = $row !== null && (int)($row['dns_frozen'] ?? 0) === 1;
     } catch (Throwable $e) {
-        $cache[$name] = false;
+        $cache[$name] = true; // installed policy cannot be read: do not publish a holder write
     }
 
     return $cache[$name];
@@ -1194,7 +1218,16 @@ function detected_base_url(): string
 
     $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '/index.php'));
     $dir    = rtrim(str_replace('\\', '/', dirname($script)), '/');
-    if (basename($dir) === 'admin') {
+    // SCRIPT_NAME includes the wrapper (/ja/account/login.php), not just the installation
+    // directory. Match the served file relative to the application root to avoid a double prefix.
+    $file = realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? ''));
+    $root = realpath(FD_ROOT);
+    if ($file !== false && $root !== false && str_starts_with($file, $root . DIRECTORY_SEPARATOR)) {
+        $suffix = str_replace('\\', '/', substr($file, strlen($root)));
+        if (str_ends_with($script, $suffix)) {
+            $dir = substr($script, 0, -strlen($suffix));
+        }
+    } elseif (basename($dir) === 'admin') {
         $dir = rtrim(str_replace('\\', '/', dirname($dir)), '/');
     }
 
@@ -1822,6 +1855,14 @@ function status_options(): array
     return ['pending', 'active', 'rejected', 'suspended', 'deleted'];
 }
 
+/** A visible Unicode avatar initial even when the optional mbstring extension is absent. */
+function account_avatar_initial(string $name): string
+{
+    if ($name === '') { return ''; }
+    if (preg_match('/^\X/u', $name, $match) !== 1) { return '?'; }
+    return function_exists('mb_strtoupper') ? mb_strtoupper($match[0], 'UTF-8') : strtoupper($match[0]);
+}
+
 /** Shortens free text for table columns; multibyte safe when mbstring is present. */
 function shorten(?string $text, int $length = 100): string
 {
@@ -2435,6 +2476,74 @@ function domain_by_id(int $id): ?array
     return db_one('SELECT * FROM domains WHERE id = ?', [$id]);
 }
 
+/**
+ * Rotate holder access when ownership changes. Call inside the ownership-write
+ * transaction; domain records, delegation, provider references and renewal are
+ * not credentials of the outgoing holder and remain intact on a transfer.
+ */
+function domain_revoke_holder_access(int $domainId, ?string $newCode = null): string
+{
+    if (!db()->inTransaction()) {
+        throw new LogicException('Holder changes require a transaction.');
+    }
+    $current = db_one('SELECT * FROM domains WHERE id = ? FOR UPDATE', [$domainId]);
+    if ($current === null) {
+        throw new RuntimeException('The domain no longer exists.');
+    }
+    $newCode = $newCode ?? generate_request_code();
+    db_query('UPDATE domains SET request_code = ?'
+        . (array_key_exists('ddns_token', $current) ? ', ddns_token = NULL' : '')
+        . (array_key_exists('ddns_updated_at', $current) ? ', ddns_updated_at = NULL' : '')
+        . ' WHERE id = ?', [$newCode, $domainId]);
+    if (db_one("SHOW TABLES LIKE 'domain\\_access'") !== null) {
+        db_query('DELETE FROM domain_access WHERE domain_id = ?', [$domainId]);
+    }
+    // A pending hand-off or market listing cannot outlive the authority that
+    // created it. A completed transfer closes its own ticket/listing first.
+    if (db_one("SHOW TABLES LIKE 'transfer\\_requests'") !== null) {
+        db_query("UPDATE transfer_requests SET status = 'cancelled', transfer_code = NULL, updated_at = NOW()
+            WHERE domain_id = ? AND status IN ('open','approved')", [$domainId]);
+    }
+    if (db_one("SHOW TABLES LIKE 'mt\\_listings'") !== null) {
+        db_query("UPDATE mt_listings SET status = 'cancelled', closed_at = NOW()
+            WHERE domain_id = ? AND status = 'open'", [$domainId]);
+    }
+    return $newCode;
+}
+
+/** A local tombstone is reusable only if the registry has no known upstream allocation or record mapping. */
+function domain_recyclable(array $domain): bool
+{
+    return in_array((string)$domain['status'], ['deleted', 'rejected'], true)
+        && empty($domain['provider_owned']) && trim((string)($domain['provider_ref'] ?? '')) === ''
+        && !db_value('SELECT 1 FROM dns_records WHERE domain_id = ? LIMIT 1', [(int)$domain['id']], 0);
+}
+
+/**
+ * Prepare a locked, eligible tombstone for a *new* registration. Unlike an
+ * ownership transfer, a new registration does not inherit the old delegation,
+ * attribution or application review. All names in the optional list are literals.
+ */
+function domain_reset_recycled_holder(array $current, string $newCode): void
+{
+    $id = (int)$current['id'];
+    domain_revoke_holder_access($id, $newCode);
+    drop_pending_changes($id);
+    $assign = [];
+    foreach (['delegated' => '0', 'nameservers' => 'NULL', 'glue' => 'NULL', 'ref_code' => 'NULL',
+        'provider_email' => 'NULL', 'provider_ref' => 'NULL', 'provider_owned' => '0',
+        'organization' => 'NULL', 'country' => 'NULL', 'justification' => 'NULL', 'admin_note' => 'NULL',
+        'public_note' => 'NULL', 'decided_by' => 'NULL', 'decided_at' => 'NULL', 'renewed_at' => 'NULL',
+        'renew_count' => '0', 'renewal_notices' => "''", 'expires_at' => 'NULL'] as $field => $empty) {
+        if (array_key_exists($field, $current)) {
+            $assign[] = $field . ' = ' . $empty;
+        }
+    }
+    if ($assign !== []) {
+        db_query('UPDATE domains SET ' . implode(', ', $assign) . ' WHERE id = ?', [$id]);
+    }
+}
+
 function domain_records(int $domainId): array
 {
     return db_all(
@@ -2506,50 +2615,67 @@ function records_empty_column_ready(): bool
     return $ready;
 }
 
+/**
+ * Replace a complete record set atomically. When the caller already owns a
+ * transaction, leave commit/rollback to it; otherwise the delete, bulk
+ * inserts and empty-since bookkeeping must succeed as a unit.
+ */
 function replace_records(int $domainId, array $records): void
 {
-    $empty = $records === [];
-    if (records_empty_column_ready()) {
-        // The marker starts when the last record disappears; adding a record clears it again.
-        try {
+    $pdo = db();
+    $ttl = default_ttl();
+    $proxied = records_proxied_ready();
+    $tracksEmpty = records_empty_column_ready();
+    $ownsTransaction = !$pdo->inTransaction();
+    if ($ownsTransaction) {
+        $pdo->beginTransaction();
+    }
+
+    try {
+        // A parent lock also serialises replacements of an initially empty set.
+        if (db_one('SELECT id FROM domains WHERE id = ? FOR UPDATE', [$domainId]) === null) {
+            throw new RuntimeException('The domain no longer exists.');
+        }
+        db_query('DELETE FROM records WHERE domain_id = ?', [$domainId]);
+
+        $columns = 'domain_id, sub, type, value, ttl,' . ($proxied ? ' proxied,' : '')
+            . ' position, created_at, updated_at';
+        $tuple = $proxied ? '(?, ?, ?, ?, ?, ?, ?, NOW(), NOW())' : '(?, ?, ?, ?, ?, ?, NOW(), NOW())';
+        $position = 0;
+        // Keep packet size and bind count bounded even on unlimited suffixes.
+        foreach (array_chunk($records, 32) as $batch) {
+            $params = [];
+            foreach ($batch as $row) {
+                $params[] = $domainId;
+                $params[] = (string)($row['sub'] ?? '');
+                $params[] = strtoupper((string)$row['type']);
+                $params[] = (string)$row['value'];
+                $params[] = isset($row['ttl']) ? record_ttl_normalize((int)$row['ttl']) : $ttl;
+                if ($proxied) {
+                    $params[] = empty($row['proxied']) ? 0 : 1;
+                }
+                $params[] = ++$position;
+            }
+            db_query(
+                'INSERT INTO records (' . $columns . ') VALUES ' . implode(', ', array_fill(0, count($batch), $tuple)),
+                $params
+            );
+        }
+        if ($tracksEmpty) {
             db_query(
                 'UPDATE domains SET records_empty_since = CASE WHEN ? = 1 THEN COALESCE(records_empty_since, NOW())'
                 . ' ELSE NULL END, updated_at = NOW() WHERE id = ?',
-                [$empty ? 1 : 0, $domainId]
+                [$records === [] ? 1 : 0, $domainId]
             );
-        } catch (Throwable $e) {
-            // the marker is bookkeeping; a failure must not break the record write
         }
-    }
-
-    db_query('DELETE FROM records WHERE domain_id = ?', [$domainId]);
-    $ttl     = default_ttl();
-    $proxied = records_proxied_ready();
-
-    foreach ($records as $index => $row) {
-        $values = [
-            $domainId,
-            (string)($row['sub'] ?? ''),
-            strtoupper((string)$row['type']),
-            (string)$row['value'],
-            // 1 means "Auto" for Cloudflare; anything else is a real number of seconds.
-            isset($row['ttl']) ? record_ttl_normalize((int)$row['ttl']) : $ttl,
-        ];
-
-        if ($proxied) {
-            db_query(
-                'INSERT INTO records (domain_id, sub, type, value, ttl, proxied, position, created_at, updated_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), NOW())',
-                array_merge($values, [empty($row['proxied']) ? 0 : 1, $index + 1])
-            );
-            continue;
+        if ($ownsTransaction) {
+            $pdo->commit();
         }
-
-        db_query(
-            'INSERT INTO records (domain_id, sub, type, value, ttl, position, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, NOW(), NOW())',
-            array_merge($values, [$index + 1])
-        );
+    } catch (Throwable $e) {
+        if ($ownsTransaction && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
     }
 }
 

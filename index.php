@@ -10,15 +10,9 @@ declare(strict_types=1);
 
 require __DIR__ . '/inc/bootstrap.php';
 
-/* The Modern UI has a landing page of its own: the full marketing page (hero with the availability
- * check, features, steps, DNS band, suffix directory, FAQ and the closing call to action). The ordinary home
- * page below is what the classic interface prints, and stays untouched. */
-if (function_exists('theme_active') && theme_active() === 'vc' && function_exists('vcs_landing')) {
-    page_header(t('index.heading'));
-    $fdVcTitle = setting_lang('site_title');
-    echo vcs_landing($fdVcTitle === '' ? 'freedns.my' : $fdVcTitle);
-    page_footer();
-    exit;
+// Both public entry points share the Modern home; preserve their original Classic contents below.
+if (registry_render_modern_home()) {
+    return;
 }
 
 $zones     = zone_list();

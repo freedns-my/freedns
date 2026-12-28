@@ -138,7 +138,7 @@ CREATE TABLE IF NOT EXISTS change_requests (
   submitted_ip   VARCHAR(45)  DEFAULT NULL,
   decided_at     DATETIME     DEFAULT NULL,
   decided_by     VARCHAR(32)  DEFAULT NULL,
-  pending_domain INT UNSIGNED GENERATED ALWAYS AS (IF(status = 'pending', domain_id, NULL)) STORED,
+  pending_domain INT UNSIGNED GENERATED ALWAYS AS (IF(status = 'pending', domain_id, NULL)) VIRTUAL,
   PRIMARY KEY (id),
   UNIQUE KEY uniq_change_pending (pending_domain),
   KEY idx_change_domain (domain_id),

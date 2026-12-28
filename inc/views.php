@@ -325,14 +325,24 @@ function theme(): string
     return in_array($value, ['dark', 'light'], true) ? $value : 'auto';
 }
 
+/** Do not turn a credential-bearing address into navigation. Keep the form usable on this page. */
+function fd_private_action_view(): bool
+{
+    if (!empty($GLOBALS['FD_ACCOUNT_CONFIRM_VIEW']) || !empty($GLOBALS['FD_PRIVATE_PROVIDER_CALLBACK'])
+        || !empty($GLOBALS['FD_ADMIN_GATE_PROMPT'])) {
+        return true;
+    }
+    $path = function_exists('fd_relative_request_path') ? fd_relative_request_path() : '';
+    return (isset($_GET['token']) && in_array($path, ['/account/reset.php', '/account/verify.php', '/account/password.php'], true))
+        || (isset($_GET['k']) && is_admin_area());
+}
+
 /** Current address with the theme parameter replaced. */
 function theme_switch_url(string $value): string
 {
-    $query = is_array($_GET) ? $_GET : [];
-    unset($query['theme']);
-    if ($value !== 'auto') {
-        $query['theme'] = $value;
-    }
+    $query = !fd_private_action_view() && is_array($_GET) ? $_GET : [];
+    // The handler needs an explicit "auto" to clear a previously chosen light/dark cookie.
+    $query['theme'] = $value;
 
     $path = (string)($_SERVER['SCRIPT_NAME'] ?? '/index.php');
     $path = str_replace(["\r", "\n", "\0", '\\'], '', $path);
@@ -343,6 +353,9 @@ function theme_switch_url(string $value): string
 /** "Theme: Light · Dark · System" with the current choice shown as plain text. */
 function theme_switcher(): string
 {
+    if (fd_private_action_view()) {
+        return '';
+    }
     $current = theme();
     $parts   = [];
 
@@ -629,6 +642,9 @@ function vc_console_rail(): string
 /** Does this request get the console menu? Signed-in holder, a page of /account/, and not the sign-in forms. */
 function vc_console_shell(): bool
 {
+    if (!empty($GLOBALS['FD_ACCOUNT_CONFIRM_VIEW'])) {
+        return false;
+    }
     $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
     if (!str_contains($script, '/account/') || !function_exists('current_user') || current_user() === null) {
         return false;
@@ -788,7 +804,7 @@ function vc_app_open(string $siteTitle, string $title): string
     $name = $user !== null ? (string)($user['username'] ?? '') : '';
     $merchant = function_exists('fd_merchant_host') && fd_merchant_host();
 
-    $out = '<div class="vc-app">';
+    $out = '<div class="vc-app"><a class="fd-skip-workspace" href="#fd-member-main">' . h(t('member.skip_workspace')) . '</a>';
     $out .= '<input type="checkbox" id="vc-nav-state" class="vc-nav-state" aria-hidden="true">';
     $out .= '<aside class="vc-side">';
     $out .= '<a class="vc-logo" href="' . h(url('account/index.php')) . '">'
@@ -825,26 +841,14 @@ function vc_app_open(string $siteTitle, string $title): string
     /* The console language menu: one link per language, the current one in bold. The public footer's
      * "English · 简体中文" line is inline text and looks broken inside a menu, so the list is built here. */
     $fdLangMenu = '';
-    if (function_exists('fd_languages') && function_exists('lang_url')) {
-        $fdScript = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '/account/index.php'));
-        $fdBasePath = rtrim((string)(parse_url(app_base_url(), PHP_URL_PATH) ?? ''), '/');
-        if ($fdBasePath !== '' && str_starts_with($fdScript, $fdBasePath)) {
-            $fdScript = substr($fdScript, strlen($fdBasePath));
-        }
-        $fdPath = ltrim($fdScript, '/');
-        foreach (array_keys(fd_languages()) as $fdCode) {
-            if ($fdCode !== 'en' && str_starts_with($fdPath, $fdCode . '/')) {
-                $fdPath = substr($fdPath, strlen($fdCode) + 1);
-                break;
-            }
-        }
-        $fdQuery = (string)($_SERVER['QUERY_STRING'] ?? '');
-        $fdSuffix = $fdQuery !== '' ? '?' . $fdQuery : '';
-        foreach (fd_languages() as $fdCode => $fdNames) {
+    [$fdPage, $fdFilters] = lang_destination();
+    foreach (fd_languages() as $fdCode => $fdNames) {
+        $fdHref = lang_destination_url($fdCode, $fdPage, $fdFilters);
+        if ($fdHref !== '') {
             $fdLabel = h((string)$fdNames[0]);
             $fdLangMenu .= $fdCode === lang()
-                ? '<strong>' . $fdLabel . '</strong>'
-                : '<a href="' . h(lang_url($fdCode, $fdPath) . $fdSuffix) . '">' . $fdLabel . '</a>';
+                ? '<strong lang="' . h($fdCode) . '">' . $fdLabel . '</strong>'
+                : '<a href="' . h($fdHref) . '" lang="' . h($fdCode) . '" hreflang="' . h($fdCode) . '">' . $fdLabel . '</a>';
         }
     }
 
@@ -871,9 +875,9 @@ function vc_app_open(string $siteTitle, string $title): string
             : '<a class="vc-topbar-back" href="' . h(url('account/theme.php')) . '">'
                 . h($zh ? '切换界面' : 'Interface') . '</a>')
         . (function_exists('fd_preview_switcher_html') ? fd_preview_switcher_html() : '')
-        . ($name !== '' ? '<span class="vc-avatar">' . h(mb_strtoupper(mb_substr($name, 0, 1))) . '</span>' : '')
+        . ($name !== '' ? '<span class="vc-avatar">' . h(account_avatar_initial($name)) . '</span>' : '')
         . '</span></div>';
-    $out .= '<div class="vc-body">';
+    $out .= '<div class="vc-body" id="fd-member-main" role="main" tabindex="-1">';
 
     return $out;
 }
@@ -891,137 +895,156 @@ function vc_app_close(): string
 /** Is this request one of the sign-in forms of the console? Those wear the centred vc auth card. */
 function vc_is_auth_page(): bool
 {
+    if (!empty($GLOBALS['FD_ACCOUNT_CONFIRM_VIEW'])) {
+        return true;
+    }
     $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
 
     return str_contains($script, '/account/')
         && in_array(basename($script, '.php'), ['login', 'register', 'forgot', 'reset', 'verify'], true);
 }
 
-/**
- * The suffix directory on the home page: one card per suffix, with what a visitor needs to choose one.
- *
- * The reference site puts a search field and a filter row above a grid of cards; here the list is small
- * enough to render whole, so the search is a plain client-side filter over the same markup and nothing
- * has to be fetched.
- */
+/** Share the Modern rendering between the normal route and the historical home.php entry point. */
+function registry_render_modern_home(): bool
+{
+    if (!function_exists('theme_active') || theme_active() !== 'vc' || !function_exists('vcs_landing')) {
+        return false;
+    }
+
+    page_header(t('index.heading'));
+    $title = (string)setting_lang('site_title');
+    echo vcs_landing($title === '' ? 'freedns.my' : $title);
+    page_footer();
+    return true;
+}
+
+/** HTML form limits apply to pasted URLs too. Arrays are not search text. */
+function registry_query_text(string $key, int $maxLength): string
+{
+    $value = $_GET[$key] ?? null;
+    if (!is_string($value) || $maxLength <= 0) {
+        return '';
+    }
+    $value = trim($value);
+    // PCRE's UTF-8 mode is available even on plain PHP installs without mbstring.
+    if (!preg_match('/^.{0,' . $maxLength . '}/us', $value, $part)) {
+        return '';
+    }
+    return $part[0];
+}
+
+/** Case-insensitive UTF-8 text matching without an optional extension. */
+function registry_text_contains(string $text, string $needle): bool
+{
+    return $needle === '' || preg_match('~' . preg_quote($needle, '~') . '~iu', $text) === 1;
+}
+
+/** Request-local, shared by the homepage total and the per-suffix cards. Null is not a zero count. */
+function registry_active_counts(): ?array
+{
+    static $loaded = false;
+    static $counts = null;
+    if (!$loaded) {
+        $loaded = true;
+        try {
+            $rows = db_all("SELECT zone, COUNT(*) AS n FROM domains WHERE status = 'active' GROUP BY zone");
+            $counts = [];
+            foreach ($rows as $row) {
+                $counts[(string)$row['zone']] = (int)$row['n'];
+            }
+        } catch (Throwable $e) {
+            $counts = null;
+        }
+    }
+    return $counts;
+}
+
+/** Certain suffixes deliberately use a separate registration service, not the local finder. */
+function registry_offsite_registration(string $name): ?string
+{
+    return strtolower($name) === 'vc.ci' ? 'https://yunamo.com/' : null;
+}
+
+/** The homepage directory is searchable with an ordinary GET, including without JavaScript. */
 function vc_directory(): string
 {
-    $zh = function_exists('lang') && is_zh();
-
-    try {
-        $zones = db_all("SELECT name, title, title_zh, description, description_zh, provider, third_party, is_open,
-                                allow_ns, max_domains_per_email
-                           FROM zones ORDER BY is_open DESC, sort_order ASC, name ASC");
-        $counts = [];
-        foreach (db_all("SELECT zone, COUNT(*) AS n FROM domains WHERE status = 'active' GROUP BY zone") as $row) {
-            $counts[(string)$row['zone']] = (int)$row['n'];
-        }
-    } catch (Throwable $e) {
-        return '';
-    }
-
-    if ($zones === []) {
-        return '';
-    }
-
-    /* Which suffices are labelled FreeDns on the public directory (the rest are DNSHE). */
-    $fdFreeDnsSuffixes = ['asia.ci', 'vc.ci', 'kz.ci', 'xyz.ci', 'nl0.net', 'pvf.cc'];
-
+    $zh = is_zh();
+    $query = registry_query_text('suffix', 80);
+    $zones = zone_list();
+    // zone_list is already cached by the hero. Keep the configured sort order within each group.
+    usort($zones, static fn(array $a, array $b): int => (int)$b['is_open'] <=> (int)$a['is_open']);
+    $counts = registry_active_counts();
+    $available = $counts !== null;
     $cards = '';
     foreach ($zones as $zone) {
-        $name    = (string)$zone['name'];
-        $open    = (int)($zone['is_open'] ?? 0) === 1;
-        $ns      = (int)($zone['allow_ns'] ?? 0) === 1;
-        $count   = $counts[$name] ?? 0;
-        $title   = trim((string)($zh ? ($zone['title_zh'] ?? '') : ($zone['title'] ?? '')));
-        if ($title === '') {
-            $title = $name;
-        }
-        $perPerson = (int)($zone['max_domains_per_email'] ?? 0);
-        $thirdParty = (int)($zone['third_party'] ?? 0) === 1;
-        $zoneDesc = trim((string)($zh ? ($zone['description_zh'] ?? '') : ($zone['description'] ?? '')));
-        $ownerKind  = function_exists('zone_public_owner') ? zone_public_owner($name) : 'freedns';
-        // DNSHE-provided suffixes remain open for registration, but are not advertised on the home page.
-        if (function_exists('zone_hidden_from_home') && zone_hidden_from_home($name)) {
+        $name = (string)$zone['name'];
+        // Apply the visitor/holder and partner publication policy before matching or rendering.
+        if (zone_hidden_from_home($name)) {
             continue;
         }
-        if ($ownerKind === 'third_party') {
-            $dnsLabel = $zh ? 'DNSHE 第三方' : 'DNSHE third-party';
-            $dnsClass = 'is-thirdparty';
-        } elseif ($ownerKind === 'dnshe') {
-            $dnsLabel = 'DNSHE';
-            $dnsClass = 'is-dnshe';
-        } elseif ($ownerKind === 'zerexa') {
-            $dnsLabel = 'Zerexa Domains';
-            $dnsClass = 'is-zerexa';
-        } else {
-            $dnsLabel = 'FreeDNS';
-            $dnsClass = 'is-freedns';
+        $open = (int)$zone['is_open'] === 1;
+        $ns = (int)($zone['allow_ns'] ?? 0) === 1;
+        $perPerson = (int)($zone['max_domains_per_email'] ?? 0);
+        $thirdParty = (int)($zone['third_party'] ?? 0) === 1;
+        $title = zone_title_text($zone);
+        $zoneDesc = zone_description_text($zone);
+        $ownerKind = zone_public_owner($name);
+        [$dnsLabel, $dnsClass] = match ($ownerKind) {
+            'third_party' => [$zh ? 'DNSHE 第三方' : 'DNSHE third-party', 'is-thirdparty'],
+            'dnshe' => ['DNSHE', 'is-dnshe'],
+            'zerexa' => ['Zerexa Domains', 'is-zerexa'],
+            default => ['FreeDNS', 'is-freedns'],
+        };
+        if ($query !== '' && !registry_text_contains($name . ' ' . $title . ' ' . $dnsLabel, $query)) {
+            continue;
         }
         $thirdDesc = $zh
             ? '该后缀疑似由个人向 DNSHE 平台托管并开放注册；DNSHE 和 FreeDns 不对该域名进行任何保证。'
             : 'Likely a personal domain hosted on the DNSHE platform and opened for registration; neither DNSHE nor FreeDns makes any guarantee for it.';
 
         $pills = '<span class="vc-pill ' . ($open ? 'vc-pill-ok' : 'vc-pill-muted') . '">'
-            . h($open ? ($zh ? '可申请' : 'open') : ($zh ? '未开放' : 'closed')) . '</span>';
+            . h(t($open ? 'index.open' : 'index.closed')) . '</span>';
         if ($ns) {
-            $pills .= ' <span class="vc-pill vc-pill-ns" title="' . h($zh ? '支持在控制台修改这个后缀的域名的 NS' : 'you can change the name servers of names under this suffix') . '">✔ ' . h($zh ? '修改NS' : 'Change NS') . '</span>';
+            $pills .= ' <span class="vc-pill vc-pill-ns">' . h(t('public.change_ns')) . '</span>';
         }
 
-        $cards .= '<article class="vc-dir-card" data-suffix="' . h(strtolower($name)) . '"'
-            . ' data-text="' . h(strtolower($name . ' ' . $title . ' ' . $dnsLabel)) . '">'
-            . '<div class="vc-dir-head"><strong>.' . h($name) . '</strong>' . $pills . '</div>'
-            . '<p class="vc-dir-desc">' . h($thirdParty
-                ? $thirdDesc
-                : ($zoneDesc !== '' ? $zoneDesc : ($title !== $name ? $title : ($zh ? '二级域名后缀' : 'second-level suffix')))) . '</p>'
+        $description = $thirdParty ? $thirdDesc : ($zoneDesc !== '' ? $zoneDesc : $title);
+        $cards .= '<article class="vc-dir-card" data-suffix="' . h($name) . '">'
+            . '<div class="vc-dir-head"><h3>.' . h($name) . '</h3>' . $pills . '</div>'
+            . ($description !== '' ? '<p class="vc-dir-desc">' . h($description) . '</p>' : '')
             . '<p class="vc-dir-provider-line"><span class="vc-dir-provider ' . h($dnsClass) . '">'
-            . h($zh ? 'DNS：' : 'DNS: ') . h($dnsLabel)
-            . (!$thirdParty && $dnsLabel === 'DNSHE'
-                ? h($zh ? ' · 已授权 FreeDns 注册' : ' · FreeDns registration authorised')
-                : '')
-            . '</span></p>'
-            . '<div class="vc-dir-meta">'
-            . '<span>' . h($zh ? '已注册 ' : '') . $count . h($zh ? ' 个' : ' names') . '</span>'
-            . ($perPerson > 0
-                ? '<span>' . (function_exists('zerexa_root_is_once') && zerexa_root_is_once($name)
-                    ? h($zh ? '每账号终身限 1 个' : '1 per account for life')
-                    : h($zh ? '每人上限 ' : 'up to ') . $perPerson . h($zh ? ' 个' : ' per address')) . '</span>'
-                : '')
-            . '</div>'
-            . ($name === 'vc.ci'
-                ? '<a class="vc-dir-link" href="https://yunamo.com/" target="_blank" rel="noopener">'
-                    . h($zh ? '前往 Yunamo 注册 →' : 'Register at Yunamo →') . '</a>'
-                : ($open
-                ? '<a class="vc-dir-link" href="' . h(url('account/new-domain.php?zone=' . rawurlencode($name))) . '">'
-                    . h($zh ? '申请这个后缀 →' : 'Request a name →') . '</a>'
-                : '<span class="vc-dir-link is-off">' . h($zh ? '暂未开放' : 'not open yet') . '</span>'))
-            . '</article>';
+            . h($dnsLabel) . '</span></p><div class="vc-dir-meta">'
+            . '<span>' . h(t('index.active_names')) . ': '
+            . ($available ? h(number_format($counts[$name] ?? 0)) : '—') . '</span>'
+            . ($perPerson > 0 ? '<span>' . h(zerexa_root_is_once($name)
+                ? t('public.once') : t('public.limit', $perPerson)) . '</span>' : '')
+            . '</div>';
+        $offsite = registry_offsite_registration($name);
+        if ($offsite !== null) {
+            $cards .= '<a class="vc-dir-link" href="' . h($offsite) . '" target="_blank" rel="noopener noreferrer">'
+                . h(t('public.yunamo')) . ' ↗</a>';
+        } elseif ($open) {
+            $cards .= '<a class="vc-dir-link" href="' . h(url('account/new-domain.php?zone=' . rawurlencode($name)))
+                . '">' . h(t('public.apply')) . '<span aria-hidden="true"> →</span></a>';
+        }
+        $cards .= '</article>';
     }
 
-    return '<section class="vc-directory" id="suffixes"><div class="container">'
-        . '<div class="vc-dir-head-row">'
-        . '<div><h2>' . h($zh ? '可用后缀一览' : 'Every suffix we offer') . '</h2>'
-        . '<p class="sub">' . h($zh
-            ? '挑一个后缀，选一个名字，几秒钟就能用。'
-            : 'Pick a suffix, choose a name, and it is live in seconds.') . '</p></div>'
-        . '<input type="search" id="vc-dir-search" class="vc-dir-search" autocomplete="off" '
-        . 'placeholder="' . h($zh ? '搜索后缀…' : 'Search a suffix…') . '" '
-        . 'aria-label="' . h($zh ? '搜索后缀' : 'Search a suffix') . '">'
-        . '</div>'
-        . '<div class="vc-dir-grid" id="vc-dir-grid">' . $cards . '</div>'
-        . '<p class="vc-dir-empty" id="vc-dir-empty" hidden>'
-        . h($zh ? '没有匹配的后缀。' : 'No suffix matches that search.') . '</p>'
-        . '</div>'
-        . '<script>(function(){var i=document.getElementById("vc-dir-search"),'
-        . 'g=document.getElementById("vc-dir-grid"),e=document.getElementById("vc-dir-empty");'
-        . 'if(!i||!g){return;}i.addEventListener("input",function(){var q=i.value.trim().toLowerCase(),n=0;'
-        . 'Array.prototype.forEach.call(g.children,function(c){var t=(c.getAttribute("data-text")||""),'
-        . 'm=q===""||t.indexOf(q)>-1;c.hidden=!m;if(m){n++;}});'
-        . 'if(e){e.hidden=n>0;}});})();</script>'
-        . "</section>\n";
+    $directoryUrl = url('index.php') . '#suffixes';
+    $emptyKey = !$available ? 'public.dir_unavailable' : ($query !== '' ? 'public.no_match' : 'public.dir_empty');
+    return '<section class="vc-directory" id="suffixes" aria-labelledby="suffixes-title"><div class="container">'
+        . '<div class="vc-dir-head-row"><div><h2 id="suffixes-title">' . h(t('public.directory')) . '</h2>'
+        . '<p class="sub">' . h(t('public.dir_hint')) . '</p></div>'
+        . '<form class="registry-filter" method="get" action="' . h($directoryUrl) . '">'
+        . '<label for="vc-dir-search">' . h(t('public.filter')) . '</label><div>'
+        . '<input type="search" id="vc-dir-search" name="suffix" value="' . h($query) . '" maxlength="80">'
+        . '<button class="btn btn-outline" type="submit">' . h(t('list.search_btn')) . '</button></div></form></div>'
+        . ($query !== '' ? '<a class="registry-reset" href="' . h($directoryUrl) . '">' . h(t('list.reset')) . '</a>' : '')
+        . ($cards !== '' ? '<div class="vc-dir-grid">' . $cards . '</div>'
+            : '<p class="registry-empty">' . h(t($emptyKey)) . '</p>')
+        . "</div></section>\n";
 }
 
-/** An icon for an admin page, reusing the console icon set where the names line up. */
 /** The machine-assisted English-to-Chinese dictionary used only by the back office. */
 function admin_zh_map(): array
 {
@@ -1032,12 +1055,21 @@ function admin_zh_map(): array
         if (is_file($file)) {
             $loaded = require $file;
             if (is_array($loaded)) {
-                $map = $loaded;
+                // Workspace copy is kept small and reviewable beside the legacy catalogue.
+                $map = (require FD_ROOT . '/inc/lang/admin-workspace-zh.php') + $loaded;
             }
         }
     }
 
     return $map;
+}
+
+/** Escape registry data and keep it out of operator UI translation (including browser translators).
+ * This span contains text only, so an operator's name or report can never turn into interface copy. */
+function admin_literal(string $value, bool $multiline = false): string
+{
+    $text = h($value);
+    return '<span translate="no">' . ($multiline ? nl2br($text) : $text) . '</span>';
 }
 
 /** Translate one complete text node (never a substring, so a short word cannot damage a sentence). */
@@ -1086,7 +1118,7 @@ function admin_zh_text(string $text): string
 
 /**
  * Translate the rendered back-office HTML: complete text nodes plus the safe attributes that carry labels.
- * Script/style/code/pre blocks are copied untouched.
+ * Script/style/code/pre, editable fields and explicitly literal registry values are copied untouched.
  */
 function admin_zh_translate_html(string $html): string
 {
@@ -1095,7 +1127,7 @@ function admin_zh_translate_html(string $html): string
     }
     $blocks = [];
     $html = (string)preg_replace_callback(
-        '#<(script|style|code|pre)\b[^>]*>.*?</\1>#is',
+        '#<(script|style|code|pre|textarea)\b[^>]*>.*?</\1>|<span translate="no">(?:[^<]++|<br\s*/?>)*</span>#is',
         static function (array $m) use (&$blocks): string {
             $key = "\x01FDADMINBLOCK" . count($blocks) . "\x02";
             $blocks[$key] = $m[0];
@@ -1122,6 +1154,7 @@ function admin_zh_translate_html(string $html): string
                     // A submit/button caption only; never translate identifiers carried by hidden
                     // inputs or option values, which would break the form being submitted.
                     if (preg_match('/^<input\b/i', $tag)
+                        && !preg_match('/\sname\s*=\s*["\']?action(?:["\']|\s|>)/i', $tag)
                         && preg_match('/\btype\s*=\s*["\']?(?:submit|button|reset)\b/i', $tag)) {
                         $tag = (string)preg_replace_callback(
                             '/(\bvalue\s*=\s*")([^"]*)(")/i',
@@ -1146,110 +1179,81 @@ function admin_zh_translate_html(string $html): string
     return $html;
 }
 
-function vc_admin_icon(string $page): string
-{
-    $map = [
-        'index' => 'index', 'domains' => 'domains', 'users' => 'profile', 'tickets' => 'forwarding',
-        'abuse' => 'security', 'email' => 'email', 'mail' => 'email', 'shop' => 'shop', 'redeem-codes' => 'redeem', 'servers' => 'servers',
-        'settings' => 'theme', 'openplatform' => 'apps', 'market' => 'market', 'verify' => 'domains',
-        'nameservers' => 'nameservers', 'limits' => 'security', 'logs' => 'index', 'finance' => 'shop',
-        'ads' => 'market', 'reviews' => 'upgrade', 'partners' => 'connections', 'developers' => 'apps',
-        'domains.php' => 'domains', 'zones' => 'domains', 'reserved' => 'domains', 'dns' => 'nameservers',
-        'messages' => 'messages',
-        'dns-providers' => 'nameservers', 'health' => 'security', 'maintenance' => 'close', 'api-maintenance' => 'api', 'cron-key' => 'password',
-        'stats' => 'index', 'home-stats' => 'domains', 'demo-data' => 'domains', 'dnshe-bind' => 'nameservers',
-        'batch-requests' => 'forwarding', 'email-names' => 'email', 'safety' => 'security',
-        'request-alerts' => 'notify', 'names-import' => 'domains', 'bulk' => 'domains', 'verify' => 'domains',
-        'limits' => 'security', 'invites' => 'forwarding', 'invite-send' => 'forwarding',
-        'verify-users' => 'profile', 'emails' => 'email', 'admins' => 'profile', 'abuse-scan' => 'security',
-        'blocklist' => 'security', 'chat' => 'messages', 'mail-accounts' => 'email', 'mail' => 'email',
-        'vault' => 'password', 'legacy-mail' => 'forwarding', 'forward-requests' => 'forwarding',
-        'holds' => 'close', 'export' => 'forwarding', 'ui-browser' => 'theme', 'vcci' => 'connections',
-        'zerexa' => 'connections', 'zerexa-login' => 'connections',
-        'developers' => 'apps', 'faq' => 'messages', 'faq-i18n' => 'theme',
-        'comments' => 'messages', 'authors' => 'profile', 'message' => 'messages',
-    ];
-    $key = $map[$page] ?? '';
-    return $key !== '' && function_exists('vc_rail_icon') ? vc_rail_icon($key) : '';
-}
-
-/** The grouped admin menu, in the vc sidebar shape. */
+/** Role-filtered section directory. Closed sections are unfocusable without any script. */
 function vc_admin_nav(): string
 {
-    $zh = function_exists('is_zh') && is_zh();
-    $groups = function_exists('nav_admin_groups') ? nav_admin_groups() : [];
-    $zhNames = function_exists('admin_nav_zh') ? admin_nav_zh() : [];
-    $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '/admin/index.php'));
-    $here = basename($script, '.php');
-    $out = '<nav class="vc-rail-list vc-admin-rail" aria-label="' . h($zh ? '后台管理' : 'Administration') . '">';
-    foreach ($groups as $group => $links) {
-        $groupLabel = $zh && function_exists('admin_group_zh') ? admin_group_zh((string)$group) : (string)$group;
-        $out .= '<p class="vc-rail-h">' . h($groupLabel) . '</p>';
+    $zh = is_zh();
+    $zhNames = $zh ? admin_nav_zh() : [];
+    $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
+    $out = '<nav class="adw-directory-grid" aria-label="' . h($zh ? '所有管理栏目' : 'All administration sections') . '">';
+    foreach (nav_admin_groups() as $group => $links) {
+        $out .= '<div class="adw-nav-group"><p>' . h($zh ? admin_group_zh($group) : $group) . '</p><ul>';
         foreach ($links as $key => $label) {
-            $key = (string)$key;
-            $href = str_starts_with($key, '/') ? url(ltrim($key, '/')) : url('admin/' . $key);
-            $page = basename($key, '.php');
-            $isHere = str_starts_with($key, '/')
-                ? str_ends_with($script, '/' . ltrim($key, '/'))
-                : ($page === $here && !str_contains($script, '/blog/admin/'));
-            $label = $zh ? (string)($zhNames[$key] ?? $label) : (string)$label;
-            $out .= '<a href="' . h($href) . '"' . ($isHere ? ' aria-current="page"' : '') . '>'
-                . vc_admin_icon($page) . h($label) . '</a>';
+            $path = str_starts_with($key, '/') ? ltrim($key, '/') : 'admin/' . $key;
+            $current = str_ends_with($script, '/' . $path) && (!str_contains($script, '/blog/admin/') || str_starts_with($path, 'blog/'));
+            $out .= '<li><a href="' . h(app_base_url() . '/' . $path) . '"' . ($current ? ' aria-current="page"' : '') . '>'
+                . h((string)($zhNames[$key] ?? $label)) . '</a></li>';
         }
+        $out .= '</ul></div>';
     }
-
-    return $out . "</nav>\n";
+    return $out . '</nav>';
 }
 
-/**
- * The back-office shell: the same dark rail and white top bar as the console, wrapped around the existing
- * admin pages.
- */
+/** A compact, progressively enhanced shell. Every admin link and control works without JavaScript. */
 function vc_admin_open(string $siteTitle, string $title): string
 {
-    $zh = function_exists('is_zh') && is_zh();
-    $admin = function_exists('current_admin') ? current_admin() : null;
-    $logo = '<a class="vc-logo" href="' . h(url('admin/index.php')) . '">'
+    $zh = is_zh();
+    $admin = current_admin();
+    $logo = '<a class="vc-logo" href="' . h(app_base_url() . '/admin/index.php') . '">'
         . '<span class="vc-logo-mark"><img class="vc-logo-img" src="' . h(app_base_url() . '/assets/logo.png'
         . (is_file(FD_ROOT . '/assets/logo.png') ? '?v=' . (int)filemtime(FD_ROOT . '/assets/logo.png') : ''))
         . '" width="26" height="26" alt="" decoding="async"></span>'
         . '<span class="vc-logo-text">' . h($siteTitle) . '</span></a>';
 
     if ($admin === null) {
-        return '<div class="vc-app vc-admin-auth"><div class="vc-main"><div class="vc-body vc-admin-body">'
-            . $logo
-            . '<h1>' . h($title) . '</h1>'
+        return '<div class="vc-app vc-admin-auth"><main class="vc-main"><div class="vc-body vc-admin-body">'
+            . $logo . '<h1>' . h($title) . '</h1>'
             . '<p class="sub">' . h($zh ? '注册局后台，仅限运营者使用。' : 'Registry back office; operators only.') . '</p>';
     }
 
-    $name = (string)($admin['username'] ?? '');
-    $out = '<div class="vc-app vc-admin-app">';
-    $out .= '<input type="checkbox" id="vc-nav-state" class="vc-nav-state" aria-hidden="true">';
-    $out .= '<aside class="vc-side">' . $logo;
-    $out .= '<div class="vc-rail">' . vc_admin_nav() . '</div>';
-    $out .= '<a class="vc-signout" href="' . h(url('admin/logout.php') . '?t=' . rawurlencode(
-        function_exists('logout_token') ? logout_token() : '')) . '">'
-        . h($zh ? '退出后台' : 'Sign out') . '</a></aside>';
-    $out .= '<label for="vc-nav-state" class="vc-nav-overlay" aria-hidden="true"></label>';
-    $out .= '<div class="vc-main"><div class="vc-topbar">'
-        . '<label for="vc-nav-state" class="vc-menu-btn" aria-label="' . h($zh ? '打开菜单' : 'Open menu') . '">&#9776;</label>'
-        . '<span class="vc-topbar-title">' . h($title) . '</span>'
-        . '<span class="vc-topbar-right">'
-        . '<span class="vc-admin-badge">' . h($zh ? '后台' : 'Admin') . '</span>'
-        . '<a href="' . h(url('admin/index.php')) . '">' . h($zh ? '仪表盘' : 'Dashboard') . '</a>'
-        . '<a href="' . h(url('account/index.php')) . '">' . h($zh ? '用户控制台' : 'Console') . '</a>'
-        . '<a href="' . h(url('index.php')) . '">' . h($zh ? '站点首页' : 'Site') . '</a>'
-        . (function_exists('admin_lang_switcher') ? admin_lang_switcher() : '')
-        . ($name !== '' ? '<span class="vc-avatar">' . h(mb_strtoupper(mb_substr($name, 0, 1))) . '</span>' : '')
-        . '</span></div>';
-    $out .= '<div class="vc-body vc-admin-body">';
+    $owner = (int)$admin['is_owner'] === 1;
+    $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
+    $quick = array_intersect_key(nav_admin(), array_flip(['index.php', 'domains.php', 'users.php', 'logs.php']));
+    $zhNames = $zh ? admin_nav_zh() : [];
+    $out = '<div class="adw-shell"><a class="adw-skip" href="#adw-content">' . h($zh ? '跳至正文' : 'Skip to content') . '</a>'
+        . '<header class="adw-header"><div class="adw-mast"><div class="adw-width adw-mast-inner">'
+        . '<div class="adw-brand">' . $logo . '<span>' . h($zh ? '注册局后台' : 'Registry operations') . '</span></div>'
+        . '<details class="adw-account"><summary><span class="adw-account-icon" aria-hidden="true">'
+        . vc_rail_icon('profile') . '</span><span>' . h($zh ? '操作员菜单' : 'Operator menu') . '</span></summary>'
+        . '<div class="adw-account-panel"><p><strong>' . admin_literal((string)$admin['username']) . '</strong><br>'
+        . h($owner ? ($zh ? '所有者' : 'Owner') : ($zh ? '审核员' : 'Reviewer')) . '</p>'
+        . admin_lang_switcher() . '<a href="' . h(url('account/index.php')) . '">' . h($zh ? '用户控制台' : 'User console') . '</a>'
+        . '<a href="' . h(url('index.php')) . '">' . h($zh ? '站点首页' : 'Public site') . '</a>'
+        . '<a href="' . h(app_base_url() . '/admin/logout.php?t=' . rawurlencode(logout_token())) . '">' . h($zh ? '退出后台' : 'Sign out') . '</a>'
+        . '</div></details></div></div><div class="adw-width adw-navband">'
+        . '<nav class="adw-shortcuts" aria-label="' . h($zh ? '常用页面' : 'Quick navigation') . '">';
+    foreach ($quick as $key => $label) {
+        $current = !str_contains($script, '/blog/admin/') && str_ends_with($script, '/admin/' . $key);
+        $out .= '<a href="' . h(app_base_url() . '/admin/' . $key) . '"' . ($current ? ' aria-current="page"' : '') . '>'
+            . h((string)($zhNames[$key] ?? $label)) . '</a>';
+    }
+    $out .= '</nav><details class="adw-directory"><summary>' . h($zh ? '所有栏目' : 'All sections') . '</summary>'
+        . '<div class="adw-section-panel"><div class="adw-search-nav" hidden><label for="adw-find">'
+        . h($zh ? '查找管理栏目' : 'Find a section') . '</label><input type="search" id="adw-find" autocomplete="off"'
+        . ' aria-controls="adw-nav-results"></div><div id="adw-nav-results">' . vc_admin_nav() . '</div>'
+        . '<p class="adw-nav-empty" role="status" hidden>' . h($zh ? '没有匹配的栏目。' : 'No matching sections.') . '</p>'
+        . '</div></details></div></header>'
+        . '<script defer src="' . h(app_base_url() . '/assets/admin-workspace.js?v=' . (int)filemtime(FD_ROOT . '/assets/admin-workspace.js')) . '"></script>'
+        . '<main id="adw-content" class="adw-width adw-main" tabindex="-1"><div class="vc-admin-body adw-content">'
+        . '<div class="adw-pagehead"><p>' . h($zh ? '管理工作台' : 'Operator workspace') . '</p>'
+        . '<h1>' . h($title) . '</h1></div>';
 
     return $out;
 }
 
 function vc_admin_close(): string
 {
-    return "</div></div></div>\n";
+    return "</div></main></div>\n";
 }
 
 function page_header(string $title): void
@@ -1271,12 +1275,23 @@ function page_header(string $title): void
 
     // Resolved before the first byte of output: the navigation asks whether somebody is signed in
     // to the console, and starting a session after output would not work.
-    $nav = render_nav();
+    // The admin shell builds its own role-filtered menu; do not build a second copy of it.
+    $nav = is_admin_area() ? '' : render_nav();
 
+    // Mail links and private staff entries carry credentials. Do not forward them in a Referer,
+    // including when the next request is for an image or page on this same origin.
+    $fdAccountMailPage = function_exists('fd_relative_request_path')
+        && in_array(fd_relative_request_path(), ['/account/verify.php', '/account/reset.php', '/account/password.php'], true);
+    $fdPrivateEntry = $fdAccountMailPage || !empty($GLOBALS['FD_PRIVATE_PROVIDER_CALLBACK']) || !empty($GLOBALS['FD_ADMIN_GATE_PROMPT'])
+        || (is_admin_area() && basename((string)($_SERVER['SCRIPT_NAME'] ?? '')) === 'login.php');
     if (!headers_sent()) {
         header('Content-Type: text/html; charset=utf-8');
         header('X-Content-Type-Options: nosniff');
-        header('Referrer-Policy: same-origin');
+        header('Referrer-Policy: ' . ($fdPrivateEntry ? 'no-referrer' : 'same-origin'));
+        if ($fdPrivateEntry) {
+            header('Cache-Control: no-store');
+            header('X-Robots-Tag: noindex');
+        }
     }
 
     $siteTitle = setting_lang('site_title');
@@ -1284,7 +1299,7 @@ function page_header(string $title): void
         $siteTitle = 'freedns.my';
     }
     $subtitle = setting_lang('site_subtitle');
-    $fdPrivate = is_admin_area() || (function_exists('fd_merchant_host') && fd_merchant_host());
+    $fdPrivate = $fdAccountMailPage || is_admin_area() || (function_exists('fd_merchant_host') && fd_merchant_host());
 
     echo "<!DOCTYPE html>\n<html lang=\"" . h(lang()) . '"'
         . (is_admin_area() ? '' : ' class="theme-' . h(theme()) . '"') . ">\n<head>\n";
@@ -1314,34 +1329,18 @@ function page_header(string $title): void
         $fdDesc = function_exists('mb_substr') ? mb_substr($fdDesc, 0, 300) : substr($fdDesc, 0, 300);
         echo '<meta name="description" content="' . h($fdDesc) . "\">\n";
 
-        /*
-         * hreflang: tell a search engine that the same page exists in the other languages, so it shows the right
-         * one to the right reader instead of treating them as duplicates. A language is only listed when it can
-         * actually be shown (English lives in the root, the others in a directory), and x-default points at
-         * English - the address that always works.
-         */
-        if (function_exists('fd_languages') && function_exists('lang')) {
-            $fdRoot  = defined('FD_ROOT') ? FD_ROOT : dirname(__DIR__);
-            $fdPath  = '/' . ltrim((string)parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH), '/');
-            $fdStrip = rtrim((string)(parse_url(function_exists('app_base_url') ? app_base_url() : '', PHP_URL_PATH) ?? ''), '/');
-            if ($fdStrip !== '' && str_starts_with($fdPath, $fdStrip . '/')) {
-                $fdPath = substr($fdPath, strlen($fdStrip));
-            }
+        // Only advertise equivalent pages, never a nonexistent wrapper or a chooser return URL.
+        [$fdPage, $fdFilters] = lang_destination();
+        if ($fdPage === lang_request_page()) {
             foreach (array_keys(fd_languages()) as $fdCode) {
-                if ($fdCode !== 'en' && str_starts_with($fdPath, '/' . $fdCode . '/')) {
-                    $fdPath = substr($fdPath, strlen($fdCode) + 1);
-                    break;
+                $fdHref = lang_destination_url($fdCode, $fdPage, $fdFilters);
+                if ($fdHref !== '') {
+                    echo '<link rel="alternate" hreflang="' . h($fdCode) . '" href="' . h($fdHref) . "\">\n";
+                    if ($fdCode === 'en') {
+                        echo '<link rel="alternate" hreflang="x-default" href="' . h($fdHref) . "\">\n";
+                    }
                 }
             }
-            $fdBase = function_exists('app_base_url') ? rtrim(app_base_url(), '/') : '';
-            foreach (fd_languages() as $fdCode => $fdNames) {
-                if ($fdCode !== 'en' && !is_dir($fdRoot . '/' . $fdCode)) {
-                    continue;
-                }
-                echo '<link rel="alternate" hreflang="' . h($fdCode) . '" href="'
-                    . h($fdBase . ($fdCode === 'en' ? '' : '/' . $fdCode) . $fdPath) . "\">\n";
-            }
-            echo '<link rel="alternate" hreflang="x-default" href="' . h($fdBase . $fdPath) . "\">\n";
         }
     }
     $fdDocTitle = $title;
@@ -1360,32 +1359,35 @@ function page_header(string $title): void
             echo '<link rel="stylesheet" href="' . h(url((string)$fdCssFile)) . '">' . "\n";
         }
     }
-    // The interface stylesheet, and the marker/class the selectors hang off.
-    echo theme_head();
-    echo theme_marker();
-    echo "</head>\n<body class=\"" . h(theme_body_class()) . "\">\n";
-
     /* Which skin frames this page. Each of the two interfaces owns its shell:
      *   vc      - the public site header and footer, a centred auth card, or the dark console shell;
      *   classic - the plain header the site has always printed. */
-    $fdScriptPath = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '/index.php'));
-    $fdScriptName = basename($fdScriptPath);
-    /* Only the site home pages count as "home": /index.php and /<language>/index.php - a console or
-     * blog index.php is an interior page. */
-    $fdIsHome     = trim((string)$title) === ''
-        || (bool)preg_match('#^/(?:[a-z]{2}(?:-[a-z]{2,4})?/)?index\.php$#', $fdScriptPath);
-    $fdVcSkin     = function_exists('theme_active') && theme_active() === 'vc';
-    $fdVcAdmin    = $fdVcSkin && is_admin_area();
-    $fdVcHome     = $fdVcSkin && !is_admin_area() && in_array($fdScriptName, ['index.php', 'home.php'], true);
+    $fdIsHome = trim($title) === '' || in_array(fd_relative_request_path(), ['/', '/index.php', '/home.php'], true);
+    $fdVcSkin = function_exists('theme_active') && theme_active() === 'vc';
+    $fdVcAdmin = $fdVcSkin && is_admin_area();
+    $fdVcHome = $fdVcSkin && !$fdVcAdmin && $fdIsHome;
     $fdVcApp      = $fdVcSkin && !is_admin_area() && function_exists('vc_console_shell') && vc_console_shell();
     $fdVcAuth     = $fdVcSkin && !is_admin_area() && function_exists('vc_is_auth_page') && vc_is_auth_page();
+
+    $publicShell = $fdVcSkin && !$fdVcAdmin && !$fdVcApp && !$fdVcAuth;
+    // Merchant hosts or unknown routes retain all legacy components.
+    $publicRoute = $publicShell ? ($fdPrivate ? '' : fd_relative_request_path()) : null;
+    echo theme_head($publicRoute);
+    if ($fdVcAdmin) {
+        $workspaceCss = 'assets/admin-workspace.css';
+        $version = (int)filemtime(FD_ROOT . '/' . $workspaceCss);
+        echo '<link rel="stylesheet" href="' . h(app_base_url() . '/' . $workspaceCss . '?v=' . $version) . '">' . "\n";
+    }
+    echo theme_marker();
+    echo "</head>\n<body class=\"" . h(theme_body_class()) . "\">\n";
 
     if ($fdVcAdmin) {
         ob_start();
         echo vc_admin_open($siteTitle, (string)$title);
         foreach (take_flashes() as $flash) {
             $type = in_array($flash['type'], ['info', 'ok', 'error'], true) ? $flash['type'] : 'info';
-            echo '<div class="msg ' . $type . '">' . h((string)$flash['message']) . "</div>\n";
+            echo '<div class="msg ' . $type . '" role="' . ($type === 'error' ? 'alert' : 'status') . '">'
+                . h((string)$flash['message']) . "</div>\n";
         }
         return;
     }
@@ -1395,11 +1397,12 @@ function page_header(string $title): void
     } elseif ($fdVcAuth && function_exists('vcs_auth_open')) {
         echo vcs_auth_open((string)$title);
     } elseif ($fdVcSkin && function_exists('vcs_site_header')) {
+        echo '<a class="skip-link" href="#registry-main">' . h(t('public.skip')) . '</a>';
         if (function_exists('vcs_announcement')) {
             echo vcs_announcement();
         }
         echo vcs_site_header($siteTitle);
-        echo '<main class="site-main">' . "\n";
+        echo '<main class="site-main" id="registry-main" tabindex="-1">' . "\n";
         echo '<div class="vc-container">' . "\n";
         if (!$fdVcHome && function_exists('vcs_page_head')) {
             echo vcs_page_head((string)$title, (string)$subtitle);
@@ -1570,7 +1573,15 @@ function page_footer(): void
     if (!is_admin_area()
         && basename((string)($_SERVER['SCRIPT_NAME'] ?? '')) !== 'chat.php'
         && function_exists('chat_widget_html')) {
-        echo chat_widget_html();
+        // On credential forms, support must not obscure controls or load a chat script
+        // next to a mail token. Keep the ordinary, script-free support route available.
+        $fdEntry = vc_is_auth_page() || (function_exists('fd_relative_request_path')
+            && in_array(fd_relative_request_path(), ['/totp.php', '/account/password.php'], true));
+        if (!$fdEntry) {
+            echo chat_widget_html();
+        } elseif (!$fdVcAuth && !fd_merchant_host() && chat_enabled() && fd_relative_request_path() !== '/totp.php') {
+            echo '<p class="af-support"><a href="' . h(url('chat.php')) . '">' . h(t('chat.heading')) . '</a></p>';
+        }
     }
     echo "</body>\n</html>\n";
 }

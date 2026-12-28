@@ -6,18 +6,22 @@ declare(strict_types=1);
  */
 
 require dirname(__DIR__) . '/inc/bootstrap.php';
+require_once dirname(__DIR__) . '/inc/auth-flow.php';
 
 fd_start_session();
 
-$userId = (int)($_GET['u'] ?? $_POST['u'] ?? 0);
-$token  = trim((string)($_GET['token'] ?? $_POST['token'] ?? ''));
+$isPost = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
+if ($isPost) {
+    csrf_verify();
+}
+$input = $isPost ? $_POST : $_GET;
+$userId = (int)($input['u'] ?? 0);
+$token  = trim((string)($input['token'] ?? ''));
 $user   = user_by_reset_token($userId, $token);
 $errors = [];
 $done   = false;
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $user !== null) {
-    csrf_verify();
-
+if ($isPost && $user !== null) {
     $password = (string)($_POST['password'] ?? '');
     $confirm  = (string)($_POST['password2'] ?? '');
 
@@ -34,6 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $user !== null) {
 }
 
 page_header(t('account.reset_heading'));
+echo '<div class="auth-flow">';
 
 if ($done):
 ?>
@@ -59,15 +64,16 @@ else:
 <input type="hidden" name="token" value="<?= h($token) ?>">
 
 <label for="password"><?= h(t('account.password')) ?></label>
-<input type="password" id="password" name="password" maxlength="200" autocomplete="new-password" required>
-<p class="hint"><?= h(t('account.password_hint')) ?></p>
+<input type="password" id="password" name="password" maxlength="200" autocomplete="new-password" aria-describedby="password-help" required>
+<p class="hint" id="password-help"><?= h(t('account.password_hint')) ?></p>
 
 <label for="password2"><?= h(t('account.password_repeat')) ?></label>
 <input type="password" id="password2" name="password2" maxlength="200" autocomplete="new-password" required>
 
-<p><input type="submit" value="<?= h(t('account.reset_submit')) ?>"></p>
+<p><input type="submit" class="af-primary" value="<?= h(t('account.reset_submit')) ?>"></p>
 </form>
 <?php
 endif;
 
+echo '</div>';
 page_footer();

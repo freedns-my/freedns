@@ -444,3 +444,9 @@ body.theme-vc .fd-merchant-actions { display: flex; gap: 8px; flex-wrap: wrap; }
     body.theme-vc .fd-merchant-grid { grid-template-columns: minmax(0, 1fr); }
     body.theme-vc .fd-merchant-head h2 { font-size: 17px; }
 }
+
+
+/* Keyboard users can bypass the entire signed-in navigation rail. */
+body.theme-vc .fd-skip-workspace { position:absolute; left:8px; top:-200px; z-index:100; padding:.5em .8em;
+    background:#fff; color:#163975; border:2px solid currentColor; border-radius:6px; }
+body.theme-vc .fd-skip-workspace:focus { top:8px; }

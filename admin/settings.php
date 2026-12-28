@@ -30,6 +30,12 @@ $boolKeys = ['requests_open', 'instant_registration', 'instant_notify_admin', 's
 
 $errors = [];
 
+// The base schema and older installations may be usable before renewal columns are installed.
+// Never make an unrelated settings page or a partially applied policy depend on that upgrade.
+$policyColumnsReady = quota_columns_ready() && renewal_columns_ready()
+    && db_one("SHOW COLUMNS FROM users LIKE 'policy_permanent'") !== null
+    && db_one("SHOW COLUMNS FROM domains LIKE 'renewal_notices'") !== null;
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verify();
 
@@ -42,7 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('settings.php');
     }
     if (isset($_POST['quota_grandfather']) || isset($_POST['apply_policy'])) {
-        if (!quota_columns_ready() || !function_exists('renewal_apply_legacy_policy')) {
+        if (!$policyColumnsReady || !function_exists('renewal_apply_legacy_policy')) {
             $errors[] = 'The quota/renewal columns are missing. Run the database statements first.';
         } else {
             if (isset($_POST['apply_policy'])) {
@@ -202,17 +208,22 @@ line breaks are preserved and HTML is displayed literally, so no markup can be i
 
 <?= error_list($errors) ?>
 
+<nav class="adw-anchor-nav" aria-label="Settings sections">
+  <a href="#operator-identity">Site identity</a><a href="#operator-registration">Registration</a>
+  <a href="#operator-accounts">Accounts</a><a href="#operator-records">Domain policies</a>
+  <a href="#operator-access">Admin access</a><a href="#operator-publication">Public content</a>
+</nav>
 <form method="post" action="settings.php">
 <?= csrf_field() ?>
 
-<h2>Identity</h2>
+<section class="adw-panel adw-settings" aria-labelledby="operator-identity"><h2 id="operator-identity" tabindex="-1">Identity</h2>
 <label for="site_title">Site title</label>
 <input type="text" id="site_title" name="site_title" value="<?= h((string)setting('site_title', '')) ?>" maxlength="120">
 
 <label for="site_subtitle">Subtitle</label>
 <input type="text" id="site_subtitle" name="site_subtitle" value="<?= h((string)setting('site_subtitle', '')) ?>" maxlength="190">
 
-<label for="zone_name">Zones</label>
+<p><strong>Zones</strong></p>
 <p class="hint">
 The suffixes names are handed out under (for example <code>freedns.my</code> and <code>asia.ci</code>) are
 maintained on the <a href="zones.php">Zones</a> page, together with their per-zone limits, whether they
@@ -227,7 +238,8 @@ Sending mail (SMTP server, mailbox, sender address, who gets notified) is config
 <a href="mail.php">Mail</a> page.
 </p>
 
-<h2>Behaviour</h2>
+</section>
+<section class="adw-panel adw-settings" aria-labelledby="operator-registration"><h2 id="operator-registration" tabindex="-1">Behaviour</h2>
 <p>
   <input type="checkbox" id="requests_open" name="requests_open" value="1"<?= setting_bool('requests_open', true) ? ' checked' : '' ?>>
   <label class="inline" for="requests_open">Accept new names (instant registration)</label>
@@ -320,7 +332,8 @@ zones can override it)</label>
 <label for="domain_delete_empty_days">DNSHE: days without records before deletion is allowed</label>
 <input type="text" id="domain_delete_empty_days" name="domain_delete_empty_days" maxlength="4" value="<?= (int)domain_delete_empty_days() ?>">
 
-<h2>User console (/account/)</h2>
+</section>
+<section class="adw-panel adw-settings" aria-labelledby="operator-accounts"><h2 id="operator-accounts" tabindex="-1">User console (/account/)</h2>
 <p class="hint">
 Registrants may open an account with user name, e-mail and password; names are matched by the e-mail
 address they were requested with, and the old "request code + e-mail" channel keeps working.
@@ -415,7 +428,8 @@ and the login name are stored. Linking to an existing account happens only when 
 <strong>verified</strong> address that matches that account.
 </p>
 
-<h2>Manage Records page</h2>
+</section>
+<section class="adw-panel adw-settings" aria-labelledby="operator-records"><h2 id="operator-records" tabindex="-1">Manage Records page</h2>
 <p class="hint">
 The page where an applicant enters request code and e-mail to change records. It can be closed for
 visitors who are <strong>not signed in</strong>: those then see the notice below and a sign-in link, while
@@ -474,7 +488,7 @@ from that moment this starting quota applies.
           : h((string)setting('quota_grandfather_at', '')) ?></td></tr>
 </table>
 <p>
-  <input type="submit" name="quota_grandfather" value="Give every account that exists now an unlimited quota">
+  <input type="submit" name="quota_grandfather" value="Give every account that exists now an unlimited quota"<?= $policyColumnsReady ? '' : ' disabled' ?>>
 </p>
 <p class="hint">
 This is the migration step: press it once <strong>before</strong> switching the quota on, so the accounts
@@ -524,6 +538,7 @@ A server token under <a href="#star_token">GitHub star bonus</a> is only useful 
 repository admin/collaborator - GitHub stopped returning the stargazer list to anyone else in July 2026 -
 and the upgrade check no longer depends on it.
 </p>
+<?php if ($policyColumnsReady): ?>
 <table>
   <tr><th>Legacy accounts (permanent + unlimited)</th><td>
       <?= (int)db_value('SELECT COUNT(*) FROM users WHERE policy_permanent = 1', [], 0) ?>
@@ -540,6 +555,10 @@ and the upgrade check no longer depends on it.
   The button marks accounts created before the policy start as legacy (unlimited quota, permanent names),
   gives names held by newer accounts their first expiry, and records the cutoff. It is idempotent.
 </p>
+
+<?php else: ?>
+<p class="msg info">Renewal statistics and policy application are unavailable until the renewal database columns are installed.</p>
+<?php endif; ?>
 
 <h2>GitHub star bonus</h2>
 <p class="hint">
@@ -601,7 +620,8 @@ or organisation that owns it. A classic token with no scopes avoids the problem 
   <input type="submit" name="star_check" value="Check the repository now">  <input type="submit" name="star_clear_token" value="Forget the stored token">
 </p>
 
-<h2>Admin entry (hidden back office)</h2>
+</section>
+<section class="adw-panel adw-settings" aria-labelledby="operator-access"><h2 id="operator-access" tabindex="-1">Admin entry (hidden back office)</h2>
 <p class="hint">
 When this is switched on, every address under <code>/admin/</code> answers <em>404</em> unless the visitor
 first opens the secret address below and enters the pass phrase. There is no link to the back office
@@ -635,14 +655,15 @@ The address is
     : 'No pass phrase is stored yet: the secret address alone opens the sign-in form.' ?>
 </p>
 
-<h2>Announcement (home page)</h2>
-<textarea id="announcement" name="announcement" rows="8"><?= h((string)setting('announcement', '')) ?></textarea>
+</section>
+<section class="adw-panel adw-settings" aria-labelledby="operator-publication"><h2 id="operator-publication" tabindex="-1">Announcement (home page)</h2>
+<textarea aria-labelledby="operator-publication" id="announcement" name="announcement" rows="8"><?= h((string)setting('announcement', '')) ?></textarea>
 
-<h2>Registration policy</h2>
-<textarea id="policy" name="policy" rows="16"><?= h((string)setting('policy', '')) ?></textarea>
+<h2 id="operator-policy-text">Registration policy</h2>
+<textarea aria-labelledby="operator-policy-text" id="policy" name="policy" rows="16"><?= h((string)setting('policy', '')) ?></textarea>
 
-<h2>Documentation</h2>
-<textarea id="documentation" name="documentation" rows="20"><?= h((string)setting('documentation', '')) ?></textarea>
+<h2 id="operator-doc-text">Documentation</h2>
+<textarea aria-labelledby="operator-doc-text" id="documentation" name="documentation" rows="20"><?= h((string)setting('documentation', '')) ?></textarea>
 
 <h2>Chinese pages (/zh/)</h2>
 <p class="hint">
@@ -669,7 +690,8 @@ translations of the page furniture (labels, buttons, messages) live in
 <label for="documentation_zh">中文使用文档</label>
 <textarea id="documentation_zh" name="documentation_zh" rows="20"><?= h((string)setting('documentation_zh', '')) ?></textarea>
 
-<p><input type="submit" value="Save settings"></p>
+</section>
+<div class="adw-save"><button type="submit" class="adw-btn">Save settings</button> <a href="#adw-content">Back to top</a></div>
 </form>
 
 <h2>Maintenance notes</h2>

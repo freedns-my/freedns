@@ -6,21 +6,20 @@ declare(strict_types=1);
  */
 
 require dirname(__DIR__) . '/inc/bootstrap.php';
+require_once FD_ROOT . '/inc/admin-workspace.php';
 
 $admin = require_admin();
 
-$id     = (int)($_REQUEST['id'] ?? 0);
-$domain = $id > 0 ? domain_by_id($id) : null;
+$id = (int)($_REQUEST['id'] ?? 0);
+[$scopeSql, $scopeParams] = admin_scope_sql('zone');
+$domain = $id > 0 ? db_one('SELECT * FROM domains WHERE id = ?' . $scopeSql, [$id, ...$scopeParams]) : null;
 
 if ($domain === null) {
+    if (!is_owner()) {
+        admin_deny('This domain is unavailable to your account.');
+    }
     flash('That domain record does not exist.', 'error');
     redirect(url('admin/domains.php'));
-}
-if (!admin_may_zone((string)$domain['zone'])) {
-    admin_deny(
-        'The name ' . (string)$domain['name'] . ' belongs to the suffix ' . (string)$domain['zone']
-        . ', which is not assigned to your account.'
-    );
 }
 
 // A reviewer may read a name but not change it: the editor is replaced by a read-only view and every
@@ -177,6 +176,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canEdit) {
             try {
                 $pdo->beginTransaction();
 
+                $savedHolder = db_one('SELECT request_code, registrant_email FROM domains WHERE id = ? FOR UPDATE', [$id]);
+                if ($savedHolder === null || $savedHolder['request_code'] !== $domain['request_code']
+                    || $savedHolder['registrant_email'] !== $domain['registrant_email']) {
+                    throw new RuntimeException(t('instant.changed'));
+                }
+                if (strcasecmp((string)$savedHolder['registrant_email'], (string)$field['registrant_email']) !== 0) {
+                    domain_revoke_holder_access($id);
+                }
+
                 if ($mappingAction === 'store') {
                     publish_store_mapping($id, (array)($mappingRows ?? []));
                 } elseif ($mappingAction === 'clear') {
@@ -286,7 +294,11 @@ $history       = db_all(
     [$id]
 );
 
-page_header('Domain ' . (string)$domain['name']);
+page_header((admin_lang() === 'zh' ? '域名 ' : 'Domain ') . (string)$domain['name']);
+$fieldLabel = static function (int $row, string $label, bool $new = false): string {
+    $prefix = $new ? (is_zh() ? '新增记录' : 'New record') : (is_zh() ? '记录' : 'Record');
+    return h($prefix . ' ' . ($row + 1) . ': ' . admin_zh_text($label));
+};
 ?>
 <p>
 Record <?= (int)$domain['id'] ?> &middot; request code <strong><?= h((string)$domain['request_code']) ?></strong>
@@ -342,14 +354,14 @@ by <?= h((string)($domain['created_ip'] ?? 'unknown')) ?>.
 <form class="inline" method="post" action="decision.php">
   <?= csrf_field() ?>
   <input type="hidden" name="id" value="<?= (int)$domain['id'] ?>">
-  <input type="hidden" name="back" value="<?= h('/admin/edit.php?id=' . (int)$domain['id']) ?>">
+  <input type="hidden" name="back" value="<?= h(adw_return_path('edit.php', ['id' => (int)$domain['id']])) ?>">
   <input type="hidden" name="action" value="approve">
   <input type="submit" value="Approve this request">
 </form>
 <form class="inline" method="post" action="decision.php">
   <?= csrf_field() ?>
   <input type="hidden" name="id" value="<?= (int)$domain['id'] ?>">
-  <input type="hidden" name="back" value="<?= h('/admin/edit.php?id=' . (int)$domain['id']) ?>">
+  <input type="hidden" name="back" value="<?= h(adw_return_path('edit.php', ['id' => (int)$domain['id']])) ?>">
   <input type="hidden" name="action" value="reject">
   <input type="submit" value="Reject this request">
 </form>
@@ -357,14 +369,14 @@ by <?= h((string)($domain['created_ip'] ?? 'unknown')) ?>.
 <form class="inline" method="post" action="decision.php">
   <?= csrf_field() ?>
   <input type="hidden" name="id" value="<?= (int)$domain['id'] ?>">
-  <input type="hidden" name="back" value="<?= h('/admin/edit.php?id=' . (int)$domain['id']) ?>">
+  <input type="hidden" name="back" value="<?= h(adw_return_path('edit.php', ['id' => (int)$domain['id']])) ?>">
   <input type="hidden" name="action" value="<?= (string)$domain['status'] === 'suspended' ? 'reactivate' : 'suspend' ?>">
   <input type="submit" value="<?= (string)$domain['status'] === 'suspended' ? 'Reactivate this name' : 'Suspend this name' ?>">
 </form>
 <form class="inline" method="post" action="decision.php">
   <?= csrf_field() ?>
   <input type="hidden" name="id" value="<?= (int)$domain['id'] ?>">
-  <input type="hidden" name="back" value="<?= h('/admin/edit.php?id=' . (int)$domain['id']) ?>">
+  <input type="hidden" name="back" value="<?= h(adw_return_path('edit.php', ['id' => (int)$domain['id']])) ?>">
   <input type="hidden" name="action" value="delete">
   <input type="submit" value="Delete this name">
 </form>
@@ -380,7 +392,9 @@ endif;
 <?= csrf_field() ?>
 <input type="hidden" name="id" value="<?= (int)$domain['id'] ?>">
 
-<h2>The name</h2>
+<nav class="adw-anchor-nav" aria-label="<?= h(is_zh() ? '域名编辑章节' : 'Domain editor sections') ?>">
+  <a href="#name-settings">The name</a><a href="#edit-records">Records</a><a href="#holder-details">Applicant</a><a href="#operator-notes">Notes</a>
+</nav><section class="adw-panel adw-settings"><h2 id="name-settings" tabindex="-1">The name</h2>
 <?php if (!empty($domain['reserved'])): ?>
 <div class="msg info">
   This request came in through the <strong>reserved-name option</strong>: the name is on the reserved
@@ -419,7 +433,7 @@ can correct it here.
 </p>
 <?php endif; ?>
 
-<h2>Records</h2>
+</section><section class="adw-panel"><h2 id="edit-records" tabindex="-1">Records</h2>
 <p class="hint">
 Empty <em>name</em> means the registered name itself; one label (<code>www</code>, <code>mail</code>, ...)
 creates <code>www.<?= h((string)$domain['name']) ?></code>. The registered name always needs at least one
@@ -427,55 +441,53 @@ A or AAAA record, and a CNAME must be the only record of its name. At most
 <?= (int)max_records_per_domain($zone) ?> records per name. Changes made here are published immediately
 (this is the registry operator's editor, not the review queue).
 </p>
-<table>
-  <tr><th>#</th><th>Name</th><th>Type</th><th>Value</th><th>TTL</th><th>Proxy</th><th>Remove</th></tr>
+<table class="adw-table adw-dns-table"><thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Value</th><th scope="col">TTL</th><th scope="col">Proxy</th><th scope="col">Remove</th></tr></thead><tbody>
   <?php foreach ($editorRows as $index => $row): ?>
   <tr>
-    <td><?= $index + 1 ?></td>
-    <td>
+    <td data-label="<?= adw_column('#') ?>"><?= $index + 1 ?></td>
+    <td data-label="<?= adw_column('Name') ?>">
       <input type="hidden" name="row_sub[]" value="<?= h($row['sub']) ?>">
       <code><?= h(record_sub_display((string)$row['sub'])) ?></code>
     </td>
-    <td>
-      <select name="row_type[]">
+    <td data-label="<?= adw_column('Type') ?>">
+      <select aria-label="<?= $fieldLabel($index, 'Type') ?>" name="row_type[]">
         <?php foreach (record_types() as $type): ?>
         <option value="<?= h($type) ?>"<?= $row['type'] === $type ? ' selected' : '' ?>><?= h($type) ?></option>
         <?php endforeach; ?>
       </select>
     </td>
-    <td><input type="text" name="row_value[]" value="<?= h($row['value']) ?>" maxlength="255"></td>
-    <td><input type="text" name="row_ttl[<?= $index ?>]" value="<?= (int)($row['ttl'] ?? default_ttl()) ?>" maxlength="5"
+    <td data-label="<?= adw_column('Value') ?>"><input type="text" aria-label="<?= $fieldLabel($index, 'Value') ?>" name="row_value[]" value="<?= h($row['value']) ?>" maxlength="255"></td>
+    <td data-label="<?= adw_column('TTL') ?>"><input type="text" aria-label="<?= $fieldLabel($index, 'TTL') ?>" name="row_ttl[<?= $index ?>]" value="<?= (int)($row['ttl'] ?? default_ttl()) ?>" maxlength="5"
                size="5" title="<?= h(t('rec.ttl_hint')) ?>"></td>
-    <td><input type="checkbox" name="row_proxied[<?= $index ?>]" value="1"<?= empty($row['proxied']) ? '' : ' checked' ?>></td>
-    <td><input type="checkbox" name="row_delete[]" value="<?= $index ?>"></td>
+    <td data-label="<?= adw_column('Proxy') ?>"><input type="checkbox" aria-label="<?= $fieldLabel($index, 'Proxy') ?>" name="row_proxied[<?= $index ?>]" value="1"<?= empty($row['proxied']) ? '' : ' checked' ?>></td>
+    <td data-label="<?= adw_column('Remove') ?>"><input type="checkbox" aria-label="<?= $fieldLabel($index, 'Remove') ?>" name="row_delete[]" value="<?= $index ?>"></td>
   </tr>
   <?php endforeach; ?>
-</table>
+</tbody></table>
 
 <h3>Add records</h3>
 <p class="hint">
 Enter <code>@</code> for the registered name itself, or one label (<code>www</code>, <code>mail</code>, ...)
 for a sub-name.
 </p>
-<table>
-  <tr><th>Name</th><th>Type</th><th>Value</th></tr>
+<table class="adw-table adw-dns-table"><thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Value</th></tr></thead><tbody>
   <?php for ($i = 0; $i < $blankRows; $i++): ?>
   <tr>
-    <td><input type="text" name="new_sub[]" maxlength="63" placeholder="@ or www"></td>
-    <td>
-      <select name="new_type[]">
+    <td data-label="<?= adw_column('Name') ?>"><input type="text" aria-label="<?= $fieldLabel($i, 'Name', true) ?>" name="new_sub[]" maxlength="63" placeholder="@ or www"></td>
+    <td data-label="<?= adw_column('Type') ?>">
+      <select aria-label="<?= $fieldLabel($i, 'Type', true) ?>" name="new_type[]">
         <?php foreach (record_types() as $type): ?>
         <option value="<?= h($type) ?>"><?= h($type) ?></option>
         <?php endforeach; ?>
       </select>
     </td>
-    <td><input type="text" name="new_value[]" maxlength="255"
+    <td data-label="<?= adw_column('Value') ?>"><input type="text" aria-label="<?= $fieldLabel($i, 'Value', true) ?>" name="new_value[]" maxlength="255"
                placeholder="IPv4/IPv6 address, host name or text"></td>
   </tr>
   <?php endfor; ?>
-</table>
+</tbody></table>
 
-<h2>Applicant</h2>
+</section><section class="adw-panel adw-settings"><h2 id="holder-details" tabindex="-1">Applicant</h2>
 <label for="registrant_name">Full name</label>
 <input type="text" id="registrant_name" name="registrant_name" value="<?= h($field['registrant_name']) ?>" maxlength="190">
 
@@ -491,17 +503,17 @@ for a sub-name.
 <label for="justification">Purpose given by the applicant</label>
 <textarea id="justification" name="justification" rows="4"><?= h($field['justification']) ?></textarea>
 
-<h2>Notes</h2>
+</section><section class="adw-panel adw-settings"><h2 id="operator-notes" tabindex="-1">Notes</h2>
 <label for="public_note">Note visible to the applicant</label>
 <textarea id="public_note" name="public_note" rows="4"><?= h($field['public_note']) ?></textarea>
 
 <label for="admin_note">Internal note (never published, never mailed)</label>
 <textarea id="admin_note" name="admin_note" rows="4"><?= h($field['admin_note']) ?></textarea>
 
-<p><input type="submit" value="Save record"></p>
+</section><p><input type="submit" value="Save record"></p>
 </form>
 
-<h2>Quick decisions</h2>
+<details class="adw-panel"><summary>Quick decisions</summary>
 <p class="small">These post immediately and send the applicant a message.</p>
 <?php foreach ([
     'approve'    => 'Approve (ACTIVE)',
@@ -515,12 +527,12 @@ for a sub-name.
   <?= csrf_field() ?>
   <input type="hidden" name="id" value="<?= (int)$domain['id'] ?>">
   <input type="hidden" name="action" value="<?= h($action) ?>">
-  <input type="hidden" name="back" value="/admin/edit.php?id=<?= (int)$domain['id'] ?>">
+  <input type="hidden" name="back" value="<?= h(adw_return_path('edit.php', ['id' => (int)$domain['id']])) ?>">
   <input type="submit" value="<?= h($label) ?>">
 </form>
 <?php endforeach; ?>
 
-<h2>History of this record</h2>
+</details><section class="adw-panel"><h2>History of this record</h2>
 <?php if ($history === []): ?>
 <p>No administrative action recorded yet.</p>
 <?php else: ?>
@@ -537,5 +549,6 @@ for a sub-name.
   <?php endforeach; ?>
 </table>
 <?php endif; ?>
+</section>
 <?php
 page_footer();

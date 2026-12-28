@@ -1,116 +1,97 @@
 <?php
 declare(strict_types=1);
 
-/**
- * freedns.my - console: the site inbox.
- *
- * The bell in the top bar shows the latest few; this page is the full list and the place where a
- * message is marked read. Everything is per account and nothing is removed by reading.
- */
-
+/** Per-account inbox. Older messages remain reachable through server-rendered pagination. */
 require dirname(__DIR__) . '/inc/bootstrap.php';
-
+require_once FD_INC . '/member-workspace.php';
 fd_start_session();
-
 $user = require_user();
-$zh   = function_exists('is_zh') && is_zh();
-$txt  = static fn(string $en, string $zhText): string => $zh ? $zhText : $en;
-$uid  = (int)$user['id'];
-
-if (!site_message_table_ready()) {
-    page_header($txt('Messages', '站内消息'));
-    echo '<div class="msg error">' . h($zh ? '站内消息数据表还没有创建（upgrade-site-messages.sql）。'
-        : 'The site messages table is missing; import upgrade-site-messages.sql.') . '</div>';
-    page_footer();
-    exit;
-}
-
-if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+member_workspace_assets();
+$uid = (int)$user['id'];
+$ready = site_message_table_ready();
+$filter = post_scalar($_GET['tab'] ?? 'all');
+if (!in_array($filter, ['all', 'unread', 'read'], true)) { $filter = 'all'; }
+$makeUrl = static function (string $tab, int $page = 1, int $opened = 0): string {
+    $query = ['tab' => $tab];
+    if ($page > 1) { $query['page'] = $page; }
+    if ($opened > 0) { $query['open'] = $opened; }
+    return url('account/messages.php?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986));
+};
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verify();
-    if ((string)($_POST['action'] ?? '') === 'mark_all') {
+    if ($ready && post_scalar($_POST['action'] ?? '') === 'mark_all') {
         site_message_mark_all_read($uid);
-        flash($txt('All messages are marked as read.', '所有站内消息已标记为已读。'), 'ok');
-        redirect(url('account/messages.php'));
+        flash(t('member.marked_all'), 'ok');
+        redirect($makeUrl($filter));
     }
 }
-
-$openId = (int)($_GET['open'] ?? 0);
-$open   = $openId > 0 ? site_message_get($uid, $openId) : null;
-if ($open !== null) {
-    site_message_mark_read($uid, $openId);
-    $open['read_at'] = $open['read_at'] ?: date('Y-m-d H:i:s');
+$open = null;
+$counts = ['all' => 0, 'read' => 0, 'unread' => 0];
+$page = 1;
+$pages = 1;
+$rows = [];
+if ($ready) {
+    $openId = (int)post_scalar($_GET['open'] ?? '');
+    $open = $openId > 0 ? site_message_get($uid, $openId) : null;
+    if ($open !== null && empty($open['read_at'])) {
+        site_message_mark_read($uid, $openId);
+    }
+    $counts = site_message_counts($uid);
+    $counts['read'] = max(0, $counts['all'] - $counts['unread']);
+    $pages = max(1, (int)ceil($counts[$filter] / 25));
+    $page = min($pages, max(1, (int)post_scalar($_GET['page'] ?? '')));
+    $rows = site_message_list($uid, $filter, 25, ($page - 1) * 25);
 }
-
-$filter = strtolower((string)($_GET['tab'] ?? 'all'));
-if (!in_array($filter, ['all', 'unread', 'read'], true)) {
-    $filter = 'all';
-}
-$counts = site_message_counts($uid);
-$rows   = site_message_list($uid, $filter, 100, 0);
-
-page_header($txt('Messages', '站内消息'));
+page_header(t('member.messages'));
 ?>
-<div class="vc-page-head">
-  <div>
-    <h1><?= h($txt('Messages', '站内消息')) ?></h1>
-    <p class="sub"><?= h($txt('Notices from FreeDns about your account, names and records.',
-        '来自 FreeDns 的账号、域名和解析通知。')) ?></p>
-  </div>
-  <div class="vc-page-head-actions">
+<div class="fd-workspace">
+  <header class="fd-work-head"><div><p class="fd-work-kicker"><a href="<?= h(url('account/index.php')) ?>"><?= h(t('account.console_heading')) ?></a></p>
+    <h1><?= h(t('member.messages')) ?></h1><p class="fd-work-hint"><?= h(t('member.inbox_intro')) ?></p></div>
     <?php if ($counts['unread'] > 0): ?>
-      <form method="post" action="<?= h(url('account/messages.php')) ?>">
-        <?= csrf_field() ?>
-        <input type="hidden" name="action" value="mark_all">
-        <button type="submit" class="btn btn-outline btn-sm"><?= h($txt('Mark all read', '全部标记已读')) ?></button>
+      <form method="post" action="<?= h($makeUrl($filter)) ?>"><?= csrf_field() ?>
+        <button type="submit" class="btn btn-outline" name="action" value="mark_all"><?= h(t('member.mark_all')) ?></button>
       </form>
     <?php endif; ?>
-    <a class="btn btn-outline btn-sm" href="<?= h(url('account/index.php')) ?>"><?= h($txt('Back to overview', '返回概览')) ?></a>
-  </div>
-</div>
-
-<?php if ($open !== null): ?>
-<div class="vc-card">
-  <div class="vc-card-head">
-    <h2><?= h((string)$open['title']) ?></h2>
-    <span class="small"><?= h(format_date((string)$open['created_at'])) ?></span>
-  </div>
-  <div class="vc-card-body">
-    <p><?= nl2br(h((string)($open['body'] ?? ''))) ?></p>
-    <?php if (trim((string)($open['url'] ?? '')) !== ''): ?>
-      <p><a class="btn btn-primary btn-sm" href="<?= h(site_message_safe_url((string)$open['url'])) ?>"><?= h($txt('Open link', '打开相关页面')) ?></a></p>
+  </header>
+  <?php if (!$ready): ?><div class="msg info"><?= h(t('member.inbox_unavailable')) ?></div>
+  <?php else: ?>
+    <?php if ($open !== null): ?>
+      <article class="fd-work-panel fd-inbox-open" aria-labelledby="message-title">
+        <p class="fd-work-kicker"><?= h(format_date($open['created_at'])) ?></p>
+        <h2 id="message-title"><?= h((string)$open['title']) ?></h2>
+        <p><?= nl2br(h((string)($open['body'] ?? ''))) ?></p>
+        <div class="fd-work-actions">
+          <?php $href = site_message_safe_url((string)($open['url'] ?? '')); if ($href !== ''): ?>
+            <a class="btn btn-outline" href="<?= h($href) ?>" rel="noreferrer"><?= h(t('member.open_link')) ?></a>
+          <?php endif; ?>
+          <a href="<?= h($makeUrl($filter, $page)) ?>"><?= h(t('member.back_inbox')) ?></a>
+        </div>
+      </article>
     <?php endif; ?>
-    <p><a href="<?= h(url('account/messages.php?tab=' . $filter)) ?>"><?= h($txt('Back to messages', '返回消息列表')) ?></a></p>
-  </div>
-</div>
-<?php endif; ?>
-
-<div class="vc-card">
-  <div class="vc-card-head">
-    <div class="site-msg-page-tabs">
-      <a class="<?= $filter === 'all' ? 'is-active' : '' ?>" href="<?= h(url('account/messages.php?tab=all')) ?>"><?= h($txt('All', '全部')) ?> <?= (int)$counts['all'] ?></a>
-      <a class="<?= $filter === 'unread' ? 'is-active' : '' ?>" href="<?= h(url('account/messages.php?tab=unread')) ?>"><?= h($txt('Unread', '未读')) ?> <?= (int)$counts['unread'] ?></a>
-      <a class="<?= $filter === 'read' ? 'is-active' : '' ?>" href="<?= h(url('account/messages.php?tab=read')) ?>"><?= h($txt('Read', '已读')) ?> <?= max(0, $counts['all'] - $counts['unread']) ?></a>
-    </div>
-  </div>
-  <div class="vc-card-body no-pad">
-    <?php if ($rows === []): ?>
-      <p class="site-msg-empty"><?= h($txt('No messages in this tab.', '这里还没有站内消息。')) ?></p>
-    <?php else: ?>
-      <?php foreach ($rows as $row): ?>
-        <?php $unread = trim((string)($row['read_at'] ?? '')) === ''; ?>
-        <a class="site-msg-page-item<?= $unread ? ' is-unread' : '' ?>"
-           href="<?= h(url('account/messages.php?' . http_build_query(['open' => (int)$row['id'], 'tab' => $filter]))) ?>">
-          <div class="site-msg-item-top">
+    <section class="fd-work-panel">
+      <nav class="fd-work-tabs" aria-label="<?= h(t('member.messages')) ?>">
+        <?php foreach (['all', 'unread', 'read'] as $tab): ?>
+          <a href="<?= h($makeUrl($tab)) ?>"<?= $filter === $tab ? ' aria-current="page"' : '' ?>>
+            <?= h(t('member.tab_' . $tab)) ?> (<?= (int)$counts[$tab] ?>)</a>
+        <?php endforeach; ?>
+      </nav>
+      <?php if ($rows === []): ?><p><?= h(t('member.no_messages')) ?></p>
+      <?php else: ?><ul class="fd-object-list fd-message-list">
+        <?php foreach ($rows as $row): ?>
+          <li><a href="<?= h($makeUrl($filter, $page, (int)$row['id'])) ?>">
             <strong><?= h((string)$row['title']) ?></strong>
-            <time><?= h(format_date((string)$row['created_at'])) ?></time>
-          </div>
-          <?php $excerpt = site_message_excerpt((string)($row['body'] ?? ''), 180); ?>
-          <?php if ($excerpt !== ''): ?><p><?= h($excerpt) ?></p><?php endif; ?>
-          <?php if ($unread): ?><span class="vc-pill vc-pill-ok"><?= h($txt('New', '新')) ?></span><?php endif; ?>
-        </a>
-      <?php endforeach; ?>
-    <?php endif; ?>
-  </div>
+            <time><?= h(format_date((string)$row['created_at'])) ?></time></a>
+            <?php if ($row['read_at'] === null): ?><span class="vc-pill vc-pill-ok"><?= h(t('member.tab_unread')) ?></span><?php endif; ?>
+            <?php $excerpt = site_message_excerpt((string)$row['body'], 150); if ($excerpt !== ''): ?><p class="fd-work-hint"><?= h($excerpt) ?></p><?php endif; ?>
+          </li>
+        <?php endforeach; ?></ul>
+      <?php endif; ?>
+      <?php if ($pages > 1): ?><nav class="fd-work-pages" aria-label="<?= h(t('member.messages')) ?>">
+        <?php if ($page > 1): ?><a href="<?= h($makeUrl($filter, $page - 1)) ?>" rel="prev"><?= h(t('member.prev')) ?></a><?php endif; ?>
+        <span aria-current="page"><?= h(t('member.page', $page, $pages)) ?></span>
+        <?php if ($page < $pages): ?><a href="<?= h($makeUrl($filter, $page + 1)) ?>" rel="next"><?= h(t('member.next')) ?></a><?php endif; ?>
+      </nav><?php endif; ?>
+    </section>
+  <?php endif; ?>
 </div>
-<?php
-page_footer();
+<?php page_footer(); ?>

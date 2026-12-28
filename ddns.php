@@ -9,7 +9,7 @@ declare(strict_types=1);
  * Answers with the plain wording every DDNS client understands:
  *   good <ip>    updated        nochg <ip>  nothing to change
  *   badauth      wrong token    nohost      unknown name / no matching record
- *   badip        bad address    911         stored, but publishing failed
+ *   badip        bad address    911         publish failed/not confirmed
  *
  * It is deliberately outside the visitor pages: no session, no cookie, no HTML.
  */
@@ -57,11 +57,6 @@ if ($host !== '' && $host !== strtolower((string)$domain['name'])) {
     echo "nohost\n";
     exit;
 }
-if (ddns_throttled($domain)) {
-    echo "nochg " . ($ipv4 !== '' ? $ipv4 : $ipv6) . "\n";
-    exit;
-}
-
 $result = ddns_apply($domain, $ipv4, $ipv6);
 
 switch ($result['status']) {
@@ -78,6 +73,11 @@ switch ($result['status']) {
     case 'nohost':
         http_response_code(404);
         echo "nohost\n";
+        break;
+    case 'throttled':
+        http_response_code(429);
+        header('Retry-After: ' . FD_DDNS_MIN_SECONDS);
+        echo "911 please retry later\n";
         break;
     case 'badip':
         http_response_code(400);

@@ -31,6 +31,6 @@ ALTER TABLE domains
 --
 -- If your build predates the review-queue hardening, you may also want these two (uncomment):
 -- ALTER TABLE change_requests
---   ADD COLUMN pending_domain INT UNSIGNED GENERATED ALWAYS AS (IF(status = 'pending', domain_id, NULL)) STORED,
+--   ADD COLUMN pending_domain INT UNSIGNED GENERATED ALWAYS AS (IF(status = 'pending', domain_id, NULL)) VIRTUAL,
 --   ADD UNIQUE KEY uniq_change_pending (pending_domain);
 -- ALTER TABLE records MODIFY COLUMN position SMALLINT UNSIGNED NOT NULL DEFAULT 1;

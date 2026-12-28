@@ -126,7 +126,7 @@ page_header('API maintenance');
 <?= csrf_field() ?>
 <input type="hidden" name="action" value="save">
 
-<h2>The switch</h2>
+<section class="adw-panel adw-settings"><h2>The switch</h2>
 <label class="small">
   <input type="checkbox" name="api_maint" value="1"<?= $rawOn ? ' checked' : '' ?>>
   Take the API down for maintenance (下架维护)
@@ -134,7 +134,8 @@ page_header('API maintenance');
 <p class="hint">Saved state: <strong><?= $rawOn ? 'ON' : 'off' ?></strong><?= $rawOn !== $on
     ? ' - you are reading this from an allow-listed address, so the API still answers you.' : '' ?></p>
 
-<h2>What callers are told</h2>
+</section>
+<section class="adw-panel adw-settings"><h2>What callers are told</h2>
 <label for="api_maint_note">Note (English)</label>
 <textarea id="api_maint_note" name="api_maint_note" rows="3" maxlength="500"><?= h($note) ?></textarea>
 <label for="api_maint_note_zh">Note (Chinese)</label>
@@ -153,10 +154,10 @@ page_header('API maintenance');
   <code>curl -H "Authorization: Bearer &lt;key&gt;" <?= h(url('api.php?action=me')) ?></code>.
   Anything that is not an IP is dropped and reported.</p>
 
-<p><input type="submit" value="Save"></p>
+<p><button type="submit" class="adw-btn">Save</button></p></section>
 </form>
 
-<h2>What a caller gets while it is on</h2>
+<details class="adw-panel"><summary>What a caller gets while it is on</summary>
 <pre style="white-space:pre-wrap">HTTP/1.1 503 Service Unavailable
 Retry-After: 3600
 Content-Type: application/json; charset=utf-8
@@ -165,6 +166,7 @@ Content-Type: application/json; charset=utf-8
 <p class="hint">The key page (<a href="<?= h(url('account/api.php')) ?>">/account/api.php</a>) shows the same note to
 holders while the switch is on, so nobody mistakes downtime for a broken key.</p>
 
+</details>
 <h2>Please remember</h2>
 <ul class="small">
   <li>Taking the API down does <strong>not</strong> stop published DNS records: names keep resolving, only the way

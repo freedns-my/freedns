@@ -6,6 +6,7 @@ declare(strict_types=1);
  */
 
 require dirname(__DIR__) . '/inc/bootstrap.php';
+require_once FD_ROOT . '/inc/admin-workspace.php';
 
 $admin  = require_admin();
 $errors = [];
@@ -37,20 +38,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $done = 0;
-    $outOfScope = [];
+    $unavailable = false;
     foreach ($ids as $id) {
-        $change = change_request_by_id($id);
-        if ($change === null || (string)$change['status'] !== 'pending') {
+        $change = adw_scoped_change($id);
+        if ($change === null) {
+            $unavailable = true;
             continue;
         }
-        $domain   = domain_by_id((int)$change['domain_id']);
-        $proposed = change_snapshot_decode((string)$change['snapshot']);
-
-        // A reviewer may only decide changes that belong to the suffixes assigned to it.
+        if ((string)$change['status'] !== 'pending') {
+            continue;
+        }
+        $domain = domain_by_id((int)$change['domain_id']);
         if ($domain === null || !admin_may_zone((string)$domain['zone'])) {
-            $outOfScope[] = $domain === null ? ('#' . $id) : (string)$domain['name'];
+            $unavailable = true;
             continue;
         }
+        $proposed = change_snapshot_decode((string)$change['snapshot']);
 
         try {
             if ($action === 'approve') {
@@ -93,23 +96,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash($error, 'error');
         }
     }
-    if ($outOfScope !== []) {
-        flash(
-            'Not your suffixes, so nothing was done for: ' . implode(', ', array_unique($outOfScope))
-            . '. Your account may only decide ' . implode(', ', admin_scope_zones()) . '.',
-            'error'
-        );
+    if ($unavailable) {
+        flash('One or more selected change requests are no longer available.', 'error');
     }
     flash(
         $done === 0
             ? 'Nothing was changed.'
-            : $done . ' change request(s) ' . ($action === 'approve' ? 'approved and published.' : 'rejected.'),
+            : $done . ' change request(s) ' . ($action === 'approve' ? 'approved locally.' : 'rejected.'),
         $done === 0 ? 'error' : 'ok'
     );
     redirect('changes.php' . ($action === 'approve' ? '?status=approved' : '?status=rejected'));
 }
 
-$status = (string)($_GET['status'] ?? 'pending');
+$status = is_string($_GET['status'] ?? null) ? $_GET['status'] : 'pending';
 if (!in_array($status, ['pending', 'approved', 'rejected', 'all'], true)) {
     $status = 'pending';
 }
@@ -126,101 +125,68 @@ foreach (db_all(
 }
 $totalAll = array_sum($counts);
 
-$where  = $status === 'all' ? '' : ' WHERE c.status = ?';
-$params = $status === 'all' ? [] : [$status];
-
-// A reviewer only lists the changes of the suffixes assigned to it.
-if ($scopeChanges[0] !== '') {
-    $where    = ($status === 'all' ? ' WHERE 1 = 1' : $where) . $scopeChanges[0];
-    $params   = array_merge($params, $scopeChanges[1]);
+$where = ' WHERE 1 = 1' . $scopeChanges[0];
+$params = $scopeChanges[1];
+if ($status !== 'all') {
+    $where .= ' AND c.status = ?';
+    $params[] = $status;
 }
-
-$total = (int)db_value('SELECT COUNT(*) FROM change_requests c JOIN domains d ON d.id = c.domain_id'
-    . $where, $params, 0);
-$pager = paginate($total, 50, $page);
-
+$pager = paginate($status === 'all' ? $totalAll : $counts[$status], 50, $page);
 $rows = db_all(
-    'SELECT c.*, d.name, d.zone, d.registrant_name, d.registrant_email, d.status AS domain_status
+    'SELECT c.id, c.status, c.submitted_at, c.snapshot, c.applicant_note,
+            d.name, d.zone, d.registrant_name, d.registrant_email, d.status AS domain_status
      FROM change_requests c JOIN domains d ON d.id = c.domain_id' . $where . '
-     ORDER BY c.submitted_at ASC
-     LIMIT ' . (int)$pager['per_page'] . ' OFFSET ' . (int)$pager['offset'],
+     ORDER BY c.submitted_at ASC, c.id ASC LIMIT ' . (int)$pager['per_page'] . ' OFFSET ' . (int)$pager['offset'],
     $params
 );
+$hasPending = in_array('pending', array_column($rows, 'status'), true);
 
 page_header('Record changes');
 ?>
-<p>
-Applicants propose record changes for names that are already active (change an address, add
-<code>www.name</code>, add CNAME/TXT, remove a record). Nothing is published before it is approved here.
-</p>
-
-<p class="small">
-<?php
-$filterLinks = [];
-foreach (['pending' => 'PENDING', 'approved' => 'APPROVED', 'rejected' => 'REJECTED', 'all' => 'ALL'] as $key => $label) {
-    $text = $label . ' (' . ($key === 'all' ? $totalAll : (int)$counts[$key]) . ')';
-    $filterLinks[] = $status === $key
-        ? '<strong>' . h($text) . '</strong>'
-        : '<a href="?' . h(http_build_query(['status' => $key])) . '">' . h($text) . '</a>';
-}
-echo implode(' &middot; ', $filterLinks);
-?>
-</p>
-
+<p class="adw-intro">Inspect proposed DNS records alongside the live set before deciding a change.</p>
+<?= adw_status_tabs($counts + ['all' => $totalAll], $status) ?>
 <?= error_list($errors) ?>
-<?= page_links($pager, ['status' => $status]) ?>
-
+<section class="adw-panel" aria-labelledby="adw-change-list">
+<div class="adw-heading"><h2 id="adw-change-list">Change requests</h2>
+  <span class="adw-note"><span>Matching requests</span>: <?= number_format((int)$pager['total']) ?></span></div>
 <?php if ($rows === []): ?>
-<p>No change request matches this filter.</p>
+  <div class="adw-empty"><strong>No matching changes</strong><p>Choose another status to see earlier decisions.</p></div>
 <?php else: ?>
-<form method="post" action="changes.php">
-<?= csrf_field() ?>
-<table>
-  <tr><th></th><th>Submitted</th><th>Domain</th><th>Applicant</th><th>Note</th><th>Records</th><th></th></tr>
-  <?php foreach ($rows as $row): ?>
-  <?php $proposed = change_snapshot_decode((string)$row['snapshot']); ?>
+  <form method="post" action="changes.php">
+  <?= csrf_field() ?>
+  <table class="adw-table"><thead><tr>
+    <th class="adw-select" scope="col"><span class="adw-sr">Select</span></th>
+    <th scope="col">Domain</th><th scope="col">Change status</th><th scope="col">Applicant</th>
+    <th scope="col">Submitted</th><th scope="col">Proposed records</th><th scope="col">Note</th>
+  </tr></thead><tbody>
+  <?php foreach ($rows as $row): $id = (int)$row['id']; $proposed = change_snapshot_decode_strict((string)$row['snapshot']); ?>
   <tr>
-    <td>
-      <?php if ((string)$row['status'] === 'pending'): ?>
-      <input type="checkbox" name="ids[]" value="<?= (int)$row['id'] ?>">
-      <?php else: ?>
-      <?= (int)$row['id'] ?>
-      <?php endif; ?>
-    </td>
-    <td><?= h((string)$row['submitted_at']) ?><br>
-        <span class="small"><?= h(status_text((string)$row['status'])) ?></span></td>
-    <td><a href="change.php?id=<?= (int)$row['id'] ?>"><?= h((string)$row['name']) ?></a><br>
-        <span class="small"><?= h((string)$row['zone']) ?> &middot;
-        <?= h(status_text((string)$row['domain_status'])) ?></span></td>
-    <td><?= h((string)$row['registrant_name']) ?><br>
-        <span class="small"><?= h((string)$row['registrant_email']) ?></span></td>
-    <td class="small"><?= h(shorten((string)($row['applicant_note'] ?? ''), 80)) ?></td>
-    <td class="small"><?= count($proposed) ?> record(s)</td>
-    <td class="actions"><a href="change.php?id=<?= (int)$row['id'] ?>">review</a></td>
+    <td data-label="<?= adw_column('Select') ?>"><?php if ($row['status'] === 'pending'): ?>
+      <label class="adw-check"><input type="checkbox" name="ids[]" value="<?= $id ?>"><span class="adw-sr"><?= h((is_zh() ? '选择变更 #' : 'Select change #') . $id) ?></span></label>
+      <?php else: ?><span class="adw-note">#<?= $id ?></span><?php endif; ?></td>
+    <td data-label="<?= adw_column('Domain') ?>"><a href="change.php?id=<?= $id ?>"><strong><?= h((string)$row['name']) ?></strong></a>
+      <span class="adw-meta"><?= h((string)$row['zone']) ?> · <?= h(adw_status_label((string)$row['domain_status'])) ?></span></td>
+    <td data-label="<?= adw_column('Change status') ?>"><?= adw_status_badge((string)$row['status']) ?></td>
+    <td data-label="<?= adw_column('Applicant') ?>"><span><?= h((string)$row['registrant_name']) ?></span><span class="adw-meta"><?= h((string)$row['registrant_email']) ?></span></td>
+    <td data-label="<?= adw_column('Submitted') ?>"><?= h((string)$row['submitted_at']) ?></td>
+    <td data-label="<?= adw_column('Proposed records') ?>"><?= $proposed === null ? 'Unreadable proposal' : number_format(count($proposed)) ?></td>
+    <td data-label="<?= adw_column('Note') ?>"><?= h(shorten((string)($row['applicant_note'] ?? ''), 80)) ?: '—' ?></td>
   </tr>
-  <?php endforeach; ?>
-</table>
-
-<h3>Bulk decision for the checked rows</h3>
-<table>
-  <tr>
-    <th>Action</th>
-    <td>
-      <select name="action">
-        <option value="approve">Approve and publish</option>
-        <option value="reject">Reject</option>
-      </select>
-    </td>
-  </tr>
-  <tr>
-    <th>Note for the applicant</th>
-    <td><input type="text" name="admin_note" maxlength="500" placeholder="optional"></td>
-  </tr>
-</table>
-<p><input type="submit" value="Apply decision"></p>
-</form>
+  <?php endforeach; ?></tbody></table>
+  <?php if ($hasPending): ?>
+  <details class="adw-bulk"><summary>Actions for selected changes</summary>
+    <p class="adw-note">A bulk approval changes the local registry. To review live records and use the single-request publishing flow, open each domain above.</p>
+    <div class="adw-fields">
+      <div class="adw-field"><label for="action">Decision</label><select id="action" name="action" required>
+        <option value="" selected>Choose an action</option><option value="approve">Approve locally</option><option value="reject">Reject</option>
+      </select></div>
+      <div class="adw-field adw-wide"><label for="admin-note">Note for the applicant (optional)</label>
+        <input type="text" name="admin_note" id="admin-note" maxlength="500"></div>
+      <button class="adw-btn" type="submit">Apply decision</button>
+    </div>
+  </details>
+  <?php endif; ?></form>
 <?php endif; ?>
-
-<?= page_links($pager, ['status' => $status]) ?>
-<?php
-page_footer();
+<?= adw_pager($pager, ['status' => $status]) ?>
+</section>
+<?php page_footer(); ?>

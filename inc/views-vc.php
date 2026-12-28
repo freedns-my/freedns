@@ -9,21 +9,19 @@ declare(strict_types=1);
  *   <!doctype>, no <head>, no echo, no redirect, no session start, no database write. The page scripts
  *   and inc/views.php stay in charge of the document, the headers and the page-specific content.
  *   The markup uses the class names of register.vc.ci (see _recon/vc_ci_report.md sections 2.6 and 4.6);
- *   assets/theme-vc-site.css owns the styling. No JavaScript, no external fonts, no images: icons are
- *   inline 24x24 SVG stroke paths, and <details> carries every disclosure.
+ *   assets/theme-vc-site.css and assets/registry-public.css style the public interface. Native forms
+ *   and <details> work without scripting; the name finder also supports the existing live check.
  *
  * FUNCTIONS
  *   vcs_announcement()                       collapsible site announcement bar (setting "announcement")
  *   vcs_site_header($siteTitle)              white sticky public header: logo, menu, language, theme, sign in
- *   vcs_hero($siteTitle, $domains, $zones)   home hero: eyebrow, two-line H1, lede, availability form,
- *                                            name counter, three checkmarks and four statistics
- *   vcs_features()                           "why freedns.my" - three feature cards
+ *   vcs_hero($siteTitle, $domains, $zones)   home hero: introduction, name finder, suffix navigation and live counts
+ *   vcs_features()                           three linked public tools: rules, DNS reference and WHOIS
  *   vcs_steps()                              "how it works" - three numbered steps
  *   vcs_dns_band()                           copy on the left, pseudo terminal with a dig example on the right
  *   vcs_faq($limit = 6)                      FAQ accordions, database rows first, six built-in answers as fallback
- *   vcs_cta()                                blue call-to-action band with the registration button
- *   vcs_landing($siteTitle)                  the whole home page body: hero + features + steps + dns band +
- *                                            suffix directory (vc_directory() when it exists) + FAQ + CTA
+ *   vcs_cta()                                account-aware console, sign-in or registration action
+ *   vcs_landing($siteTitle)                  home body: intro + suffix directory + tools + steps + DNS + partners + FAQ + CTA
  *   vcs_footer($siteTitle)                   four-column footer, contact line, three-interface switch, theme
  *                                            and language links
  *   vcs_auth_open($title, $subtitle, $kicker)  opening of the auth card layout (login/register/forgot/...)
@@ -237,8 +235,8 @@ function vcs_language_links(bool $withSeparators = true): string
         $links = (string)preg_replace('/\s*&middot;\s*/', '', $links);
     }
 
-    $all = '<a href="' . h(vcs_url('language.php')) . '">'
-        . vcs_t('更多语言', 'All languages') . '</a>';
+    $all = '<a href="' . h(lang_chooser_url()) . '">'
+        . h(t('langpicker.all')) . '</a>';
 
     return $links === ''
         ? $all
@@ -248,6 +246,9 @@ function vcs_language_links(bool $withSeparators = true): string
 /** Light / dark / system links, the current choice shown as plain text. */
 function vcs_theme_links(bool $withSeparators = true): string
 {
+    if (function_exists('fd_private_action_view') && fd_private_action_view()) {
+        return '';
+    }
     $current = 'auto';
     if (function_exists('theme')) {
         try {
@@ -258,9 +259,9 @@ function vcs_theme_links(bool $withSeparators = true): string
     }
 
     $labels = [
-        'light' => vcs_t('浅色', 'Light'),
-        'dark'  => vcs_t('深色', 'Dark'),
-        'auto'  => vcs_t('跟随系统', 'System'),
+        'light' => h(t('nav.theme_light')),
+        'dark'  => h(t('nav.theme_dark')),
+        'auto'  => h(t('nav.theme_auto')),
     ];
 
     $parts = [];
@@ -396,21 +397,24 @@ function vcs_announcement(): string
 function vcs_site_header(string $siteTitle): string
 {
     $zh   = vcs_zh();
-    $here = basename((string)($_SERVER['SCRIPT_NAME'] ?? 'index.php'));
+    $path = function_exists('fd_relative_request_path')
+        ? fd_relative_request_path()
+        : (string)($_SERVER['SCRIPT_NAME'] ?? '/index.php');
     $user = function_exists('current_user') ? current_user() : null;
     $merchantUser = $user !== null && function_exists('user_is_merchant') && user_is_merchant($user);
 
     $items = [
-        ['href' => vcs_url('index.php'),   'label' => $zh ? '首页' : 'Home',     'match' => ['index.php', 'home.php']],
-        ['href' => vcs_url('domains.php'), 'label' => $zh ? '域名' : 'Domains',  'match' => ['domains.php']],
-        ['href' => vcs_url('account/new-domain.php'), 'label' => $zh ? '新域名' : 'New name',  'match' => ['new-domain.php', 'request.php']],
-        ['href' => vcs_url('doc.php'),     'label' => $zh ? '说明' : 'Docs',     'match' => ['doc.php']],
-        ['href' => vcs_url('whois.php'),   'label' => 'WHOIS',                   'match' => ['whois.php']],
+        ['href' => vcs_url('index.php'), 'label' => t('nav.home'), 'match' => ['/', '/index.php', '/home.php']],
+        ['href' => vcs_url('domains.php'), 'label' => t('public.domains'), 'match' => ['/domains.php']],
+        ['href' => vcs_url('account/new-domain.php'), 'label' => t('public.new_name'),
+            'match' => ['/account/new-domain.php', '/request.php']],
+        ['href' => vcs_url('doc.php'), 'label' => t('public.docs'), 'match' => ['/doc.php']],
+        ['href' => vcs_url('whois.php'), 'label' => t('nav.whois'), 'match' => ['/whois.php']],
     ];
     if (function_exists('fd_merchant_url')) {
         $items[] = [
             'href' => fd_merchant_url($merchantUser ? 'account/index.php' : ''),
-            'label' => $zh ? ($merchantUser ? '商户中心' : '商户登录') : ($merchantUser ? 'Merchant console' : 'Merchant sign-in'),
+            'label' => t($merchantUser ? 'public.merchant_console' : 'public.merchant'),
             'match' => [],
         ];
     }
@@ -418,7 +422,7 @@ function vcs_site_header(string $siteTitle): string
     $desktop = '';
     $mobile  = '';
     foreach ($items as $item) {
-        $current = in_array($here, $item['match'], true) ? ' aria-current="page"' : '';
+        $current = in_array($path, $item['match'], true) ? ' aria-current="page"' : '';
         $link    = '<a href="' . h($item['href']) . '"' . $current . '>' . h($item['label']) . '</a>';
         $desktop .= $link;
         $mobile  .= $link;
@@ -429,10 +433,10 @@ function vcs_site_header(string $siteTitle): string
             ? fd_merchant_url('account/index.php')
             : vcs_url('account/index.php');
         $account = '<a class="btn btn-outline btn-sm" href="' . h($accountHref) . '">'
-            . vcs_t('控制台', 'Console') . '</a>';
+            . h(t('public.console')) . '</a>';
     } else {
         $account = '<a class="btn btn-ghost btn-sm" href="' . h(vcs_url('account/login.php')) . '">'
-            . vcs_t('登录', 'Sign in') . '</a>';
+            . h(t('nav.signin')) . '</a>';
     }
 
     $langLabel = $zh ? '中文' : 'English';
@@ -452,29 +456,37 @@ function vcs_site_header(string $siteTitle): string
             $themeNow = 'auto';
         }
     }
-    $themeLabel = [
-        'light' => $zh ? '浅色' : 'Light',
-        'dark'  => $zh ? '深色' : 'Dark',
-        'auto'  => $zh ? '跟随系统' : 'System',
-    ][$themeNow] ?? ($zh ? '跟随系统' : 'System');
+    $themeLabel = t('nav.theme_' . (in_array($themeNow, ['light', 'dark'], true) ? $themeNow : 'auto'));
+    $register = $user === null
+        ? '<a class="btn btn-primary btn-sm" href="' . h(vcs_url('account/register.php')) . '">'
+            . h(t('nav.register')) . '</a>'
+        : '';
+
+    $languageLinks = vcs_language_links(false);
+    $themeLinks = vcs_theme_links(false);
+    if (function_exists('chat_enabled') && chat_enabled()) {
+        $mobile .= '<a href="' . h(vcs_url('chat.php')) . '">' . h(t('nav.chat')) . '</a>';
+    }
+    $mobile .= '<div class="registry-mobile-prefs">'
+        . '<details><summary>' . h(t('nav.lang_title')) . '</summary><div>' . $languageLinks . '</div></details>'
+        . '<details><summary>' . h(t('nav.theme_title')) . '</summary><div>' . $themeLinks . '</div></details></div>';
 
     return '<header class="site-header"><div class="container vc-bar">'
         . vcs_logo($siteTitle)
-        . '<details class="site-menu"><summary aria-label="' . h($zh ? '菜单' : 'Menu') . '">'
-        . vcs_icon('menu') . '<span>' . h($zh ? '菜单' : 'Menu') . '</span></summary>'
-        . '<nav class="site-nav" aria-label="' . h($zh ? '主导航' : 'Main navigation') . '">'
+        . '<details class="site-menu" name="registry-menu"><summary aria-label="' . h(t('public.menu')) . '">'
+        . vcs_icon('menu') . '<span>' . h(t('public.menu')) . '</span></summary>'
+        . '<nav class="site-nav" aria-label="' . h(t('public.navigation')) . '">'
         . $mobile . '</nav></details>'
-        . '<nav class="site-nav" aria-label="' . h($zh ? '主导航' : 'Main navigation') . '">' . $desktop . '</nav>'
+        . '<nav class="site-nav" aria-label="' . h(t('public.navigation')) . '">' . $desktop . '</nav>'
         . '<div class="site-actions">'
-        . '<details class="site-lang"><summary aria-label="' . h($zh ? '语言' : 'Language') . '">'
+        . '<details class="site-lang" name="registry-menu"><summary aria-label="' . h(t('nav.lang_title')) . '">'
         . vcs_icon('globe') . '<span>' . h($langLabel) . '</span></summary>'
-        . '<div class="site-lang-menu">' . vcs_language_links(false) . '</div></details>'
-        . '<details class="site-theme"><summary aria-label="' . h($zh ? '主题' : 'Theme') . '">'
+        . '<div class="site-lang-menu">' . $languageLinks . '</div></details>'
+        . '<details class="site-theme" name="registry-menu"><summary aria-label="' . h(t('nav.theme_title')) . '">'
         . vcs_icon($themeNow === 'dark' ? 'moon' : 'sun') . '<span>' . h($themeLabel) . '</span></summary>'
-        . '<div class="site-theme-menu">' . vcs_theme_links(false) . '</div></details>'
+        . '<div class="site-theme-menu">' . $themeLinks . '</div></details>'
         . $account
-        . '<a class="btn btn-primary btn-sm" href="' . h(vcs_url('account/register.php')) . '">'
-        . h($zh ? '开始使用' : 'Get started') . '</a>'
+        . $register
         . '</div></div></header>' . "\n";
 }
 
@@ -518,46 +530,30 @@ function vcs_ai_service_badge(): string
 }
 
 /**
- * The home page hero in the register.vc.ci rhythm: eyebrow, two-line H1 with the second line in .grad,
- * a lead paragraph, the availability form (name + suffix + button), the number of registered names,
- * three checkmarks and the four-stat strip.
+ * Registry introduction and name finder. The plain GET form also works when scripts are disabled.
  *
- * @param int                 $domainCount names with status "active" (the caller counts them)
+ * @param ?int                $domainCount names with status "active", or null if the count failed
  * @param array<int,mixed>    $zones       suffix rows from zone_list(true); plain strings are accepted too
  */
-function vcs_hero(string $siteTitle, int $domainCount, array $zones): string
+function vcs_hero(string $siteTitle, ?int $domainCount, array $zones): string
 {
     $zh        = vcs_zh();
-    $domainCount = max(0, $domainCount);
     $siteTitle = trim($siteTitle) !== '' ? trim($siteTitle) : vcs_site_title();
 
-    // The suffix offered first: the first open one, otherwise the first one in the list.
-    $zoneNames   = [];
-    $zoneMeta    = [];
-    $firstOpen   = '';
+    $zoneNames = [];
+    $zoneMeta = [];
     foreach ($zones as $zone) {
-        if (is_array($zone)) {
-            $name = trim((string)($zone['name'] ?? ''));
-            $open = (int)($zone['is_open'] ?? 0) === 1;
-            $zoneMeta[$name] = function_exists('zone_public_owner')
-                ? zone_public_owner($name)
-                : ((int)($zone['third_party'] ?? 0) === 1 ? 'third_party' : 'freedns');
-        } else {
-            $name = trim((string)$zone);
-            $open = true;
-            $zoneMeta[$name] = function_exists('zone_public_owner') ? zone_public_owner($name) : 'freedns';
+        if (is_array($zone) && (int)($zone['is_open'] ?? 0) !== 1) {
+            continue;
         }
-        if ($name === '') {
+        $name = trim(is_array($zone) ? (string)($zone['name'] ?? '') : (string)$zone);
+        if ($name === '' || zone_hidden_from_home($name) || registry_offsite_registration($name) !== null) {
             continue;
         }
         $zoneNames[] = $name;
-        if ($firstOpen === '' && $open) {
-            $firstOpen = $name;
-        }
+        $zoneMeta[$name] = zone_public_owner($name);
     }
-    if ($firstOpen === '' && $zoneNames !== []) {
-        $firstOpen = $zoneNames[0];
-    }
+    $firstOpen = $zoneNames[0] ?? '';
 
     /* Group the suffix list by the service that publishes it.  With the Zerexa roots on board the
      * raw list is long; groups keep kz.ci at the top and put the partner suffixes together. */
@@ -585,70 +581,24 @@ function vcs_hero(string $siteTitle, int $domainCount, array $zones): string
             $zoneOptions .= '<optgroup label="' . h($groupTitles[$groupKey]) . '">' . $optionsHtml . '</optgroup>';
         }
     }
-    $zoneSelect = $zoneOptions === ''
-        ? ''
-        : '<select class="zone-select" name="zone" aria-label="' . h($zh ? '选择后缀' : 'Choose a suffix') . '">'
-            . $zoneOptions . '</select>';
-
-    // The example in the lede uses the suffix the form is going to select.
-    $example = 'yourname.' . ($firstOpen !== '' ? $firstOpen : vcs_zone_example());
+    $zoneSelect = '<select class="zone-select" id="vcs-zone" name="zone">' . $zoneOptions . '</select>';
+    $example = 'yourname.' . $firstOpen;
     $exampleHtml = '<span class="mono" data-example-prefix="yourname.">' . h($example) . '</span>';
-    $lede = $zh
-        ? '两分钟就能拿到 ' . $exampleHtml . '：不用银行卡，没有试用期，也不排长队。免费的名字、自己能改的解析面板，云服务器也能接上来。'
-        : 'Grab ' . $exampleHtml . ' in a couple of minutes: no card, no trial, no queue. A free name, a DNS panel you drive yourself, and a place to point a server.';
-
-    $check = vcs_icon('check');
-    $meta  = [
-        $zh ? '只要在用，就一直免费' : 'Free for as long as you use it',
-        $zh ? '解析记录自己管' : 'DNS records you manage',
-        $zh ? '提交即开通，不用排队' : 'Live as soon as you submit',
-    ];
-    $metaHtml = '';
-    foreach ($meta as $line) {
-        $metaHtml .= '<span>' . $check . h($line) . '</span>';
-    }
-
-    $stats = [
-        [number_format($domainCount), $zh ? '个已注册域名' : 'names registered'],
-        [number_format(count($zoneNames)), $zh ? '个开放后缀' : 'open suffixes'],
-        ['$0', $zh ? '费用，永久' : 'cost, forever'],
-        ['1', $zh ? '位运营者' : 'operator'],
-    ];
-    $statsHtml = '';
-    foreach ($stats as [$value, $label]) {
-        $statsHtml .= '<div class="stat-item"><b class="mono">' . h((string)$value) . '</b><span>'
-            . h($label) . '</span></div>';
-    }
-
-    $emptyNote = $zoneNames === []
-        ? '<p class="hint hero-hint">' . vcs_t(
-            '目前没有开放申请的后缀，请留意公告。',
-            'No suffix is open for applications right now; watch the announcement.'
-        ) . '</p>'
-        : '';
+    $lede = $firstOpen !== '' ? sprintf(h(t('public.lede')), $exampleHtml) : h(t('public.dir_hint'));
 
     /* The availability panel under the search box: the JSON payload drives assets/vc-check.js. */
     $checkI18n = [
-        'checking'     => $zh ? '检查中…' : 'Checking…',
-        'error'        => $zh ? '检查失败，请稍后再试。' : 'The check could not be completed. Try again.',
-        'need_name'    => $zh ? '请先输入名字。' : 'Type a name first.',
-        'free'         => $zh ? '可用 · 免费注册' : 'Available · free to register',
-        'register'     => $zh ? '免费注册' : 'Register free',
-        'whois'        => $zh ? '查看 WHOIS' : 'WHOIS',
-        'whois_full'   => $zh ? '查看完整 WHOIS' : 'Full WHOIS',
-        'dnshe'        => $zh ? '打开 dnshe.com' : 'Open dnshe.com',
-        'source'       => $zh ? '来源' : 'Source',
-        'status'       => $zh ? '状态' : 'Status',
-        'registered'   => $zh ? '注册时间' : 'Registered',
-        'records'      => $zh ? '解析记录' : 'Records',
-        'domain'       => $zh ? '域名' : 'Domain',
-        'continue'     => $zh ? '继续注册' : 'Continue to registration',
+        'checking' => t('public.checking'), 'error' => t('public.check_error'), 'need_name' => t('public.type_name'),
+        'free' => t('public.available'), 'register' => t('nav.register'), 'whois' => t('nav.whois'),
+        'whois_full' => t('public.full_whois'), 'dnshe' => t('public.open_dnshe'), 'source' => t('public.source'),
+        'status' => t('status.status'), 'registered' => t('list.col_registered'), 'records' => t('list.col_records'),
+        'domain' => t('list.col_name'), 'continue' => t('public.continue'),
     ];
     $checkConfig = [
         /* The endpoint lives at the site root, never under a language directory: /zh/ajax/... is not a page. */
         'endpoint'    => (function_exists('app_base_url') ? rtrim(app_base_url(), '/') : '') . '/ajax/check-name.php',
         'defaultZone' => $firstOpen,
-        'lang'        => $zh ? 'zh' : 'en',
+        'lang'        => lang(),
         'i18n'        => $checkI18n,
     ];
     $checkDataJson = json_encode($checkConfig, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
@@ -658,29 +608,33 @@ function vcs_hero(string $siteTitle, int $domainCount, array $zones): string
         . ($checkJsPath !== '' && is_file($checkJsPath) ? '?v=' . (int)filemtime($checkJsPath) : '');
     $checkScript   = '<script src="' . h($checkJsUrl) . '" defer></script>';
 
-    return '<section class="hero"><div class="container">'
-        . '<span class="eyebrow"><i></i>' . h(($zh ? '免费二级域名 · ' : 'Free subdomains on ') . $siteTitle) . '</span>'
-        . '<h1>' . h($zh ? '一个真正属于你的名字。' : 'A name of your own.') . '<br>'
-        . '<span class="grad">' . h($zh ? '永久免费。' : 'Free for good.') . '</span></h1>'
-        . '<p class="lede">' . $lede . '</p>'
-        . '<form class="searchbar" action="' . h(vcs_url('account/new-domain.php')) . '" method="get">'
-        . '<label class="sr-only" for="vcs-name">' . h($zh ? '输入你想要的名字' : 'Choose your name') . '</label>'
-        . '<input id="vcs-name" name="label" type="text" placeholder="' . h($zh ? '你的名字' : 'yourname') . '"'
-        . ' autocomplete="off" spellcheck="false" maxlength="63" pattern="[A-Za-z0-9-]+">'
-        . $zoneSelect
-        . '<button class="btn btn-primary" type="submit">'
-        . h($zh ? '检查是否可用' : 'Check availability') . '</button>'
-        . '</form>'
-        . '<p class="hero-zone-note" id="vcs-zone-note" hidden></p>'
-        . '<div class="hero-check" id="vcs-check" hidden></div>'
-        . $checkDataTag
-        . $emptyNote
-        . '<div class="hero-count"><b class="mono">' . h(number_format($domainCount))
-        . '</b> ' . h($zh ? '个名字已注册' : 'names registered so far') . '</div>'
-        . '<div class="hero-meta">' . $metaHtml . '</div>'
-        . '<div class="hero-ai">' . vcs_ai_service_badge() . '</div>'
-        . '<div class="stats">' . $statsHtml . '</div>'
-        . $checkScript
+    $finder = $zoneOptions === ''
+        ? '<p class="registry-empty">' . h(t('public.closed')) . '</p>'
+        : '<form class="searchbar" action="' . h(vcs_url('account/new-domain.php')) . '" method="get">'
+            . '<div class="registry-fields"><div><label for="vcs-name">' . h(t('public.label')) . '</label>'
+            . '<input id="vcs-name" name="label" type="text" placeholder="yourname" required '
+            . 'autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="63" pattern="[A-Za-z0-9\-]+" '
+            . 'aria-describedby="vcs-name-hint"></div>'
+            . '<div><label for="vcs-zone">' . h(t('public.suffix')) . '</label>' . $zoneSelect . '</div></div>'
+            . '<p class="registry-hint" id="vcs-name-hint">' . h(t('public.hint')) . '</p>'
+            . '<button class="btn btn-primary" type="submit">' . h(t('public.check'))
+            . '<span aria-hidden="true"> →</span></button></form>'
+            . '<p class="hero-zone-note" id="vcs-zone-note" hidden></p>'
+            . '<div class="hero-check" id="vcs-check" role="status" aria-live="polite" hidden></div>'
+            . $checkDataTag . $checkScript;
+
+    return '<section class="hero registry-hero"><div class="container registry-hero-grid">'
+        . '<div class="registry-intro"><p class="registry-eyeline">' . h(t('public.kicker'))
+        . '<span aria-hidden="true"> / </span><span class="mono">' . h($siteTitle) . '</span></p>'
+        . '<h1>' . h(t('public.title')) . '</h1><p class="lede">' . $lede . '</p>'
+        . '<div class="registry-quick"><a href="#suffixes">' . h(t('public.suffixes')) . '</a>'
+        . '<a href="' . h(vcs_url('whois.php')) . '">' . h(t('whois.heading')) . '</a></div>'
+        . '</div><section class="registry-finder" aria-labelledby="registry-finder-title">'
+        . '<h2 id="registry-finder-title">' . h(t('public.find')) . '</h2>' . $finder . '</section>'
+        . '<div class="registry-rail"><dl class="registry-metrics"><div><dt>' . h(t('index.active_names'))
+        . '</dt><dd>' . ($domainCount === null ? '—' : h(number_format($domainCount)))
+        . '</dd></div><div><dt>' . h(t('public.open')) . '</dt><dd>' . h(number_format(count($zoneNames)))
+        . '</dd></div></dl><div class="registry-partner">' . vcs_ai_service_badge() . '</div></div>'
         . '</div></section>' . "\n";
 }
 
@@ -688,110 +642,44 @@ function vcs_hero(string $siteTitle, int $domainCount, array $zones): string
  * 4. Feature cards                                                    *
  * ------------------------------------------------------------------ */
 
-/** "Why freedns.my": three cards - free names, a DNS panel of one's own, and cloud servers. */
+/** Public tools have ordinary destinations and remain available before sign-in. */
 function vcs_features(): string
 {
-    $zh = vcs_zh();
-
     $cards = [
-        [
-            'icon'  => 'shield',
-            'title' => $zh ? '免费，没有隐藏条件' : 'Free, with no catch',
-            'body'  => $zh
-                ? '没有付费版，没有试用倒计时，也不会在某个早晨弹出续费账单。按公开的规则使用，名字会一直属于你。'
-                : 'No paid tier, no trial countdown, no renewal bill one morning. Follow the documented rules and the name stays yours.',
-            'micro' => $zh ? '0 元 · 没有付费墙' : '$0 · no paywall',
-        ],
-        [
-            'icon'  => 'dns',
-            'title' => $zh ? '解析面板，自己说了算' : 'A DNS panel that is yours',
-            'body'  => $zh
-                ? 'A、AAAA、CNAME、TXT、MX、SRV、CAA 都在控制台维护，改了什么、什么时候发布，一眼就能看到，不必等客服回信。'
-                : 'A, AAAA, CNAME, TXT, MX, SRV and CAA are all edited in the console. You can see what changed and when it was published instead of waiting on a support queue.',
-            'micro' => $zh ? '多种记录类型 · 自己改' : 'record types, edited by you',
-        ],
-        [
-            'icon'  => 'dns',
-            'title' => $zh ? '云服务器与解析' : 'Cloud servers and DNS',
-            'body'  => $zh
-                ? '把 A 记录指向我们的云服务器，或你自己的 VPS、隧道和静态托管；解析记录随时自己改。'
-                : 'Point an A record at our cloud server, your own VPS, a tunnel or static hosting; the DNS panel is yours.',
-            'micro' => $zh ? '云服务器 · 自由解析' : 'cloud servers · your DNS',
-        ],
+        ['shield', 'public.tool_rules', 'public.rules_body', 'doc.php', 'doc.heading'],
+        ['dns', 'public.tool_dns', 'public.dns_body', 'doc.php#reference', 'public.docs'],
+        ['dns', 'public.tool_lookup', 'public.lookup_body', 'whois.php', 'whois.heading'],
     ];
-
-    $cardsHtml = '';
-    foreach ($cards as $card) {
-        $cardsHtml .= '<article class="feature">'
-            . '<div class="icon-tile">' . vcs_icon($card['icon']) . '</div>'
-            . '<h3>' . h($card['title']) . '</h3>'
-            . '<p>' . h($card['body']) . '</p>'
-            . '<div class="micro">' . h($card['micro']) . '</div>'
-            . '</article>';
+    $items = '';
+    foreach ($cards as [$icon, $title, $body, $destination, $label]) {
+        $items .= '<article class="feature"><div class="icon-tile" aria-hidden="true">' . vcs_icon($icon) . '</div>'
+            . '<h3>' . h(t($title)) . '</h3><p>' . h(t($body)) . '</p>'
+            . '<a class="micro" href="' . h(url($destination)) . '">' . h(t($label)) . '</a></article>';
     }
 
-    return '<section class="section" id="features"><div class="container">'
-        . '<div class="section-head">'
-        . '<span class="kicker">' . h($zh ? '为什么选择 freedns.my' : 'Why freedns.my') . '</span>'
-        . '<h2>' . h($zh ? '名字给你，管理它的工具也一起给你。' : 'The name is yours. So is the panel behind it.') . '</h2>'
-        . '<p>' . h($zh
-            ? '不少免费域名只给两条 NS 记录，剩下全靠自己。我们把控制台也做出来了：改解析、看状态、管域名，都在一个账号里。'
-            : 'Plenty of free registries hand you two name servers and wish you luck. We also give you the console: edit records, check status and look after your domains from one account.') . '</p>'
-        . '</div>'
-        . '<div class="features">' . $cardsHtml . '</div>'
-        . '</div></section>' . "\n";
+    return '<section class="section" id="features" aria-labelledby="registry-tools-title"><div class="container">'
+        . '<div class="section-head"><h2 id="registry-tools-title">' . h(t('public.tools_title')) . '</h2></div>'
+        . '<div class="features">' . $items . '</div></div></section>' . "\n";
 }
 
-/* ------------------------------------------------------------------ *
- * 5. How it works                                                     *
- * ------------------------------------------------------------------ */
-
-/** Three numbered steps: create an account, check a name and register it, let the records go live. */
+/** Explain account and DNS states without promising completion times or reserving a search result. */
 function vcs_steps(): string
 {
-    $zh = vcs_zh();
-
     $steps = [
-        [
-            'title' => $zh ? '创建账号' : 'Open an account',
-            'body'  => $zh
-                ? '一个能收信的邮箱就够。点一下验证邮件里的链接，账号就有了，全过程不花一分钱。'
-                : 'A mailbox that can receive mail is all it takes. Click the link in the verification mail and the account exists; nothing is charged at any point.',
-            'aside' => $zh ? '不到半分钟' : 'under half a minute',
-        ],
-        [
-            'title' => $zh ? '检查可用性并注册' : 'Check a name and register it',
-            'body'  => $zh
-                ? '挑后缀、填名字，系统会先告诉你它是否被占用。通过校验的名字提交后立即开通，解析记录马上就能发布。'
-                : 'Pick a suffix and a label; the check tells you whether the name is taken. Once it passes the checks the name is issued immediately and its records can go live right away.',
-            'aside' => $zh ? '状态随时可查' : 'status visible at any time',
-        ],
-        [
-            'title' => $zh ? '记录发布，即时生效' : 'Records go live',
-            'body'  => $zh
-                ? '在控制台添加 A、AAAA、CNAME、TXT 等记录，发布后按你设置的 TTL 生效；写错了随时再改。'
-                : 'Add A, AAAA, CNAME, TXT and other records in the console. Once published they resolve under the TTL you set, and a mistake can be changed again at any time.',
-            'aside' => $zh ? '按 TTL 生效' : 'within your TTL',
-        ],
+        ['public.step_signin', 'public.step_signin_body'],
+        ['public.step_pick', 'public.step_pick_body'],
+        ['public.step_publish', 'public.step_publish_body'],
     ];
-
-    $stepsHtml = '';
-    foreach ($steps as $index => $step) {
-        $stepsHtml .= '<div class="step">'
-            . '<span class="step-num">' . h(str_pad((string)($index + 1), 2, '0', STR_PAD_LEFT)) . '</span>'
-            . '<h3>' . h($step['title']) . '</h3>'
-            . '<p>' . h($step['body']) . '</p>'
-            . '<div class="aside">' . h($step['aside']) . '</div>'
-            . '</div>';
+    $items = '';
+    foreach ($steps as $index => [$title, $body]) {
+        $items .= '<li class="step"><span class="step-num" aria-hidden="true">'
+            . h(str_pad((string)($index + 1), 2, '0', STR_PAD_LEFT)) . '</span>'
+            . '<h3>' . h(t($title)) . '</h3><p>' . h(t($body)) . '</p></li>';
     }
 
-    return '<section class="section section--tight"><div class="container">'
-        . '<div class="section-head">'
-        . '<span class="kicker">' . h($zh ? '使用流程' : 'The flow') . '</span>'
-        . '<h2>' . h($zh ? '从一个想要的名字，到一条能访问的记录' : 'From a name you want to a record that answers') . '</h2>'
-        . '</div>'
-        . '<div class="steps">' . $stepsHtml . '</div>'
-        . '</div></section>' . "\n";
+    return '<section class="section section--tight" aria-labelledby="registry-steps-title"><div class="container">'
+        . '<div class="section-head"><h2 id="registry-steps-title">' . h(t('index.howto')) . '</h2></div>'
+        . '<ol class="steps registry-steps" role="list">' . $items . '</ol></div></section>' . "\n";
 }
 
 /* ------------------------------------------------------------------ *
@@ -1162,21 +1050,17 @@ function vcs_faq(int $limit = 6): string
  * 8. Call to action                                                   *
  * ------------------------------------------------------------------ */
 
-/** The blue closing band: one sentence and the registration button. */
+/** The closing action leads existing holders to their console, never back to registration. */
 function vcs_cta(): string
 {
-    $zh = vcs_zh();
+    $holder = current_user() !== null;
+    $registration = setting_bool('user_registration_open', true);
+    $path = $holder ? 'account/index.php' : ($registration ? 'account/register.php' : 'account/login.php');
+    $label = $holder ? 'public.console' : ($registration ? 'nav.register' : 'nav.signin');
 
-    return '<section class="cta-band"><div class="container"><div class="cta-inner">'
-        . '<div>'
-        . '<h2>' . h($zh ? '你的名字，可能还在等你。' : 'The name you want may still be free.') . '</h2>'
-        . '<p>' . h($zh
-            ? '注册一个账号只要一分钟，名字本身免费。如果它还在，就没什么可犹豫的了。'
-            : 'An account takes a minute and the name itself is free. If it is still available, there is nothing left to decide.') . '</p>'
-        . '</div>'
-        . '<a class="btn btn-primary" href="' . h(vcs_url('account/register.php')) . '">'
-        . vcs_t('免费注册', 'Create a free account') . vcs_icon('arrow')
-        . '</a>'
+    return '<section class="cta-band"><div class="container"><div class="cta-inner"><div>'
+        . '<h2>' . h(t('public.cta_title')) . '</h2><p>' . h(t('public.cta_body')) . '</p></div>'
+        . '<a class="btn btn-primary" href="' . h(url($path)) . '">' . h(t($label)) . vcs_icon('arrow') . '</a>'
         . '</div></div></section>' . "\n";
 }
 
@@ -1185,22 +1069,15 @@ function vcs_cta(): string
  * ------------------------------------------------------------------ */
 
 /**
- * Everything the home page body needs, in the register.vc.ci order: hero, features, steps, DNS band,
- * the suffix directory (the existing vc_directory() when it is loaded), the FAQ and the CTA.
+ * Compose the landing page: show the finder and explorable suffix directory first, then the guide,
+ * partner resources, FAQ and account action.
  *
- * The two numbers the hero shows are read here, guarded: an unreachable database makes the page say
- * zero rather than fail.
+ * Read live registry counts without treating an unavailable count as a confirmed zero.
  */
 function vcs_landing(string $siteTitle): string
 {
-    $domains = 0;
-    if (function_exists('db_value')) {
-        try {
-            $domains = (int)db_value("SELECT COUNT(*) FROM domains WHERE status = 'active'", [], 0);
-        } catch (Throwable $e) {
-            $domains = 0;
-        }
-    }
+    $counts = registry_active_counts();
+    $domains = $counts === null ? null : array_sum($counts);
 
     $zones = [];
     if (function_exists('zone_list')) {
@@ -1215,12 +1092,6 @@ function vcs_landing(string $siteTitle): string
     }
 
     $out  = vcs_hero($siteTitle, $domains, $zones) . "\n";
-    // Keep the PSL clarification directly above the "why freeDNS.my" block.
-    $out .= vcs_psl_notice() . "\n";
-    $out .= vcs_features() . "\n";
-    $out .= vcs_steps() . "\n";
-    $out .= vcs_dns_band() . "\n";
-
     // The suffix directory already exists in inc/views.php; reuse it rather than keeping two lists.
     if (function_exists('vc_directory')) {
         try {
@@ -1229,6 +1100,12 @@ function vcs_landing(string $siteTitle): string
             // a broken directory must not take the whole home page down
         }
     }
+
+    // Keep the PSL clarification ahead of the registry tools.
+    $out .= vcs_psl_notice() . "\n";
+    $out .= vcs_features() . "\n";
+    $out .= vcs_steps() . "\n";
+    $out .= vcs_dns_band() . "\n";
 
     $out .= vcs_partner_dnshe() . "\n";
     // Eight cards for other registries, under the DNSHE band. The full list lives on /partners.php.
@@ -1280,6 +1157,10 @@ function vcs_footer(string $siteTitle): string
         ['href' => vcs_url('about.php'), 'zh' => '关于我们', 'en' => 'About us'],
         ['href' => 'https://dnshe.com', 'zh' => 'DNSHE（新加坡公益平台）', 'en' => 'DNSHE (Singapore public-interest platform)', 'external' => true],
     ];
+
+    if (function_exists('chat_enabled') && chat_enabled()) {
+        $community[] = ['href' => vcs_url('chat.php'), 'zh' => t('nav.chat'), 'en' => t('nav.chat')];
+    }
 
     $column = static function (string $heading, array $links) use ($zh, $contact): string {
         $out = '<div class="footer-col"><h4>' . h($heading) . '</h4><ul>';
@@ -1333,89 +1214,51 @@ function vcs_footer(string $siteTitle): string
  * 11. Auth layout (login, register, forgot, reset, verify)            *
  * ------------------------------------------------------------------ */
 
-/**
- * Opening half of the auth-card layout: .auth-wrap with a one-line .auth-top (logo and a single link)
- * and .auth-main > .auth-card with the optional step line, the H1 and the subtitle.
- *
- * No <!doctype>, <head> or <body>: the normal page_header() still prints the document, which keeps the
- * flash messages, the meta tags and the page title exactly as they are. Print the form after this and
- * call vcs_auth_close() afterwards.
- *
- * @param string $kicker optional line above the H1 (e.g. "01 Account · 02 Claim a name"); escaped as text
- */
+/** The access shell is rendered by PHP for all five account-entry pages. */
 function vcs_auth_open(string $title, string $subtitle = '', string $kicker = ''): string
 {
-    $zh     = vcs_zh();
-    $year   = date('Y');
-    $titleS = vcs_site_title();
-    $merchantHost = function_exists('fd_merchant_host') && fd_merchant_host();
-
-    $point = static function (string $text): string {
-        return '<li>' . vcs_icon('check') . '<span>' . h($text) . '</span></li>';
-    };
-    $points = $merchantHost
-        ? ($zh
-            ? $point('无限域名，无限配额') . $point('域名永久有效') . $point('开放平台应用自动通过') . $point('API 5000 次/分钟，可调')
-            : $point('Unlimited domains and quota') . $point('Permanent names') . $point('Open-platform apps approved automatically') . $point('5,000 API requests/minute, configurable'))
-        : ($zh
-            ? $point('免费注册，续期免费') . $point('开通即生效，解析自己改') . $point('API、DDNS 同一个控制台')
-            : $point('Free to register, free to renew') . $point('Live at once, records you control') . $point('API and DDNS in one console'));
-
-    $out = '<div class="auth-split">'
-        . '<aside class="auth-visual">'
-        . '<div class="auth-visual-top">' . vcs_logo($titleS) . '</div>'
-        . '<div class="auth-visual-body">'
-        . '<span class="auth-eyebrow">' . h($merchantHost
-            ? ($zh ? 'freedns.my · 商户中心' : 'freedns.my · merchant console')
-            : ($zh ? '免费二级域名 · 注册局' : 'Free subdomains · a registry')) . '</span>'
-        . '<h2 class="auth-slogan">'
-        . ($merchantHost
-            ? ($zh ? '商户专用，<br>一个更简单的控制台。' : 'A console of its own,<br>built for your business.')
-            : ($zh ? '给你的项目，<br>一个真正属于它的名字。' : 'A name of your own,<br>for everything you build.'))
-        . '</h2>'
-        . '<p class="auth-slogan-sub">' . h($merchantHost
-            ? ($zh ? '无限域名、永久有效、开放平台应用自动通过，API 限速按账号设置。' : 'Unlimited domains, permanent names, auto-approved open-platform apps and a per-account API allowance.')
-            : ($zh ? '免费域名、自己的解析面板和云服务器，全在一个账号里。' : 'Free names, a DNS panel you control, and cloud servers - all in one account.')) . '</p>'
-        . '<ul class="auth-points">' . $points . '</ul>'
-        . '</div>'
-        . '<div class="auth-visual-foot">&copy; ' . h($year) . ' ' . h($titleS)
-        . ' &middot; ' . h($merchantHost
-            ? ($zh ? 'dash.freedns.my 商户中心' : 'dash.freedns.my merchant console')
-            : ($zh ? '独立运营的免费二级域名注册局' : 'an independent free subdomain registry')) . '</div>'
-        . '</aside>'
+    $site = vcs_site_title();
+    $merchant = function_exists('fd_merchant_host') && fd_merchant_host();
+    $context = t($merchant ? 'authflow.merchant' : 'authflow.workspace');
+    $out = '<div class="auth-split af-shell"><aside class="auth-visual">'
+        . '<div class="auth-visual-top">' . vcs_logo($site) . '</div>'
+        . '<div class="auth-visual-body"><span class="auth-eyebrow">' . h($context) . '</span>'
+        . '<h2 class="auth-slogan">' . h(t($merchant ? 'authflow.merchant_title' : 'authflow.slogan')) . '</h2>'
+        . '<p class="auth-slogan-sub">' . h(t($merchant ? 'authflow.merchant_intro' : 'authflow.workspace_intro')) . '</p>'
+        . '<div class="af-map" aria-hidden="true"><span class="af-map-root">.</span>'
+        . '<span class="af-map-node">example</span><span class="af-map-leaf">www</span>'
+        . '<span class="af-map-leaf">mail</span><span class="af-map-leaf">api</span></div></div>'
+        . '<div class="auth-visual-foot">&copy; ' . h(date('Y')) . ' ' . h($site) . '</div></aside>'
         . '<main class="auth-panel"><div class="auth-panel-inner"><div class="auth-card">'
-        . '<div class="auth-brand-mobile">' . vcs_logo($titleS) . '</div>';
+        . '<div class="auth-brand-mobile">' . vcs_logo($site) . '</div>'
+        . '<div class="af-context">' . vcs_icon('shield') . h($kicker !== '' ? $kicker : $context) . '</div>'
+        . '<h1>' . h($title) . '</h1>';
 
-    if (trim($kicker) !== '') {
-        $out .= '<div class="auth-steps">' . h($kicker) . '</div>';
-    }
-    $out .= '<h1>' . h($title) . '</h1>';
-    if (trim($subtitle) !== '') {
-        $out .= '<p class="sub">' . h($subtitle) . '</p>';
-    }
-
-    return $out;
+    return $out . ($subtitle !== '' ? '<p class="sub">' . h($subtitle) . '</p>' : '');
 }
 
-/**
- * Closing half of the auth layout: ends the card, the right-hand column and the split grid, and prints
- * the one small line under the card that points back to the home page and the documentation.
- */
 function vcs_auth_close(): string
 {
-    if (function_exists('fd_merchant_host') && fd_merchant_host()) {
-        return '</div>'
-            . '<p class="auth-foot">'
-            . '<a href="' . h(fd_main_site_url()) . '">' . vcs_t('返回 freedns.my 主站', 'Back to freedns.my') . '</a>'
-            . ' &middot; <a href="' . h(fd_main_site_url('account/login.php')) . '">' . vcs_t('普通用户登录', 'Normal sign-in') . '</a>'
-            . '</p></div></main></div>';
+    $merchant = function_exists('fd_merchant_host') && fd_merchant_host();
+    $out = '</div><footer class="af-foot"><a href="' . h($merchant ? fd_main_site_url() : vcs_url('index.php')) . '">'
+        . h(t('nav.home')) . '</a><a href="' . h($merchant ? fd_main_site_url('account/login.php') : vcs_url('doc.php')) . '">'
+        . h(t($merchant ? 'authflow.main_login' : 'nav.doc')) . '</a>';
+    if (!$merchant && function_exists('chat_enabled') && chat_enabled()) {
+        $out .= '<a href="' . h(vcs_url('chat.php')) . '">' . h(t('chat.heading')) . '</a>';
+    }
+    // Language links may carry the page name and a harmless view flag, never a mail token or a return URL.
+    $page = basename((string)($_SERVER['SCRIPT_NAME'] ?? ''));
+    if (in_array($page, ['login.php', 'register.php', 'forgot.php'], true)) {
+        $path = 'account/' . $page . ($page === 'login.php' && ($_GET['resend'] ?? '') === '1' ? '?resend=1' : '');
+        $out .= '<details class="af-languages"><summary>' . h(lang_label(lang())) . '</summary><ul>';
+        foreach (fd_languages() as $code => $definition) {
+            $out .= '<li><a href="' . h(lang_url($code, $path)) . '" hreflang="' . h($code) . '" lang="' . h($code)
+                . '"' . ($code === lang() ? ' aria-current="true"' : '') . '>' . h(lang_label($code)) . '</a></li>';
+        }
+        $out .= '</ul></details>';
     }
 
-    return '</div>'
-        . '<p class="auth-foot">'
-        . '<a href="' . h(vcs_url('index.php')) . '">' . vcs_t('返回首页', 'Back to the home page') . '</a>'
-        . ' &middot; <a href="' . h(vcs_url('doc.php')) . '">' . vcs_t('说明文件', 'Documentation') . '</a>'
-        . '</p></div></main></div>';
+    return $out . '</footer></div></main></div>';
 }
 
 /* ------------------------------------------------------------------ *

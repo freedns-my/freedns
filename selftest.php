@@ -238,7 +238,7 @@ $columnFixes = [
     'records.proxied'                 => 'ALTER TABLE records ADD COLUMN proxied TINYINT(1) NOT NULL DEFAULT 0 AFTER ttl;',
     'domains.zone'                    => "ALTER TABLE domains ADD COLUMN zone VARCHAR(190) NOT NULL DEFAULT '' AFTER label;",
     'change_requests.pending_domain'  => 'ALTER TABLE change_requests ADD COLUMN pending_domain INT UNSIGNED '
-        . "GENERATED ALWAYS AS (IF(status = 'pending', domain_id, NULL)) STORED, "
+        . "GENERATED ALWAYS AS (IF(status = 'pending', domain_id, NULL)) VIRTUAL, "
         . 'ADD UNIQUE KEY uniq_change_pending (pending_domain);',
 ];
 

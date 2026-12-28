@@ -280,26 +280,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$admins = db_all('SELECT * FROM admins ORDER BY id ASC');
+// The directory does not need password hashes, recovery or 2FA secrets. Older installs may
+// not yet have the optional e-mail, reviewer-scope or entry-key fields.
+$available = array_column(db_all('SHOW COLUMNS FROM admins'), 'Field');
+$columns = array_intersect(['id', 'username', 'email', 'is_owner', 'zones', 'gate_slug', 'created_at',
+    'last_login_at', 'last_login_ip'], $available);
+$columns[] = in_array('gate_pass', $available, true)
+    ? "(gate_pass IS NOT NULL AND gate_pass <> '') AS has_entry_pass" : '0 AS has_entry_pass';
+$admins = db_all('SELECT ' . implode(', ', $columns) . ' FROM admins ORDER BY id ASC');
 
 page_header('Administrators');
 ?>
-<p>
-An <strong>owner</strong> account may do everything: settings, announcement, suffixes, reserved names,
-mail, Cloudflare, rate limits, user accounts, administrators, audit log and export.
-A <strong>reviewer</strong> account may only decide new requests and record changes for the
-<strong>suffixes assigned to it</strong>, read those names, and suspend or delete them - everything else
-answers 403 and is hidden from its navigation. Every account can change its own password. Actions are
-recorded in the audit log.
-</p>
-<p>
-Each account can also get its <strong>own entry key</strong>: its own secret address parameter and its own
-pass phrase, independent of the master entry in <em>Settings &rarr; Admin entry</em>. Hand the address over
-together with the pass phrase; that entry signs in <strong>that account only</strong>, so a reviewer never
-has to know the master entry, and a leaked reviewer key does not open the owner's door. Only an owner can
-create, replace or remove these keys here; the account itself never sees its slug in the console.
-</p>
-
+<p class="adw-intro">Manage operator accounts. Owners have full access; reviewers work only with their assigned suffixes.</p>
+<nav class="adw-anchor-nav" aria-label="<?= h(is_zh() ? '账户工具' : 'Account tools') ?>">
+  <a href="#operators">Operator accounts</a><a href="#operator-new">Add an administrator</a><a href="#operator-password">Change your own password</a></nav>
 <?= error_list($errors) ?>
 
 <?php if (!admin_zones_ready() || !admin_gate_columns_ready()): ?>
@@ -326,16 +320,19 @@ create, replace or remove these keys here; the account itself never sees its slu
 </div>
 <?php endif; ?>
 
-<table>
-  <tr><th>ID</th><th>User name</th><th>E-mail</th><th>Owner</th><th>Suffixes (reviewer)</th><th>Created</th>
-      <th>Last sign-in</th><th>Own entry key (address + pass phrase)</th><th></th></tr>
-  <?php foreach ($admins as $row): ?>
-  <tr>
-    <td><?= (int)$row['id'] ?></td>
-    <td><?= h((string)$row['username']) ?><?= (int)$row['id'] === (int)$admin['id'] ? ' <span class="pill">you</span>' : '' ?></td>
-    <td><?= h((string)($row['email'] ?? '')) ?></td>
-    <td><?= (int)$row['is_owner'] === 1 ? 'yes' : 'no' ?></td>
-    <td>
+<section class="adw-panel" aria-labelledby="operators"><div class="adw-heading"><h2 id="operators">Operator accounts</h2>
+<span class="adw-note"><span>Total</span>: <?= number_format(count($admins)) ?></span></div>
+<ul class="adw-operators">
+<?php foreach ($admins as $row): ?>
+<li><div class="adw-heading"><div><strong><?= admin_literal((string)$row['username']) ?></strong>
+  <?php if ((int)$row['id'] === (int)$admin['id']): ?><span class="adw-status">You</span><?php endif; ?>
+  <span class="adw-secondary">#<?= (int)$row['id'] ?> · <?= h(admin_zh_text((int)$row['is_owner'] === 1 ? 'Owner' : 'Reviewer')) ?></span></div>
+<?php if (!empty($row['email'])): ?><span><?= h((string)$row['email']) ?></span><?php endif; ?></div>
+<dl class="adw-facts"><div><dt>Created</dt><dd><?= h(format_date((string)$row['created_at'])) ?></dd></div>
+<div><dt>Last sign-in</dt><dd><?= h(format_date((string)($row['last_login_at'] ?? ''))) ?>
+  <span class="adw-secondary"><?= h((string)($row['last_login_ip'] ?? '')) ?></span></dd></div></dl>
+<details class="adw-row-tools"><summary>Access and entry settings</summary>
+<div class="adw-operator-settings"><section><h3>Assigned suffixes</h3>
       <?php if ((int)$row['is_owner'] === 1): ?>
       <span class="small">everything</span>
       <?php else: ?>
@@ -357,11 +354,7 @@ create, replace or remove these keys here; the account itself never sees its slu
         <input type="submit" value="Save">
       </form>
       <?php endif; ?>
-    </td>
-    <td><?= h(format_date((string)$row['created_at'])) ?></td>
-    <td><?= h(format_date((string)($row['last_login_at'] ?? ''))) ?><br>
-        <span class="small"><?= h((string)($row['last_login_ip'] ?? '')) ?></span></td>
-    <td>
+    </section><section><h3>Own entry key</h3>
       <?php if ((int)$row['is_owner'] === 1): ?>
       <span class="small">uses the master entry</span>
       <?php elseif (!admin_gate_columns_ready()): ?>
@@ -380,7 +373,7 @@ create, replace or remove these keys here; the account itself never sees its slu
       <span class="small">own entry address:</span>
       <pre class="wrap code-block"><?= h($entry) ?></pre>
       <span class="small">
-        pass phrase: <?= admin_entry_has_pass($row)
+        pass phrase: <?= !empty($row['has_entry_pass'])
             ? '<span class="ok">set</span>'
             : '<span class="err">none yet - the address alone opens the sign-in form</span>' ?>
       </span>
@@ -407,9 +400,10 @@ create, replace or remove these keys here; the account itself never sees its slu
       </form>
       <?php endif; ?>
       <?php endif; ?>
-    </td>
-    <td class="actions">
+    </section></div></details>
       <?php if (is_owner() && (int)$row['id'] !== (int)$admin['id']): ?>
+      <details class="adw-row-tools"><summary>Change role or remove account</summary>
+      <p class="adw-note">Changing the role changes access immediately. Removing this account does not remove its audit entries.</p>
       <form class="inline" method="post" action="admins.php">
         <?= csrf_field() ?>
         <input type="hidden" name="action" value="toggle_owner">
@@ -422,14 +416,11 @@ create, replace or remove these keys here; the account itself never sees its slu
         <input type="hidden" name="id" value="<?= (int)$row['id'] ?>">
         <input type="submit" value="Remove">
       </form>
-      <?php endif; ?>
-    </td>
-  </tr>
-  <?php endforeach; ?>
-</table>
+      </details><?php endif; ?>
+</li><?php endforeach; ?></ul></section>
 
 <?php if (is_owner()): ?>
-<h2>Add an administrator</h2>
+<section class="adw-panel adw-settings"><h2 id="operator-new">Add an administrator</h2>
 <form method="post" action="admins.php">
   <?= csrf_field() ?>
   <input type="hidden" name="action" value="add">
@@ -460,10 +451,10 @@ create, replace or remove these keys here; the account itself never sees its slu
   needs at least one.</p>
   <?php endif; ?>
   <p><input type="submit" value="Create administrator"></p>
-</form>
+</form></section>
 <?php endif; ?>
 
-<h2>Change your own password</h2>
+<section class="adw-panel adw-settings"><h2 id="operator-password">Change your own password</h2>
 <form method="post" action="admins.php">
   <?= csrf_field() ?>
   <input type="hidden" name="action" value="password">
@@ -474,6 +465,6 @@ create, replace or remove these keys here; the account itself never sees its slu
   <label for="new_password2">Repeat new password</label>
   <input type="password" id="new_password2" name="password2" autocomplete="new-password">
   <p><input type="submit" value="Change password"></p>
-</form>
+</form></section>
 <?php
 page_footer();

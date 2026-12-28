@@ -13,6 +13,7 @@ declare(strict_types=1);
  */
 
 require dirname(__DIR__) . '/inc/bootstrap.php';
+user_provider_callback_headers();
 
 $action = strtolower(trim((string)($_GET['action'] ?? '')));
 
@@ -107,7 +108,7 @@ if (!github_age_ok((array)$profile['data'])) {
         : 'This GitHub account was created on ' . ($created !== '' ? $created : 'an unknown date')
             . ' and is younger than ' . github_min_age_years() . ' years, so it cannot be linked or used to sign in.',
         'error');
-    redirect(current_user() === null ? 'login.php' : 'account/connections.php');
+    redirect(url(current_user() === null ? 'account/login.php' : 'account/connections.php'));
 }
 
 $githubId = (string)($profile['data']['id'] ?? '');
@@ -199,9 +200,10 @@ if ($user === null) {
     }
     $user = $created['user'];
     github_store_user_token((int)$user['id'], $githubToken);
+    $after = github_return_target();
     user_sign_in($user);
     flash(t('account.github_welcome', $login, (string)$user['username']), 'ok');
-    redirect(github_return_target());
+    redirect(user_provider_login_return($after));
 }
 
 /* Suspended accounts may sign in to read the console and the red notice; their changes are frozen
@@ -213,6 +215,7 @@ if (!in_array((string)$user['status'], ['active', 'suspended'], true)) {
 }
 
 github_store_user_token((int)$user['id'], $githubToken);
+$after = github_return_target();
 user_sign_in($user);
 flash(t('account.github_signed_in', (string)$user['username']), 'ok');
-redirect(github_return_target());
+redirect(user_provider_login_return($after));

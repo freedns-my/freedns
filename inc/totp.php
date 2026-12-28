@@ -126,21 +126,50 @@ function totp_user_on(array $user): bool
     return totp_user_secret($user) !== '' && trim((string)($user['totp_at'] ?? '')) !== '';
 }
 
-function totp_user_enable(int $userId, string $secret): void
+function totp_user_enable(int $userId, string $secret): bool
 {
-    db_query('UPDATE users SET totp_secret = ?, totp_at = NOW() WHERE id = ?', [$secret, $userId]);
+    $changed = db_query("UPDATE users SET totp_secret = ?, totp_at = NOW() WHERE id = ?
+        AND (totp_secret IS NULL OR totp_secret = '' OR totp_at IS NULL) AND status <> 'suspended'",
+        [$secret, $userId]);
+    if ($changed->rowCount() !== 1) {
+        return false;
+    }
     log_action('totp_enabled', 'user', $userId, 'Two-factor authentication switched on');
     unset($GLOBALS['FD_CURRENT_USER']);
+    return true;
 }
 
-function totp_user_disable(int $userId): void
+function totp_user_disable(int $userId, ?string $expectedSecret = null): bool
 {
-    db_query('UPDATE users SET totp_secret = NULL, totp_at = NULL WHERE id = ?', [$userId]);
+    $pdo = db();
+    try {
+        $hasRecovery = function_exists('totp_recovery_ready') && totp_recovery_ready();
+        $pdo->beginTransaction();
+        $params = [$userId];
+        $expected = '';
+        if ($expectedSecret !== null) {
+            $expected = ' AND BINARY totp_secret = ?';
+            $params[] = $expectedSecret;
+        }
+        $changed = db_query("UPDATE users SET totp_secret = NULL, totp_at = NULL
+            WHERE id = ? AND status <> 'suspended' AND totp_at IS NOT NULL$expected", $params);
+        if ($changed->rowCount() !== 1) {
+            $pdo->rollBack();
+            return false;
+        }
+        if ($hasRecovery) {
+            db_query('DELETE FROM totp_recovery_codes WHERE user_id = ?', [$userId]);
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        return false;
+    }
     log_action('totp_disabled', 'user', $userId, 'Two-factor authentication switched off');
     unset($GLOBALS['FD_CURRENT_USER']);
-    if (function_exists('totp_recovery_clear')) {
-        totp_recovery_clear($userId);
-    }
+    return true;
 }
 
 /* ------------------------------------------------------------------ *
@@ -207,6 +236,18 @@ function totp_session_passed(string $kind, int $id): bool
     return (int)($_SESSION['fd_totp_done_' . $kind] ?? 0) === $id;
 }
 
+/** A bounded attempt window per pending identity and address, separate from password entry. */
+function totp_attempt_key(string $kind, int $id): string
+{
+    return portal_key('second-factor-' . $kind, $id . '|' . client_ip());
+}
+
+function totp_may_attempt(string $key): bool
+{
+    return (int)db_value('SELECT COUNT(*) FROM login_attempts
+        WHERE username = ? AND success = 0 AND created_at > ?', [$key, login_window_cutoff()], 0) < 5;
+}
+
 /** The account that is waiting for its code, or null. */
 function totp_pending_user(): ?array
 {
@@ -214,7 +255,8 @@ function totp_pending_user(): ?array
         return null;
     }
 
-    return db_one('SELECT * FROM users WHERE id = ?', [totp_pending_id()]);
+    $user = current_user();
+    return $user !== null && (int)$user['id'] === totp_pending_id() && totp_user_on($user) ? $user : null;
 }
 
 function totp_pending_admin(): ?array
@@ -223,7 +265,8 @@ function totp_pending_admin(): ?array
         return null;
     }
 
-    return db_one('SELECT * FROM admins WHERE id = ?', [totp_pending_id()]);
+    $admin = current_admin();
+    return $admin !== null && (int)$admin['id'] === totp_pending_id() && totp_admin_on($admin) ? $admin : null;
 }
 
 /**

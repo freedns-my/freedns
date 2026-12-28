@@ -16,6 +16,7 @@ declare(strict_types=1);
  */
 
 require dirname(__DIR__) . '/inc/bootstrap.php';
+user_provider_callback_headers();
 
 fd_start_session();
 
@@ -110,7 +111,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
                             log_action('vcci_migrate_failed', 'user', (int)$login['user']['id'], $e->getMessage());
                         }
                     }
-                    redirect(url('account/index.php'));
+                    redirect(user_provider_login_return(url('account/index.php')));
                 }
                 $error = (string)($login['error'] ?? 'Unknown error.');
             }

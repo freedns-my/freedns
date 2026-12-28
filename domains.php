@@ -7,12 +7,15 @@ declare(strict_types=1);
 
 require __DIR__ . '/inc/bootstrap.php';
 
-$zones    = zone_list();
-$q        = trim((string)($_GET['q'] ?? ''));
-$zoneName = strtolower(trim((string)($_GET['zone'] ?? '')));
-$letter   = strtoupper(trim((string)($_GET['letter'] ?? 'ALL')));
-$page     = max(1, (int)($_GET['page'] ?? 1));
-$perPage  = max(20, min(1000, (int)setting('listing_page_size', '200')));
+$zones = zone_list();
+$q = registry_query_text('q', 80);
+$zoneName = strtolower(registry_query_text('zone', 190));
+$letter = strtoupper(registry_query_text('letter', 3));
+if ($letter !== '0-9' && !preg_match('/^[A-Z]$/D', $letter)) {
+    $letter = 'ALL';
+}
+$page = max(1, (int)registry_query_text('page', 10));
+$perPage = max(20, min(1000, (int)setting('listing_page_size', '200')));
 
 $where  = ["status = 'active'"];
 $params = [];
@@ -46,17 +49,26 @@ $rows = db_all(
     $params
 );
 
+// Fetch the page in two queries, not one per name. Only keep the four displayed records
+// per domain in PHP's preview array (PDO can still buffer rows on the database connection).
 $recordsByDomain = [];
+$recordCounts = [];
 if ($rows !== []) {
-    $ids          = array_map(static fn($r) => (int)$r['id'], $rows);
+    $ids = array_column($rows, 'id');
     $placeholders = implode(',', array_fill(0, count($ids), '?'));
-    foreach (db_all(
+    $records = db_query(
         'SELECT domain_id, sub, type, value FROM records WHERE domain_id IN (' . $placeholders . ')
-         ORDER BY domain_id ASC, sub ASC, type ASC, position ASC',
+         ORDER BY domain_id ASC, sub ASC, type ASC, position ASC, id ASC',
         $ids
-    ) as $record) {
-        $recordsByDomain[(int)$record['domain_id']][] = $record;
+    );
+    while ($record = $records->fetch()) {
+        $id = (int)$record['domain_id'];
+        $recordCounts[$id] = ($recordCounts[$id] ?? 0) + 1;
+        if ($recordCounts[$id] <= 4) {
+            $recordsByDomain[$id][] = $record;
+        }
     }
+    $records->closeCursor();
 }
 
 /** Compact "www A 203.0.113.7" style summary of a record; addresses are partially hidden. */
@@ -71,102 +83,140 @@ $summarise = static function (array $record): string {
         . $type . ' ' . $value;
 };
 
-$whereText  = $zoneName === '' ? t('list.where_all') : t('list.where_zone', h($zoneName));
-$filterText = ($q === '' && ($letter === 'ALL' || $letter === '')) ? '' : t('list.filtered');
+$whereText = $zoneName === '' ? t('list.where_all') : t('list.where_zone', h($zoneName));
+$active = $q !== '' || $zoneName !== '' || $letter !== 'ALL';
+$filterText = $q !== '' || $letter !== 'ALL' ? t('list.filtered') : '';
+$base = array_filter(['q' => $q, 'zone' => $zoneName, 'letter' => $letter === 'ALL' ? '' : $letter],
+    static fn(string $value): bool => $value !== '');
+$urlFor = static function (array $changes) use ($base): string {
+    $query = array_filter(array_replace($base, $changes), static fn($value): bool => $value !== '');
+    return url('domains.php') . ($query ? '?' . http_build_query($query) : '');
+};
+$pagination = static function () use ($pager, $urlFor): string {
+    if ($pager['pages'] < 2) {
+        return '';
+    }
+    $page = $pager['page'];
+    return '<nav class="registry-pager" aria-label="' . h(t('public.page', $page, $pager['pages'])) . '">'
+        . ($page > 1 ? '<a rel="prev" href="' . h($urlFor(['page' => $page - 1]))
+            . '">' . h(t('public.previous')) . '</a>' : '')
+        . '<span>' . h(t('public.page', $page, $pager['pages'])) . '</span>'
+        . ($page < $pager['pages'] ? '<a rel="next" href="' . h($urlFor(['page' => $page + 1]))
+            . '">' . h(t('public.next')) . '</a>' : '')
+        . '</nav>';
+};
 
 page_header(t('list.heading'));
-
 ?>
+<div class="registry-list">
+    <nav class="registry-tools" aria-label="<?= h(t('public.domains')) ?>">
+        <a href="<?= h(url('names.php')) ?>"><?= h(t('public.submit_names')) ?></a>
+        <a href="<?= h(url('domains.php')) ?>" aria-current="page"><?= h(t('index.active_names')) ?></a>
+        <a href="<?= h(url('account/index.php')) ?>"><?= h(t('public.my_names')) ?></a>
+        <a href="<?= h(url('whois.php')) ?>"><?= h(t('nav.whois')) ?></a>
+        <a href="<?= h(url('abuse.php')) ?>"><?= h(t('public.report')) ?></a>
+    </nav>
 
-<?php /* Sub-pages of the Domains entry: the five-item menu keeps them one level down. */ ?>
-<p class="small">
-  <a href="<?= h(url('names.php')) ?>"><?= h(function_exists('lang') && is_zh() ? '提交域名（列表）' : 'Submit names') ?></a>
-  &middot; <strong><?= h(function_exists('lang') && is_zh() ? '生效中的域名' : 'Active names') ?></strong>
-  &middot; <a href="<?= h(url('account/index.php')) ?>"><?= h(function_exists('lang') && is_zh() ? '我的域名与状态' : 'My names and their status') ?></a>
-  &middot; <a href="<?= h(url('whois.php')) ?>">WHOIS</a>
-  &middot; <a href="<?= h(url('abuse.php')) ?>"><?= h(function_exists('lang') && is_zh() ? '举报' : 'Report') ?></a>
-</p>
-<p>
-<?= $total === 1
-    ? t('list.count_one', $whereText, $filterText)
-    : t('list.count_many', number_format($total), $whereText, $filterText) ?>
-<?= h(t('list.also')) ?>
-</p>
+    <section class="registry-panel" aria-labelledby="registry-filter-title">
+        <h2 id="registry-filter-title"><?= h(t('list.search')) ?></h2>
+        <form class="registry-search-grid" method="get" action="<?= h(url('domains.php')) ?>">
+            <div><label for="q"><?= h(t('list.col_name')) ?></label>
+                <input type="search" id="q" name="q" value="<?= h($q) ?>" maxlength="80"
+                       autocapitalize="none" spellcheck="false"></div>
+            <?php if (count($zones) > 1): ?>
+                <div><label for="zone"><?= h(t('list.zone')) ?></label>
+                    <select id="zone" name="zone">
+                        <option value=""><?= h(t('list.all_zones')) ?></option>
+                        <?php foreach ($zones as $zone): ?>
+                            <option value="<?= h($zone['name']) ?>"<?= $zoneName === strtolower($zone['name']) ? ' selected' : '' ?>>
+                                <?= h($zone['name']) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select></div>
+            <?php elseif ($zoneName !== ''): ?>
+                <input type="hidden" name="zone" value="<?= h($zoneName) ?>">
+            <?php endif; ?>
+            <?php if ($letter !== 'ALL'): ?><input type="hidden" name="letter" value="<?= h($letter) ?>"><?php endif; ?>
+            <button class="btn btn-primary" type="submit"><?= h(t('list.search_btn')) ?></button>
+        </form>
+        <details class="registry-alphabet"<?= $letter !== 'ALL' ? ' open' : '' ?>>
+            <summary><?= h(t('public.alpha')) ?><?= $letter !== 'ALL' ? ': ' . h($letter) : '' ?></summary>
+            <div>
+                <?php foreach (array_merge(['ALL', '0-9'], range('A', 'Z')) as $choice): ?>
+                    <a href="<?= h($urlFor(['letter' => $choice === 'ALL' ? '' : $choice])) ?>"
+                       <?= $letter === $choice ? ' aria-current="true"' : '' ?>>
+                        <?= h($choice === 'ALL' ? t('public.all') : $choice) ?>
+                    </a>
+                <?php endforeach; ?>
+            </div>
+        </details>
+    </section>
 
-<form method="get" action="<?= h(url('domains.php')) ?>">
-<label for="q"><?= h(t('list.search')) ?></label>
-<input type="text" id="q" name="q" value="<?= h($q) ?>" maxlength="80">
-
-<?php if (count($zones) > 1): ?>
-<label for="zone"><?= h(t('list.zone')) ?></label>
-<select id="zone" name="zone">
-  <option value=""><?= h(t('list.all_zones')) ?></option>
-  <?php foreach ($zones as $zone): ?>
-  <option value="<?= h((string)$zone['name']) ?>"<?= $zoneName === strtolower((string)$zone['name']) ? ' selected' : '' ?>>
-    <?= h((string)$zone['name']) ?>
-  </option>
-  <?php endforeach; ?>
-</select>
-<?php endif; ?>
-
-<input type="hidden" name="letter" value="<?= h($letter) ?>">
-<input type="submit" value="<?= h(t('list.search_btn')) ?>">
-<?php if ($q !== '' || $zoneName !== ''): ?>
-<a href="<?= h(url('domains.php')) ?>"><?= h(t('list.reset')) ?></a>
-<?php endif; ?>
-</form>
-
-<?php
-$letters = array_merge(['0-9'], range('A', 'Z'));
-$base    = ['q' => $q, 'zone' => $zoneName];
-$links   = ['<a href="?' . h(http_build_query($base + ['letter' => 'ALL'])) . '">ALL</a>'];
-foreach ($letters as $l) {
-    if ($l === $letter) {
-        $links[] = '<strong>' . h($l) . '</strong>';
-    } else {
-        $links[] = '<a href="?' . h(http_build_query($base + ['letter' => $l])) . '">' . h($l) . '</a>';
-    }
-}
-?>
-<p class="small"><?= implode(' ', $links) ?></p>
-
-<?= page_links($pager, $base + ['letter' => $letter]) ?>
-
-<?php if ($rows === []): ?>
-<p><?= h(t('list.none')) ?></p>
-<?php else: ?>
-<table>
-  <tr>
-    <th><?= h(t('list.col_name')) ?></th>
-    <th><?= h(t('list.col_zone')) ?></th>
-    <th><?= h(t('list.col_records')) ?></th>
-    <th><?= h(t('list.col_org')) ?></th>
-    <th><?= h(t('list.col_registered')) ?></th>
-  </tr>
-<?php foreach ($rows as $row): ?>
-  <?php $list = $recordsByDomain[(int)$row['id']] ?? []; ?>
-  <tr>
-    <td><?= h((string)$row['name']) ?></td>
-    <td><?= h((string)$row['zone']) ?></td>
-    <td class="small">
-      <?php if ($list === []): ?>
-      <?= h(t('common.none')) ?>
-      <?php else: ?>
-      <?php
-      echo implode(' &middot; ', array_map('h', array_map($summarise, array_slice($list, 0, 4))));
-      if (count($list) > 4) {
-          echo ' ' . h(t('list.more', count($list) - 4));
-      }
-      ?>
-      <?php endif; ?>
-    </td>
-    <td><?= h((string)($row['organization'] ?? '')) ?></td>
-    <td><?= h(format_date((string)($row['decided_at'] ?? $row['created_at']))) ?></td>
-  </tr>
-<?php endforeach; ?>
-</table>
-<?php endif; ?>
-
-<?= page_links($pager, $base + ['letter' => $letter]) ?>
-<?php
-page_footer();
+    <div class="registry-result-heading"><div><p>
+        <?= $total === 1 ? t('list.count_one', $whereText, $filterText)
+            : t('list.count_many', number_format($total), $whereText, $filterText) ?>
+    </p><p class="registry-hint"><?= h(t('list.also')) ?></p></div>
+        <?php if ($active): ?><a href="<?= h(url('domains.php')) ?>"><?= h(t('list.reset')) ?></a><?php endif; ?>
+    </div>
+    <?= $pagination() ?>
+    <?php if ($rows === []): ?>
+        <p class="registry-empty"><?= h(t('list.none')) ?></p>
+    <?php elseif (theme_active() === 'classic'): ?>
+        <table>
+            <thead><tr>
+                <?php foreach (['name', 'zone', 'records', 'org', 'registered'] as $column): ?>
+                    <th scope="col"><?= h(t('list.col_' . $column)) ?></th>
+                <?php endforeach; ?>
+            </tr></thead>
+            <tbody>
+                <?php foreach ($rows as $row): ?>
+                    <?php $id = (int)$row['id']; $preview = $recordsByDomain[$id] ?? []; ?>
+                    <tr>
+                        <td><?= h($row['name']) ?></td><td><?= h($row['zone']) ?></td>
+                        <td class="small">
+                            <?= $preview ? implode(' &middot; ', array_map('h', array_map($summarise, $preview)))
+                                : h(t('common.none')) ?>
+                            <?php if (($recordCounts[$id] ?? 0) > 4): ?><?= h(t('list.more', $recordCounts[$id] - 4)) ?><?php endif; ?>
+                        </td>
+                        <td><?= h($row['organization'] ?? '') ?></td>
+                        <td><?= h(format_date((string)($row['decided_at'] ?? $row['created_at']))) ?></td>
+                    </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+    <?php else: ?>
+        <ul class="registry-results">
+            <?php foreach ($rows as $row): ?>
+                <?php $id = (int)$row['id']; $count = $recordCounts[$id] ?? 0; ?>
+                <li class="registry-row">
+                    <div class="registry-identity">
+                        <a href="<?= h(url('whois.php?domain=' . rawurlencode($row['name']))) ?>" rel="nofollow">
+                            <strong><?= h($row['name']) ?></strong>
+                        </a>
+                        <span class="registry-zone"><?= h(t('list.col_zone')) ?>: .<?= h($row['zone']) ?></span>
+                    </div>
+                    <dl class="registry-facts">
+                        <div><dt><?= h(t('list.col_org')) ?></dt><dd><?= h($row['organization'] ?: t('common.none')) ?></dd></div>
+                        <div><dt><?= h(t('list.col_registered')) ?></dt>
+                            <dd><?= h(format_date((string)($row['decided_at'] ?? $row['created_at']))) ?></dd></div>
+                    </dl>
+                    <?php if ($count > 0): ?>
+                        <details class="registry-records">
+                            <summary><?= h(t('list.col_records')) ?> (<?= $count ?>)</summary>
+                            <ul>
+                                <?php foreach ($recordsByDomain[$id] as $record): ?>
+                                    <li><code><?= h($summarise($record)) ?></code></li>
+                                <?php endforeach; ?>
+                            </ul>
+                            <?php if ($count > 4): ?><p><?= h(t('list.more', $count - 4)) ?></p><?php endif; ?>
+                        </details>
+                    <?php else: ?>
+                        <span class="registry-no-records"><?= h(t('list.col_records')) ?> (0)</span>
+                    <?php endif; ?>
+                </li>
+            <?php endforeach; ?>
+        </ul>
+    <?php endif; ?>
+    <?= $pagination() ?>
+</div>
+<?php page_footer();

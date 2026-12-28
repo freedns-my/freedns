@@ -10,6 +10,7 @@ declare(strict_types=1);
  */
 
 require dirname(__DIR__) . '/inc/bootstrap.php';
+require_once FD_ROOT . '/inc/admin-workspace.php';
 
 $admin  = require_admin();
 require_owner('User accounts');
@@ -318,58 +319,42 @@ if ($edit !== null) {
  * Listing                                                             *
  * ------------------------------------------------------------------ */
 
-$q       = trim((string)($_GET['q'] ?? ''));
-$status  = (string)($_GET['status'] ?? '');
-$page    = max(1, (int)($_GET['page'] ?? 1));
-$perPage = 50;
-
-$where  = [];
-$params = [];
-if ($q !== '') {
-    $where[]  = '(u.username LIKE ? OR u.email LIKE ?)';
-    $params[] = '%' . addcslashes($q, '%_\\') . '%';
-    $params[] = '%' . addcslashes($q, '%_\\') . '%';
-}
-if (in_array($status, $statuses, true)) {
-    $where[]  = 'u.status = ?';
-    $params[] = $status;
+if ($edit !== null) {
+    // Viewing one holder must not also fetch a page of unrelated accounts.
+    $signupLabels = user_signup_labels_for([$edit]);
 } else {
-    $status = '';
-}
-
-// The list query needs the alias: the sub-select counts the names through u.email_lower.
-$sql   = 'FROM users u' . ($where === [] ? '' : ' WHERE ' . implode(' AND ', $where));
-$total = (int)db_value('SELECT COUNT(*) ' . $sql, $params, 0);
-$pager = paginate($total, $perPage, $page);
-
-$users = db_all(
-    'SELECT u.*, (SELECT COUNT(*) FROM domains d WHERE LOWER(d.registrant_email) = u.email_lower) AS domain_count '
-    . $sql . ' ORDER BY u.id DESC LIMIT ' . (int)$pager['per_page'] . ' OFFSET ' . (int)$pager['offset'],
-    $params
-);
-$signupLabels = function_exists('user_signup_labels_for') ? user_signup_labels_for($users) : [];
-if ($edit !== null && function_exists('user_signup_labels_for')) {
-    $signupLabels += user_signup_labels_for([$edit]);
-}
-
-$counts = ['all' => 0];
-foreach ($statuses as $option) {
-    $counts[$option] = 0;
-}
-foreach (db_all('SELECT status, COUNT(*) AS n FROM users GROUP BY status') as $row) {
-    $key = (string)$row['status'];
-    $counts['all'] += (int)$row['n'];
-    if (isset($counts[$key])) {
-        $counts[$key] = (int)$row['n'];
+    $q = is_string($_GET['q'] ?? null) ? limit_chars(trim($_GET['q']), 190) : '';
+    $status = is_string($_GET['status'] ?? null) && in_array($_GET['status'], $statuses, true)
+        ? $_GET['status'] : 'all';
+    $page = max(1, (int)($_GET['page'] ?? 1));
+    $where = ' WHERE 1 = 1';
+    $params = [];
+    if ($q !== '') {
+        $where .= ' AND (u.username LIKE ? OR u.email LIKE ?)';
+        $like = '%' . addcslashes($q, '%_\\') . '%';
+        $params = [$like, $like];
     }
+    $counts = array_fill_keys($statuses, 0);
+    foreach (db_all('SELECT u.status, COUNT(*) AS n FROM users u' . $where . ' GROUP BY u.status', $params) as $row) {
+        $counts[(string)$row['status']] = (int)$row['n'];
+    }
+    $counts = ['all' => array_sum($counts)] + $counts;
+    $pager = paginate($counts[$status], 50, $page);
+    if ($status !== 'all') {
+        $where .= ' AND u.status = ?';
+        $params[] = $status;
+    }
+    $users = db_all(
+        'SELECT u.*, (SELECT COUNT(*) FROM domains d WHERE LOWER(d.registrant_email) = u.email_lower) AS domain_count
+         FROM users u' . $where . ' ORDER BY u.id DESC LIMIT ' . (int)$pager['per_page'] . ' OFFSET ' . (int)$pager['offset'],
+        $params
+    );
+    $signupLabels = user_signup_labels_for($users);
 }
 
 page_header('User accounts');
 ?>
-<p>
-Everyone who registered in the user console. Names are matched by e-mail address, so a name requested
-with the same address appears on the account even if it was requested long before the console existed.
-</p>
+<p class="adw-intro">Review holder accounts, linked names and registration status. Names are matched by e-mail address.</p>
 
 <?= error_list($errors) ?>
 
@@ -381,7 +366,9 @@ with the same address appears on the account even if it was requested long befor
 <?php endif; ?>
 
 <?php if ($edit !== null): ?>
-<h2>Account #<?= (int)$edit['id'] ?>: <?= h((string)$edit['username']) ?></h2>
+<nav class="adw-crumb" aria-label="Account navigation"><a href="users.php">All accounts</a></nav>
+<section class="adw-panel"><div class="adw-heading"><h2><?= admin_literal((string)$edit['username']) ?></h2>
+  <span class="adw-meta">#<?= (int)$edit['id'] ?> · <?= adw_status_badge((string)$edit['status']) ?></span></div>
 <form method="post" action="users.php">
 <?= csrf_field() ?>
 <input type="hidden" name="action" value="save">
@@ -428,7 +415,8 @@ ACTIVE or PENDING clears it.
 <p><input type="submit" value="Save the account"></p>
 </form>
 
-<h3>Password</h3>
+</section>
+<details class="adw-panel"><summary>Password and recovery</summary>
 <form method="post" action="users.php">
 <?= csrf_field() ?>
 <input type="hidden" name="action" value="password">
@@ -467,7 +455,8 @@ shown once in the message at the top of the next page.
 </form>
 <?php endif; ?>
 
-<h3>Activity</h3>
+</details>
+<section class="adw-panel"><h2>Activity</h2>
 <table>
   <tr><th>Registered</th><td><?= h((string)$edit['created_at']) ?>
       <?= trim((string)($edit['created_ip'] ?? '')) === '' ? '' : ' from ' . h((string)$edit['created_ip']) ?></td></tr>
@@ -567,7 +556,8 @@ console, but only after setting a password - otherwise the account could no long
 </table>
 <?php endif; ?>
 
-<h3>Danger zone</h3>
+</section>
+<details class="adw-panel"><summary>Account status and removal</summary>
 <form method="post" action="users.php">
 <?= csrf_field() ?>
 <input type="hidden" name="action" value="suspend">
@@ -595,73 +585,51 @@ console, but only after setting a password - otherwise the account could no long
 <input type="submit" value="Delete the account">
 </form>
 
-<p><a href="users.php">Back to the list</a></p>
+</details><p><a href="users.php">Back to the list</a></p>
 <?php else: ?>
 
-<h2>Accounts</h2>
-<p class="small">
-<a href="users.php">all (<?= (int)$counts['all'] ?>)</a>
-&middot; <a href="users.php?status=pending">pending (<?= (int)$counts['pending'] ?>)</a>
-&middot; <a href="users.php?status=active">active (<?= (int)$counts['active'] ?>)</a>
-&middot; <a href="users.php?status=suspended">suspended (<?= (int)$counts['suspended'] ?>)</a>
-</p>
-
-<form method="get" action="users.php">
-  <label for="q">Search by user name or e-mail address</label>
-  <input type="text" id="q" name="q" maxlength="190" value="<?= h($q) ?>">
+<div class="adw-panel"><form class="adw-filter" method="get" action="users.php">
   <input type="hidden" name="status" value="<?= h($status) ?>">
-  <p><input type="submit" value="Search">
-  <?php if ($q !== ''): ?> <a href="users.php">reset</a><?php endif; ?></p>
-</form>
-
-<?= page_links($pager, ['q' => $q, 'status' => $status]) ?>
-
+  <div class="adw-field adw-wide"><label for="q">Search accounts</label>
+    <input type="search" id="q" name="q" maxlength="190" value="<?= h($q) ?>" placeholder="User name or e-mail address"></div>
+  <div class="adw-actions"><button class="adw-btn" type="submit">Search</button>
+    <?php if ($q !== '' || $status !== 'all'): ?><a href="users.php">Clear filters</a><?php endif; ?></div>
+</form></div>
+<?= adw_status_tabs($counts, $status, $q === '' ? [] : ['q' => $q]) ?>
+<section class="adw-panel" aria-labelledby="adw-users"><div class="adw-heading"><h2 id="adw-users">Account directory</h2>
+  <span class="adw-note"><span>Matching accounts</span>: <?= number_format((int)$pager['total']) ?></span></div>
 <?php if ($users === []): ?>
-<p>No account matches.</p>
+  <div class="adw-empty"><strong>No matching accounts</strong><p>Try another user name or e-mail address.</p></div>
 <?php else: ?>
 <form method="post" action="users.php">
 <?= csrf_field() ?>
-<table>
-  <tr>
-    <th></th><th>#</th><th>User name</th><th>E-mail</th><th>Via</th><th>Status</th><th>Names</th>
-    <th>Registered</th><th>Last sign-in</th><th></th>
-  </tr>
-  <?php foreach ($users as $user): ?>
-  <tr>
-    <td><input type="checkbox" name="ids[]" value="<?= (int)$user['id'] ?>"></td>
-    <td><?= (int)$user['id'] ?></td>
-    <td><?= h((string)$user['username']) ?>
-        <?= trim((string)($user['verify_token'] ?? '')) === '' ? ''
-            : '<span class="err">unconfirmed</span>' ?></td>
-    <td><?= h((string)$user['email']) ?></td>
-    <td><?= h($signupLabels[(int)$user['id']] ?? 'Unknown') ?></td>
-    <td><?= h(strtoupper((string)$user['status'])) ?></td>
-    <td><?= (int)$user['domain_count'] ?></td>
-    <td><?= h(format_date((string)$user['created_at'])) ?></td>
-    <td><?= h(format_date((string)($user['last_login_at'] ?? ''))) ?></td>
-    <td class="actions"><a href="users.php?edit=<?= (int)$user['id'] ?>">open</a></td>
-  </tr>
-  <?php endforeach; ?>
-</table>
-
-<p>
-  <input type="submit" name="action" value="suspend">
-  <input type="submit" name="action" value="activate">
-</p>
-<label for="ban_reason_bulk">Reason for suspending the selected accounts (shown to their holders)</label>
-<input type="text" id="ban_reason_bulk" name="ban_reason" maxlength="500"
-       placeholder="e.g. Terms of service violation">
-<p class="small">The same reason is stored for every selected account; leave it empty to use a generic reason.</p>
-<p>
-  <input type="checkbox" id="confirm_bulk" name="confirm" value="1">
-  <label class="inline" for="confirm_bulk">Confirm deleting the selected accounts (their names stay
-  registered)</label>
-</p>
-<p><input type="submit" name="action" value="delete"></p>
-</form>
+<table class="adw-table"><thead><tr><th class="adw-select" scope="col"><span class="adw-sr">Select</span></th>
+  <th scope="col">Account</th><th scope="col">Status</th><th scope="col">Registered via</th>
+  <th scope="col">Names</th><th scope="col">Registered</th><th scope="col">Last sign-in</th></tr></thead><tbody>
+<?php foreach ($users as $user): $id = (int)$user['id']; ?>
+<tr><td data-label="<?= adw_column('Select') ?>"><label class="adw-check"><input type="checkbox" name="ids[]" value="<?= $id ?>">
+    <span class="adw-sr"><?= h((is_zh() ? '选择 ' : 'Select ') . (string)$user['username']) ?></span></label></td>
+  <td data-label="<?= adw_column('Account') ?>"><a href="users.php?edit=<?= $id ?>"><strong><?= admin_literal((string)$user['username']) ?></strong></a>
+    <span class="adw-meta">#<?= $id ?> · <?= h((string)$user['email']) ?></span></td>
+  <td data-label="<?= adw_column('Status') ?>"><?= adw_status_badge((string)$user['status']) ?>
+    <?php if (trim((string)($user['verify_token'] ?? '')) !== ''): ?><span class="adw-meta">Unconfirmed address</span><?php endif; ?></td>
+  <td data-label="<?= adw_column('Registered via') ?>"><?= h($signupLabels[$id] ?? 'Unknown') ?></td>
+  <td data-label="<?= adw_column('Names') ?>"><?= (int)$user['domain_count'] ?></td>
+  <td data-label="<?= adw_column('Registered') ?>"><?= h(format_date((string)$user['created_at'])) ?></td>
+  <td data-label="<?= adw_column('Last sign-in') ?>"><?= h(format_date((string)($user['last_login_at'] ?? ''))) ?></td>
+</tr><?php endforeach; ?></tbody></table>
+<details class="adw-bulk"><summary>Actions for selected accounts</summary>
+  <div class="adw-field"><label for="ban_reason_bulk">Reason for suspension (visible to the holder)</label>
+    <input type="text" id="ban_reason_bulk" name="ban_reason" maxlength="500"></div>
+  <p class="adw-actions"><button class="adw-btn" type="submit" name="action" value="suspend">Suspend</button>
+    <button class="adw-btn" type="submit" name="action" value="activate">Reactivate</button></p>
+  <details class="adw-bulk"><summary>Delete selected accounts</summary>
+    <p><label><input type="checkbox" name="confirm" value="1"> Confirm deleting the selected accounts. Their names stay registered.</label></p>
+    <button class="adw-btn" type="submit" name="action" value="delete">Delete accounts</button>
+  </details>
+</details></form>
 <?php endif; ?>
-
-<?= page_links($pager, ['q' => $q, 'status' => $status]) ?>
+<?= adw_pager($pager, ['status' => $status, 'q' => $q]) ?>
+</section>
 <?php endif; ?>
-<?php
-page_footer();
+<?php page_footer(); ?>

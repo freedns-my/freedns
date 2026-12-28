@@ -16,6 +16,7 @@ declare(strict_types=1);
  */
 
 require dirname(__DIR__) . '/inc/bootstrap.php';
+user_provider_callback_headers();
 
 /* The bootstrap normally loads inc/zerexa-login.php; this guard keeps the page usable if that require
  * has not been deployed yet and never changes behaviour once it is. */

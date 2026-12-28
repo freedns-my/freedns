@@ -499,6 +499,7 @@ function zerexa_login_begin(string $mode = 'login', ?int $linkUserId = null, str
     }
 
     $_SESSION[FD_ZEREXA_SESSION] = [
+        'actor'    => (int)(current_user()['id'] ?? 0),
         'state'    => $state,
         'verifier' => $verifier,
         'mode'     => $mode === 'link' ? 'link' : 'login',
@@ -533,20 +534,13 @@ function zerexa_login_callback(): array
         return ['ok' => false, 'error' => $message, 'mode' => 'login', 'link' => 0, 'profile' => [], 'raw' => []];
     };
 
-    $saved = $_SESSION[FD_ZEREXA_SESSION] ?? null;
-    unset($_SESSION[FD_ZEREXA_SESSION]);
-
-    if (!is_array($saved) || (int)($saved['at'] ?? 0) < time() - 900) {
-        return $fail('The sign-in attempt expired. Please start again.');
+    $handoff = user_take_provider_handoff(FD_ZEREXA_SESSION, trim((string)($_GET['state'] ?? '')));
+    if ($handoff['saved'] === null) {
+        return $fail(t($handoff['error']));
     }
-
+    $saved = $handoff['saved'];
     $mode = (string)($saved['mode'] ?? 'login') === 'link' ? 'link' : 'login';
     $link = (int)($saved['user'] ?? 0);
-
-    $state = trim((string)($_GET['state'] ?? ''));
-    if ($state === '' || !hash_equals((string)($saved['state'] ?? ''), $state)) {
-        return $fail('The state did not match. Please start again.');
-    }
     if (($_GET['error'] ?? '') !== '') {
         $detail = trim((string)($_GET['error_description'] ?? ''));
         $message = 'Zerexa answered: ' . (string)$_GET['error'];
@@ -1098,15 +1092,7 @@ function zerexa_login_login(array $identity): array
 /** Sign a local user row in (same session key the rest of the site uses). */
 function zerexa_login_sign_in(array $user): void
 {
-    if (function_exists('fd_start_session')) {
-        fd_start_session();
-    }
-    if (session_status() === PHP_SESSION_ACTIVE) {
-        session_regenerate_id(true);
-    }
-    $sessionKey = defined('FD_USER_SESSION') ? FD_USER_SESSION : 'fd_user_id';
-    $_SESSION[$sessionKey] = (int)$user['id'];
-    unset($GLOBALS['FD_CURRENT_USER']);
+    user_establish_session((int)$user['id']);
     $ip = function_exists('client_ip') ? client_ip() : '';
     $language = function_exists('lang') ? lang() : 'en';
     try {

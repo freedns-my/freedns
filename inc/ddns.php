@@ -157,7 +157,8 @@ function ddns_apply(array $domain, string $ipv4, string $ipv6): array
         return ['status' => 'badip', 'ip' => '', 'message' => 'No address was sent.'];
     }
 
-    $rows    = domain_records((int)$domain['id']);
+    $before  = domain_records((int)$domain['id']);
+    $rows    = $before;
     $changed = false;
     $seen    = [];
     $apex    = ['@', '', $name];
@@ -168,6 +169,10 @@ function ddns_apply(array $domain, string $ipv4, string $ipv6): array
         if (!isset($wanted[$type]) || !in_array($host, $apex, true) && $host !== $apex[0]) {
             continue;
         }
+        if (isset($seen[$type])) {
+            // A router cannot pick which address in a round-robin set to replace.
+            return ['status' => 'nohost', 'ip' => '', 'message' => 'Multiple apex ' . $type . ' records exist; manage this set in the console.'];
+        }
         $seen[$type] = true;
         if ((string)($row['value'] ?? '') !== $wanted[$type]) {
             $rows[$index]['value'] = $wanted[$type];
@@ -175,28 +180,25 @@ function ddns_apply(array $domain, string $ipv4, string $ipv6): array
         }
     }
 
-    if ($seen === []) {
+    if (array_diff_key($wanted, $seen) !== []) {
         return ['status' => 'nohost', 'ip' => '', 'message' =>
-            'This name has no ' . implode(' / ', array_keys($wanted)) . ' record at the top of the name; '
+            'This name has no ' . implode(' / ', array_keys(array_diff_key($wanted, $seen))) . ' record at the top of the name; '
             . 'add one in the console first.'];
     }
 
     $reported = $ipv4 !== '' ? $ipv4 : $ipv6;
     if (!$changed) {
-        db_query('UPDATE domains SET ddns_updated_at = NOW() WHERE id = ?', [(int)$domain['id']]);
-
+        // A heartbeat must not postpone a genuine change or report an unsaved value.
         return ['status' => 'nochg', 'ip' => $reported, 'message' => 'The address is the same as stored.'];
     }
-
-    // Same write path as the console: replace the record set, then publish it.
-    replace_records((int)$domain['id'], $rows);
-    $published = publish_domain((int)$domain['id'], $domain);
-    if (isset($published['ok']) && !$published['ok']) {
-        return ['status' => '911', 'ip' => $reported,
-            'message' => 'Stored, but publishing failed: ' . (string)($published['error'] ?? 'unknown')];
+    if (ddns_throttled($domain)) {
+        return ['status' => 'throttled', 'ip' => '', 'message' => 'Please retry after the update interval.'];
     }
 
-    db_query('UPDATE domains SET ddns_updated_at = NOW() WHERE id = ?', [(int)$domain['id']]);
+    $published = publish_record_edit($domain, $before, $rows, true);
+    if (!$published['ok']) {
+        return ['status' => '911', 'ip' => $reported, 'message' => $published['message']];
+    }
     log_action('ddns_update', 'domain', (int)$domain['id'],
         $name . ' -> ' . implode(' / ', array_map(static function (string $t, string $v): string {
             return $t . ' ' . $v;

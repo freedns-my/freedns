@@ -10,6 +10,10 @@ declare(strict_types=1);
 
 require __DIR__ . '/inc/bootstrap.php';
 
+if (registry_render_modern_home()) {
+    return;
+}
+
 $zones     = zone_list();
 $openZones = zone_list(true);
 // Optional display override from the back office (admin/home-stats.php): 0 keeps the real count.

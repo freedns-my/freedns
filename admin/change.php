@@ -6,14 +6,18 @@ declare(strict_types=1);
  */
 
 require dirname(__DIR__) . '/inc/bootstrap.php';
+require_once FD_ROOT . '/inc/admin-workspace.php';
 
 $admin  = require_admin();
 $errors = [];
 
 $id     = (int)($_REQUEST['id'] ?? 0);
-$change = $id > 0 ? change_request_by_id($id) : null;
+$change = $id > 0 ? adw_scoped_change($id) : null;
 
 if ($change === null) {
+    if (!is_owner()) {
+        admin_deny('This change request is unavailable to your account.');
+    }
     flash('That change request does not exist.', 'error');
     redirect('changes.php');
 }
@@ -24,10 +28,7 @@ if ($domain === null) {
     redirect('changes.php');
 }
 if (!admin_may_zone((string)$domain['zone'])) {
-    admin_deny(
-        'Change request ' . $id . ' belongs to ' . (string)$domain['name'] . ' (suffix '
-        . (string)$domain['zone'] . '), which is not assigned to your account.'
-    );
+    admin_deny('This change request is unavailable to your account.');
 }
 
 $proposed = change_snapshot_decode_strict((string)$change['snapshot']);
@@ -43,6 +44,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'This change request has already been decided.';
     } elseif (!in_array($action, ['approve', 'reject'], true)) {
         $errors[] = 'Unknown action requested.';
+    } elseif ($action === 'approve' && ($proposed === null || $proposed === [])) {
+        $errors[] = 'The proposal has no readable records and cannot be published.';
     } else {
         try {
             if ($action === 'approve') {
@@ -137,100 +140,66 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$diff = records_diff($live, $proposed ?? []);
+$diff = $proposed === null ? null : records_diff($live, $proposed);
 $domainName = (string)$domain['name'];
+$canApprove = $proposed !== null && $proposed !== [];
+$pageTitle = (is_zh() ? '变更申请 #' : 'Change request #') . (int)$change['id'];
 
-page_header('Change request ' . (int)$change['id']);
+page_header($pageTitle);
 ?>
-<p>
-<?= h((string)$domain['name']) ?> &middot; change status
-<strong><?= h(status_text((string)$change['status'])) ?></strong>
-&middot; name status <strong><?= h(status_text((string)$domain['status'])) ?></strong>
-&middot; submitted <?= h((string)$change['submitted_at']) ?> from
-<?= h((string)($change['submitted_ip'] ?? 'unknown')) ?>
-&middot; applicant <?= h((string)$domain['registrant_name']) ?>
-&lt;<?= h((string)$domain['registrant_email']) ?>&gt;
-</p>
-<p class="small">
-<a href="edit.php?id=<?= (int)$domain['id'] ?>">open the domain record</a> &middot;
-<a href="changes.php">back to the queue</a>
-</p>
-
+<nav class="adw-crumb" aria-label="Record review navigation"><a href="changes.php">All change requests</a>
+  <span aria-hidden="true"> / </span><a href="edit.php?id=<?= (int)$domain['id'] ?>"><?= h($domainName) ?></a></nav>
 <?= error_list($errors) ?>
+<section class="adw-panel" aria-labelledby="adw-request">
+  <div class="adw-heading"><h2 id="adw-request">Request details</h2><?= adw_status_badge((string)$change['status']) ?></div>
+  <dl class="adw-facts">
+    <div><dt>Domain</dt><dd><?= h($domainName) ?> · <?= h(adw_status_label((string)$domain['status'])) ?></dd></div>
+    <div><dt>Applicant</dt><dd><?= h((string)$domain['registrant_name']) ?><span class="adw-meta"><?= h((string)$domain['registrant_email']) ?></span></dd></div>
+    <div><dt>Submitted</dt><dd><?= h((string)$change['submitted_at']) ?><span class="adw-meta"><?= h((string)($change['submitted_ip'] ?? '')) ?></span></dd></div>
+  </dl>
+  <?php if (trim((string)($change['applicant_note'] ?? '')) !== ''): ?>
+  <h3>Note from the applicant</h3><?= text_block((string)$change['applicant_note']) ?><?php endif; ?>
+</section>
 
-<?php $applicantNote = trim((string)($change['applicant_note'] ?? '')); ?>
-<?php if ($applicantNote !== ''): ?>
-<h2>Note from the applicant</h2>
-<?= text_block($applicantNote) ?>
-<?php endif; ?>
+<section class="adw-panel" aria-labelledby="adw-comparison"><div class="adw-heading"><h2 id="adw-comparison">Record comparison</h2></div>
+  <?php if ($diff === null): ?>
+  <div class="msg error" role="alert">The stored proposal cannot be read. No comparison is available. Reject this change and ask the applicant to submit it again.</div>
+  <?php else: ?>
+  <div class="adw-cardgrid">
+  <?php foreach (['added' => 'Added records', 'removed' => 'Removed records'] as $key => $label): ?>
+    <div><h3><?= h($label) ?> <span class="adw-status"><?= count($diff[$key]) ?></span></h3>
+      <?php if ($diff[$key] === []): ?><p class="adw-note">None</p>
+      <?php else: ?><pre class="adw-code"><?= h(implode("\n", record_zone_lines($diff[$key], $domainName))) ?></pre><?php endif; ?>
+    </div>
+  <?php endforeach; ?></div>
+  <p class="adw-note"><span>Unchanged records</span>: <?= count($diff['kept']) ?></p>
+  <?php endif; ?>
+  <details class="adw-bulk"><summary>View complete record sets</summary><div class="adw-cardgrid">
+    <div><h3>Records live now</h3><?php if ($live === []): ?><p>No records on file.</p><?php else: ?>
+      <pre class="adw-code"><?= h(implode("\n", record_zone_lines($live, $domainName))) ?></pre><?php endif; ?></div>
+    <div><h3>Proposed records</h3><?php if ($proposed === null): ?><p>Unreadable proposal</p>
+      <?php elseif ($proposed === []): ?><p>The proposal contains no records.</p>
+      <?php else: ?><pre class="adw-code"><?= h(implode("\n", record_zone_lines($proposed, $domainName))) ?></pre><?php endif; ?></div>
+  </div></details>
+</section>
 
-<h2>What changes</h2>
-<table>
-  <tr><th>Change</th><th>Records</th></tr>
-  <tr>
-    <td>added</td>
-    <td><?= $diff['added'] === []
-        ? '-'
-        : '<pre class="wrap">' . h(implode("\n", record_zone_lines($diff['added'], $domainName))) . '</pre>' ?></td>
-  </tr>
-  <tr>
-    <td>removed</td>
-    <td><?= $diff['removed'] === []
-        ? '-'
-        : '<pre class="wrap">' . h(implode("\n", record_zone_lines($diff['removed'], $domainName))) . '</pre>' ?></td>
-  </tr>
-  <tr>
-    <td>unchanged</td>
-    <td><?= count($diff['kept']) ?> record(s)</td>
-  </tr>
-</table>
-
-<h2>Records live now</h2>
-<pre class="wrap code-block"><?= h($live === []
-    ? '; no record on file'
-    : implode("\n", record_zone_lines($live, $domainName))) ?></pre>
-
-<h2>Proposed records</h2>
-<?php if ($proposed === null): ?>
-<div class="msg error">
-The stored change cannot be read (damaged snapshot). It cannot be approved; reject it and ask the
-applicant to submit the change again.
-</div>
-<?php else: ?>
-<pre class="wrap code-block"><?= h($proposed === []
-    ? '; the applicant proposes to remove every record'
-    : implode("\n", record_zone_lines($proposed, $domainName))) ?></pre>
-<?php endif; ?>
-
-<?php $decidedNote = trim((string)($change['admin_note'] ?? '')); ?>
+<section class="adw-panel" aria-labelledby="adw-decision"><div class="adw-heading"><h2 id="adw-decision">Decision</h2></div>
 <?php if ((string)$change['status'] !== 'pending'): ?>
-<h2>Decision</h2>
-<p>
-<?= h(status_text((string)$change['status'])) ?> by <?= h((string)($change['decided_by'] ?? '')) ?>
-on <?= h(format_date((string)($change['decided_at'] ?? ''))) ?>.
-</p>
-<?php if ($decidedNote !== ''): ?>
-<?= text_block($decidedNote) ?>
-<?php endif; ?>
+  <p><?= adw_status_badge((string)$change['status']) ?> <?= h((string)$change['decided_by']) ?> · <?= h(format_date((string)$change['decided_at'])) ?></p>
+  <?php if (trim((string)($change['admin_note'] ?? '')) !== ''): ?><?= text_block((string)$change['admin_note']) ?><?php endif; ?>
 <?php else: ?>
-<h2>Decision</h2>
 <form method="post" action="change.php?id=<?= (int)$change['id'] ?>">
   <?= csrf_field() ?>
-  <label for="admin_note">Note for the applicant (optional)</label>
-  <input type="text" id="admin_note" name="admin_note" maxlength="500" value="<?= h($decidedNote) ?>">
-  <p class="hint">
-    Approving replaces the live records of <code><?= h($domainName) ?></code> with the proposed set and
-    publishes them. Rejecting leaves the live records untouched. Either way the applicant is notified if
-    notifications are enabled. The proposed set is validated again when it is applied.
-  </p>
-  <p>
-    <select name="action">
-      <option value="approve">Approve and publish</option>
-      <option value="reject">Reject</option>
-    </select>
-    <input type="submit" value="Apply decision">
-  </p>
+  <p class="adw-note">Approving replaces the live set. Rejecting leaves it unchanged. The existing notification settings still apply.</p>
+  <?php if (!$canApprove): ?><div class="msg info">Approval is unavailable because this proposal contains no readable records.</div><?php endif; ?>
+  <div class="adw-fields">
+    <div class="adw-field"><label for="action">Decision</label>
+      <select id="action" name="action" required><option value="" selected>Choose an action</option>
+      <?php if ($canApprove): ?><option value="approve">Approve and publish</option><?php endif; ?><option value="reject">Reject</option></select></div>
+    <div class="adw-field adw-wide"><label for="admin-note">Note for the applicant (optional)</label>
+      <input type="text" id="admin-note" name="admin_note" maxlength="500" value="<?= h((string)($_POST['admin_note'] ?? $change['admin_note'] ?? '')) ?>"></div>
+    <button class="adw-btn" type="submit">Apply decision</button>
+  </div>
 </form>
-<?php endif; ?>
-<?php
-page_footer();
+<?php endif; ?></section>
+<?php page_footer(); ?>

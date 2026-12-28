@@ -187,9 +187,10 @@ function cfl_begin(string $mode = 'login', ?int $linkUserId = null, string $retu
     $state    = bin2hex(random_bytes(16));
     $verifier = bin2hex(random_bytes(32));
     $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
-    $returnTarget = $returnTo !== '' ? safe_relative_url($returnTo, '') : '';
+    $returnTarget = $returnTo !== '' ? user_provider_local_target($returnTo, '') : '';
 
     $_SESSION[CFL_SESSION] = [
+        'actor'    => (int)(current_user()['id'] ?? 0),
         'state'    => $state,
         'verifier' => $verifier,
         'mode'     => $mode === 'link' ? 'link' : 'login',
@@ -223,20 +224,13 @@ function cfl_callback(): array
         return ['ok' => false, 'error' => $message, 'mode' => $mode, 'link' => $link, 'profile' => []];
     };
 
-    $saved = $_SESSION[CFL_SESSION] ?? null;
-    unset($_SESSION[CFL_SESSION]);
-
-    if (!is_array($saved) || (int)($saved['at'] ?? 0) < time() - 900) {
-        return $fail(cfl_t('The sign-in attempt expired. Please start again.', '登录尝试已过期，请重新开始。'));
+    $handoff = user_take_provider_handoff(CFL_SESSION, trim((string)($_GET['state'] ?? '')));
+    if ($handoff['saved'] === null) {
+        return $fail(t($handoff['error']));
     }
-
-    $mode = (string)($saved['mode'] ?? 'login');
+    $saved = $handoff['saved'];
+    $mode = (string)($saved['mode'] ?? 'login') === 'link' ? 'link' : 'login';
     $link = (int)($saved['user'] ?? 0);
-
-    $state = trim((string)($_GET['state'] ?? ''));
-    if ($state === '' || !hash_equals((string)$saved['state'], $state)) {
-        return $fail(cfl_t('The state did not match. Please start again.', '登录状态校验失败，请重新开始。'), $mode, $link);
-    }
     if (($_GET['error'] ?? '') !== '') {
         $detail = trim((string)($_GET['error_description'] ?? ''));
         return $fail(cfl_t('Cloudflare answered: ', 'Cloudflare 返回错误：')
@@ -550,9 +544,7 @@ function cfl_login(array $identity): array
 /** Sign a local user row in (same session key the rest of the site uses). */
 function cfl_sign_in(array $user): void
 {
-    fd_start_session();
-    session_regenerate_id(true);
-    $_SESSION[FD_USER_SESSION] = (int)$user['id'];
+    user_establish_session((int)$user['id']);
     unset($GLOBALS['FD_CURRENT_USER']);
     try {
         db_query(

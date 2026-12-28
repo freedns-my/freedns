@@ -4,6 +4,7 @@ declare(strict_types=1);
 /** freedns.my - back office: the market place (review, pin, take down). Owner only. */
 
 require dirname(__DIR__) . '/inc/bootstrap.php';
+require_once FD_ROOT . '/inc/admin-workspace.php';
 
 $admin = require_admin();
 require_owner('The market place');
@@ -57,56 +58,51 @@ if (!in_array($status, ['pending', 'active', 'sold', 'withdrawn', 'rejected', 'a
 
 $where  = $status === 'all' ? '' : ' WHERE l.status = ?';
 $params = $status === 'all' ? [] : [$status];
-$rows   = db_all(
-    'SELECT l.*, (SELECT COUNT(*) FROM market_enquiries e WHERE e.listing_id = l.id) AS enquiries
-     FROM market_listings l' . $where . ' ORDER BY l.pinned DESC, l.id DESC LIMIT 200',
-    $params
-);
-$counts = [];
+$counts = array_fill_keys(['pending', 'active', 'sold', 'withdrawn', 'rejected'], 0);
 foreach (db_all('SELECT status, COUNT(*) AS n FROM market_listings GROUP BY status') as $row) {
     $counts[(string)$row['status']] = (int)$row['n'];
 }
+$counts = ['all' => array_sum($counts)] + $counts;
+$pager = paginate($counts[$status], 40, max(1, (int)($_GET['page'] ?? 1)));
+$rows = db_all(
+    'SELECT l.id, l.domain, l.price, l.currency, l.transfer_price, l.negotiable, l.registrar, l.expires_on,
+            l.seller_email, l.contact_email, l.status, l.pinned, l.description, l.reject_reason,
+            (SELECT COUNT(*) FROM market_enquiries e WHERE e.listing_id = l.id) AS enquiries
+     FROM market_listings l' . $where . ' ORDER BY l.pinned DESC, l.id DESC LIMIT '
+        . (int)$pager['per_page'] . ' OFFSET ' . (int)$pager['offset'],
+    $params
+);
 
 page_header('Market place');
 ?>
-<p>
-Offers from console accounts. Check that the domain is plausible (the registry cannot verify ownership),
-that the prices make sense and that nothing abusive is in the description; approving mails the seller, and
-rejecting sends your reason. <strong>Pin</strong> keeps an offer at the top of the public list.
-</p>
-<p class="small">
-<?= h(t('market.disclaimer')) ?>
-</p>
-
+<p class="adw-intro">Review listings from account holders. Approvals make a listing public; rejections notify the seller.</p>
+<p class="adw-note"><?= h(t('market.disclaimer')) ?></p>
 <?= error_list($errors) ?>
-
-<p class="small">
-<?php foreach (['pending', 'active', 'sold', 'withdrawn', 'rejected', 'all'] as $option): ?>
-<a href="market.php?status=<?= h($option) ?>"><?= h($option) ?>
-  (<?= $option === 'all' ? array_sum($counts) : (int)($counts[$option] ?? 0) ?>)</a>
-<?= $option === 'all' ? '' : '&middot;' ?>
-<?php endforeach; ?>
-</p>
-
-<?php if ($rows === []): ?>
-<p>Nothing here.</p>
+<?= adw_status_tabs($counts, $status) ?>
+<section class="adw-panel" aria-labelledby="adw-listings"><div class="adw-heading"><h2 id="adw-listings">Market listings</h2>
+  <span class="adw-note"><span>Matching listings</span>: <?= number_format($counts[$status]) ?></span></div>
+<?php if ($rows === []): ?><div class="adw-empty">No matching listings.</div>
 <?php else: ?>
-<table>
-  <tr><th>#</th><th>Domain</th><th>Price</th><th>Transfer</th><th>Registrar</th><th>Expires</th>
-      <th>Seller</th><th>Status</th><th>Requests</th><th></th></tr>
-  <?php foreach ($rows as $row): ?>
+<table class="adw-table"><thead><tr><th scope="col">Domain</th><th scope="col">Price</th><th scope="col">Seller</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead><tbody>
+<?php foreach ($rows as $row): ?>
   <tr>
-    <td><?= (int)$row['id'] ?><?= (int)$row['pinned'] === 1 ? ' <span class="pill">pinned</span>' : '' ?></td>
-    <td><code><?= h((string)$row['domain']) ?></code></td>
-    <td><?= h(market_money((string)$row['price'])) ?> <?= h((string)$row['currency']) ?>
-        <?= (int)$row['negotiable'] === 1 ? '<span class="small">nego.</span>' : '' ?></td>
-    <td><?= h(market_money((string)$row['transfer_price'])) ?></td>
-    <td><?= h((string)($row['registrar'] ?? '-')) ?></td>
-    <td><?= h((string)($row['expires_on'] ?? '-')) ?></td>
-    <td><?= h((string)$row['seller_email']) ?><br><span class="small"><?= h((string)$row['contact_email']) ?></span></td>
-    <td><?= h(market_status_text((string)$row['status'])) ?></td>
-    <td><?= (int)$row['enquiries'] ?></td>
-    <td class="actions">
+    <td data-label="<?= adw_column('Domain') ?>"><div><strong><code><?= h((string)$row['domain']) ?></code></strong>
+      <span class="adw-secondary">#<?= (int)$row['id'] ?><?= (int)$row['pinned'] === 1 ? ' · ' . h(admin_zh_text('Pinned')) : '' ?></span>
+      <details class="adw-row-tools"><summary>Listing details</summary>
+       <dl class="adw-minifacts">
+        <dt>Registrar</dt><dd><?= h((string)($row['registrar'] ?? '—')) ?></dd>
+        <dt>Expires</dt><dd><?= h((string)($row['expires_on'] ?? '—')) ?></dd>
+        <dt>Transfer</dt><dd><?= h(market_money($row['transfer_price'] === null ? null : (string)$row['transfer_price'])) ?></dd>
+        <dt>Requests</dt><dd><?= number_format((int)$row['enquiries']) ?></dd>
+        <?php if (trim((string)($row['description'] ?? '')) !== ''): ?><dt>Description</dt><dd><?= admin_literal((string)$row['description'], true) ?></dd><?php endif; ?>
+        <?php if (trim((string)($row['reject_reason'] ?? '')) !== ''): ?><dt>Reason</dt><dd><?= admin_literal((string)$row['reject_reason']) ?></dd><?php endif; ?>
+       </dl></details></div></td>
+    <td data-label="<?= adw_column('Price') ?>"><div><?= h(market_money($row['price'] === null ? null : (string)$row['price'])) ?> <?= h((string)$row['currency']) ?>
+        <?php if ((int)$row['negotiable'] === 1): ?><span class="adw-secondary">Negotiable</span><?php endif; ?></div></td>
+    <td data-label="<?= adw_column('Seller') ?>"><div><?= h((string)$row['seller_email']) ?>
+       <?php if ($row['contact_email'] !== $row['seller_email']): ?><span class="adw-secondary"><?= h((string)$row['contact_email']) ?></span><?php endif; ?></div></td>
+    <td data-label="<?= adw_column('Status') ?>"><?= h(market_status_text((string)$row['status'])) ?></td>
+    <td data-label="<?= adw_column('Actions') ?>"><div>
       <?php if ((string)$row['status'] === 'pending'): ?>
       <form class="inline" method="post" action="market.php">
         <?= csrf_field() ?>
@@ -118,7 +114,7 @@ rejecting sends your reason. <strong>Pin</strong> keeps an offer at the top of t
         <?= csrf_field() ?>
         <input type="hidden" name="action" value="reject">
         <input type="hidden" name="id" value="<?= (int)$row['id'] ?>">
-        <input type="text" name="reason" maxlength="190" placeholder="reason">
+        <input type="text" name="reason" maxlength="190" aria-label="<?= h((is_zh() ? '拒绝原因：' : 'Reason for rejection: ') . (string)$row['domain']) ?>" placeholder="<?= h(admin_zh_text('Reason')) ?>">
         <input type="submit" value="Reject">
       </form>
       <?php endif; ?>
@@ -136,34 +132,29 @@ rejecting sends your reason. <strong>Pin</strong> keeps an offer at the top of t
         <input type="submit" value="Take down">
       </form>
       <?php endif; ?>
-      <a href="<?= h(url('market.php?id=' . (int)$row['id'])) ?>">view</a>
+      <?php if (in_array((string)$row['status'], ['active','sold'], true)): ?>
+        <a href="<?= h(url('market.php?id=' . (int)$row['id'])) ?>">View public listing</a>
+      <?php endif; ?></div>
     </td>
   </tr>
-  <?php if (trim((string)($row['description'] ?? '')) !== ''): ?>
-  <tr><td></td><td colspan="9" class="small"><?= nl2br(h(shorten((string)$row['description'], 400))) ?>
-      <?php if (trim((string)($row['reject_reason'] ?? '')) !== ''): ?>
-      <br><span class="err">rejected: <?= h((string)$row['reject_reason']) ?></span>
-      <?php endif; ?></td></tr>
-  <?php endif; ?>
   <?php endforeach; ?>
-</table>
-<?php endif; ?>
-
-<h2>Recent requests</h2>
+</tbody></table><?php endif; ?>
+<?= adw_pager($pager, ['status' => $status]) ?>
+</section>
+<section class="adw-panel" aria-labelledby="adw-recent-enquiries"><div class="adw-heading"><h2 id="adw-recent-enquiries">Recent requests</h2><span class="adw-note">Latest 20</span></div>
 <?php $last = db_all(
     'SELECT e.*, l.domain FROM market_enquiries e JOIN market_listings l ON l.id = e.listing_id
      ORDER BY e.id DESC LIMIT 20'
 ); ?>
 <?php if ($last === []): ?>
-<p>Nobody applied yet.</p>
+<div class="adw-empty">Nobody applied yet.</div>
 <?php else: ?>
-<table>
-  <tr><th>When</th><th>Domain</th><th>Buyer</th><th>Message</th></tr>
+<table class="adw-table"><thead><tr><th scope="col">When</th><th scope="col">Domain</th><th scope="col">Buyer</th><th scope="col">Message</th></tr></thead><tbody>
   <?php foreach ($last as $row): ?>
-  <tr><td class="small"><?= h((string)$row['created_at']) ?></td>
-      <td><code><?= h((string)$row['domain']) ?></code></td>
-      <td><?= h((string)($row['buyer_name'] ?? '')) ?><br><span class="small"><?= h((string)$row['buyer_email']) ?></span></td>
-      <td class="small"><?= nl2br(h(shorten((string)($row['message'] ?? ''), 200))) ?></td></tr>
+  <tr><td data-label="<?= adw_column('When') ?>"><?= h((string)$row['created_at']) ?></td>
+      <td data-label="<?= adw_column('Domain') ?>"><code><?= h((string)$row['domain']) ?></code></td>
+      <td data-label="<?= adw_column('Buyer') ?>"><div><?= admin_literal((string)($row['buyer_name'] ?? '')) ?><span class="adw-secondary"><?= h((string)$row['buyer_email']) ?></span></div></td>
+      <td data-label="<?= adw_column('Message') ?>"><?= admin_literal(shorten((string)($row['message'] ?? ''), 200), true) ?></td></tr>
   <?php endforeach; ?>
 </table>
 <?php endif; ?>

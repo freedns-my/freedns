@@ -295,7 +295,7 @@ function admin_login(string $username, string $password): bool
     session_regenerate_id(true);
     $_SESSION['admin_id'] = (int)$row['id'];
     $_SESSION['fd_csrf']  = bin2hex(random_bytes(32));
-    unset($_SESSION['fd_logout_token']);
+    unset($_SESSION['fd_logout_token'], $_SESSION['fd_totp_done_admin']);
     $GLOBALS['FD_ADMIN']  = $row;
 
     // A successful sign-in clears the failures of this address/account pair.
@@ -327,7 +327,10 @@ function admin_logout(): void
     if ($admin !== null) {
         log_action('logout', 'admin', (int)$admin['id'], 'Signed out');
     }
-    unset($_SESSION['admin_id'], $_SESSION['fd_logout_token']);
+    unset($_SESSION['admin_id'], $_SESSION['fd_logout_token'], $_SESSION['fd_totp_done_admin']);
+    if (($_SESSION['fd_totp_kind'] ?? '') === 'admin') {
+        totp_pending_clear();
+    }
     $_SESSION['fd_csrf'] = bin2hex(random_bytes(32));
     session_regenerate_id(true);
     $GLOBALS['FD_ADMIN'] = null;
