@@ -8,11 +8,10 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/inc/bootstrap.php';
 require_once dirname(__DIR__) . '/inc/auth-flow.php';
 
-// This page renders a form with a CSRF token, so the session has to exist before any output.
-fd_start_session();
-
-// Hidden entry: without the secret address this page answers 404 like any missing file.
+// Keep a closed, unknown entry indistinguishable from a missing page, including its cookie behavior.
 admin_gate_enforce();
+// The actual sign-in form always has a session/CSRF token before any output.
+fd_start_session();
 
 // The gate form itself posts the pass phrase; the CSRF token is checked inside the sign-in
 // handler below, and the gate keeps its own throttling.

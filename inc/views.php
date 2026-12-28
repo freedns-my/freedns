@@ -1238,15 +1238,17 @@ function page_header(string $title): void
     // The admin shell builds its own role-filtered menu; do not build a second copy of it.
     $nav = is_admin_area() ? '' : render_nav();
 
-    // Mail links contain single-use credentials. Do not forward them in a Referer,
+    // Mail links and private staff entries carry credentials. Do not forward them in a Referer,
     // including when the next request is for an image or page on this same origin.
     $fdAccountMailPage = function_exists('fd_relative_request_path')
         && in_array(fd_relative_request_path(), ['/account/verify.php', '/account/reset.php', '/account/password.php'], true);
+    $fdPrivateEntry = $fdAccountMailPage || !empty($GLOBALS['FD_ADMIN_GATE_PROMPT'])
+        || (is_admin_area() && basename((string)($_SERVER['SCRIPT_NAME'] ?? '')) === 'login.php');
     if (!headers_sent()) {
         header('Content-Type: text/html; charset=utf-8');
         header('X-Content-Type-Options: nosniff');
-        header('Referrer-Policy: ' . ($fdAccountMailPage ? 'no-referrer' : 'same-origin'));
-        if ($fdAccountMailPage) {
+        header('Referrer-Policy: ' . ($fdPrivateEntry ? 'no-referrer' : 'same-origin'));
+        if ($fdPrivateEntry) {
             header('Cache-Control: no-store');
             header('X-Robots-Tag: noindex');
         }

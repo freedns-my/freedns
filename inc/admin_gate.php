@@ -262,17 +262,21 @@ function admin_gate_enforce(): void
 
     $GLOBALS['FD_ADMIN_GATE_PROMPT'] = true;
 
+    require_once __DIR__ . '/auth-flow.php';
     page_header('Security check');
     ?>
-    <p>Enter the pass phrase for this entry to continue.</p>
-    <?= error_list($error === '' ? [] : [$error]) ?>
-    <form method="post" action="<?= h($_SERVER['REQUEST_URI'] ?? 'login.php') ?>">
-      <?= csrf_field() ?>
-      <input type="hidden" name="k" value="<?= h($given) ?>">
-      <label for="gate_pass">Pass phrase</label>
-      <input type="password" id="gate_pass" name="gate_pass" autocomplete="off" required>
-      <p><input type="submit" value="Continue"></p>
-    </form>
+    <section class="auth-flow af-admin" aria-labelledby="staff-entry-heading">
+      <h2 id="staff-entry-heading">Verify your staff entry</h2>
+      <p class="af-intro" id="entry-help">Use the pass phrase for this entry. You’ll sign in to your operator account next.</p>
+      <?= error_list($error === '' ? [] : [$error]) ?>
+      <form method="post" action="<?= h(url('admin/login.php')) ?>">
+        <?= csrf_field() ?>
+        <input type="hidden" name="k" value="<?= h($given) ?>">
+        <label for="gate_pass">Entry pass phrase</label>
+        <input type="password" id="gate_pass" name="gate_pass" aria-describedby="entry-help" autocomplete="off" required>
+        <p><input type="submit" class="af-primary" value="Continue to sign in"></p>
+      </form>
+    </section>
     <?php
     page_footer();
     exit;
