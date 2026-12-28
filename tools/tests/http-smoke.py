@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Offline smoke test: clean loopback DB from schema.sql; working site and config live only in a temporary directory."""
 import http.cookiejar
+import json
 import os
 from pathlib import Path
 import re
@@ -50,6 +51,14 @@ def main():
             or os.environ.get('FD_TEST_HOST') != '127.0.0.1'
             or not port.isdigit() or not 0 < int(port) < 65536):
         sys.exit('Use a fresh loopback test database (see CONTRIBUTING.md); no site configuration is read.')
+    labels = json.loads(subprocess.check_output([PHP, '-r', """
+    $keys=['redeem.title','redeem.enter_first','langpicker.title'];
+    foreach (['en','zh','zh-hant','ja','ko','ms'] as $locale) {
+        $catalogue = require 'inc/lang/' . $locale . '.php';
+        $out[$locale] = array_intersect_key($catalogue, array_flip($keys));
+    }
+    echo json_encode($out);
+    """], cwd=ROOT))
     sql = r"""
     $dsn = 'mysql:host=127.0.0.1;port=' . getenv('FD_TEST_PORT') . ';dbname=' . getenv('FD_TEST_DB') . ';charset=utf8mb4';
     $db = new PDO($dsn, getenv('FD_TEST_DB_USER'), getenv('FD_TEST_DB_PASS'), [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
@@ -150,6 +159,10 @@ return [
                         filters = {'from':'domains.php','q':'smoke','page':'1','token':'discard-this-value'}
                         _, headers, html = get(read, prefix + 'language.php?' + urlencode(filters))
                         check(not headers.get_all('Set-Cookie'), f'{lang} chooser set a cookie')
+                        check(labels[lang]['langpicker.title'] in html, f'{lang} chooser heading')
+                        _, _, invalid = get(read, prefix + 'language.php?' + urlencode({'from':'account/reset.php','code':'unused'}))
+                        check(all('/reset.php' not in a.get('href','') and 'code=' not in a.get('href','')
+                                  for a in Document(invalid).attrs('a') if a.get('hreflang')), f'{lang} invalid return address')
                         # Only inspect chooser content; the footer may have other equivalent links.
                         catalog = Document(html)
                         links = [a for a in catalog.attrs('a') if a.get('hreflang') and '/domains.php?' in a.get('href','')]
@@ -173,6 +186,16 @@ return [
                         listing = target.replace('index.php', 'domains.php')
                         _, _, html = get(session, listing)
                         check('smoke.example.invalid' in html, f'{listing}: fixture domain missing')
+                        if account_field == 'login':
+                            for lang in LOCALES:
+                                lp = '' if lang == 'en' else lang + '/'
+                                route = lp + 'account/redeem.php'
+                                _, _, body = get(session, route)
+                                check(labels[lang]['redeem.title'] in body, f'{lang} redemption title')
+                                inputs = Document(body).attrs('input')
+                                csrf = next(a['value'] for a in inputs if a.get('name') == 'csrf')
+                                _, _, body = get(session, route, {'csrf':csrf,'action':'redeem','code':''})
+                                check(labels[lang]['redeem.enter_first'] in body, f'{lang} validation did not stay localized')
                     print(f'{mount or "/"}: anonymous pages, six-language chooser, member and admin sign-in passed')
                 finally:
                     server.terminate()

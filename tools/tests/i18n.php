@@ -70,6 +70,29 @@ foreach (ui_table() as $key => $row) {
         check_i18n(format_args($row['en']) === format_args($s), "ui: $key $lang format arguments");
     }
 }
+// Validate every shipped wrapper without executing logouts, OAuth handlers or operator actions.
+$wrappers = 0;
+foreach (array_diff($locales, ['en']) as $code) {
+    $dir = FD_ROOT . '/' . $code . '/';
+    $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS));
+    foreach ($files as $file) {
+        if ($file->getExtension() !== 'php') {
+            continue;
+        }
+        $wrappers++;
+        $relative = substr($file->getPathname(), strlen($dir));
+        $source = file_get_contents($file->getPathname());
+        check_i18n(str_contains($source, "\$FD_FORCE_LANG = '$code';"), "$code/$relative: wrong language selector");
+        $pattern = "~^require (?:dirname\\(__DIR__(?:, (\\d+))?\\)|(__DIR__)) \\. '([^']+)';~m";
+        if (!preg_match($pattern, $source, $include)) {
+            check_i18n(false, "$code/$relative: expected a wrapper require");
+            continue;
+        }
+        $base = $include[2] === '__DIR__' ? $file->getPath() : dirname($file->getPath(), (int)($include[1] ?: 1));
+        $target = realpath($base . $include[3]);
+        check_i18n($target !== false && $target === realpath(FD_ROOT . '/' . $relative), "$code/$relative: wrong entry point");
+    }
+}
 check_i18n(lang_catalogue_for('unsupported') === [], 'Unknown locale');
 lang_switch('unsupported');
 check_i18n(lang() === 'en' && t('not.a.known.key') === 'not.a.known.key', 'Missing key fallback');
@@ -132,4 +155,4 @@ if ($failures) {
     exit(1);
 }
 echo count($locales) . ' catalogues × ' . count($english) . ' effective keys; ' . count(ui_table())
-    . " UI rows; $checks catalogue, formatting and route checks passed.\n";
+    . " UI rows; $wrappers wrappers; $checks catalogue, formatting and route checks passed.\n";
