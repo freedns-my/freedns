@@ -89,7 +89,16 @@ function whois_internal_text(string $domain): ?string
         return null;
     }
 
-    $records = domain_records((int)$domainRow['id']);
+    return whois_format_internal_text($domainRow, domain_records((int)$domainRow['id']));
+}
+
+/** Format an already-fetched, published registration without querying its row and records twice. */
+function whois_format_internal_text(array $domainRow, array $records): ?string
+{
+    if (($domainRow['status'] ?? '') !== 'active') {
+        return null;
+    }
+    $domain = (string)$domainRow['name'];
     $types   = [];
     foreach ($records as $record) {
         $type = strtoupper((string)$record['type']);
