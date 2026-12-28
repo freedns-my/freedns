@@ -2525,50 +2525,67 @@ function records_empty_column_ready(): bool
     return $ready;
 }
 
+/**
+ * Replace a complete record set atomically. When the caller already owns a
+ * transaction, leave commit/rollback to it; otherwise the delete, bulk
+ * inserts and empty-since bookkeeping must succeed as a unit.
+ */
 function replace_records(int $domainId, array $records): void
 {
-    $empty = $records === [];
-    if (records_empty_column_ready()) {
-        // The marker starts when the last record disappears; adding a record clears it again.
-        try {
+    $pdo = db();
+    $ttl = default_ttl();
+    $proxied = records_proxied_ready();
+    $tracksEmpty = records_empty_column_ready();
+    $ownsTransaction = !$pdo->inTransaction();
+    if ($ownsTransaction) {
+        $pdo->beginTransaction();
+    }
+
+    try {
+        // A parent lock also serialises replacements of an initially empty set.
+        if (db_one('SELECT id FROM domains WHERE id = ? FOR UPDATE', [$domainId]) === null) {
+            throw new RuntimeException('The domain no longer exists.');
+        }
+        db_query('DELETE FROM records WHERE domain_id = ?', [$domainId]);
+
+        $columns = 'domain_id, sub, type, value, ttl,' . ($proxied ? ' proxied,' : '')
+            . ' position, created_at, updated_at';
+        $tuple = $proxied ? '(?, ?, ?, ?, ?, ?, ?, NOW(), NOW())' : '(?, ?, ?, ?, ?, ?, NOW(), NOW())';
+        $position = 0;
+        // Keep packet size and bind count bounded even on unlimited suffixes.
+        foreach (array_chunk($records, 32) as $batch) {
+            $params = [];
+            foreach ($batch as $row) {
+                $params[] = $domainId;
+                $params[] = (string)($row['sub'] ?? '');
+                $params[] = strtoupper((string)$row['type']);
+                $params[] = (string)$row['value'];
+                $params[] = isset($row['ttl']) ? record_ttl_normalize((int)$row['ttl']) : $ttl;
+                if ($proxied) {
+                    $params[] = empty($row['proxied']) ? 0 : 1;
+                }
+                $params[] = ++$position;
+            }
+            db_query(
+                'INSERT INTO records (' . $columns . ') VALUES ' . implode(', ', array_fill(0, count($batch), $tuple)),
+                $params
+            );
+        }
+        if ($tracksEmpty) {
             db_query(
                 'UPDATE domains SET records_empty_since = CASE WHEN ? = 1 THEN COALESCE(records_empty_since, NOW())'
                 . ' ELSE NULL END, updated_at = NOW() WHERE id = ?',
-                [$empty ? 1 : 0, $domainId]
+                [$records === [] ? 1 : 0, $domainId]
             );
-        } catch (Throwable $e) {
-            // the marker is bookkeeping; a failure must not break the record write
         }
-    }
-
-    db_query('DELETE FROM records WHERE domain_id = ?', [$domainId]);
-    $ttl     = default_ttl();
-    $proxied = records_proxied_ready();
-
-    foreach ($records as $index => $row) {
-        $values = [
-            $domainId,
-            (string)($row['sub'] ?? ''),
-            strtoupper((string)$row['type']),
-            (string)$row['value'],
-            // 1 means "Auto" for Cloudflare; anything else is a real number of seconds.
-            isset($row['ttl']) ? record_ttl_normalize((int)$row['ttl']) : $ttl,
-        ];
-
-        if ($proxied) {
-            db_query(
-                'INSERT INTO records (domain_id, sub, type, value, ttl, proxied, position, created_at, updated_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), NOW())',
-                array_merge($values, [empty($row['proxied']) ? 0 : 1, $index + 1])
-            );
-            continue;
+        if ($ownsTransaction) {
+            $pdo->commit();
         }
-
-        db_query(
-            'INSERT INTO records (domain_id, sub, type, value, ttl, position, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, NOW(), NOW())',
-            array_merge($values, [$index + 1])
-        );
+    } catch (Throwable $e) {
+        if ($ownsTransaction && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
     }
 }
 
