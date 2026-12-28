@@ -206,6 +206,14 @@ function api_domain_of_user(array $user, string $name): ?array
         ? $domain : null;
 }
 
+/** Read back only the reservation this account actually submitted or retried. */
+function api_read_reservation(array $user, int $domainId, string $requestCode): ?array
+{
+    $fresh = user_domain($user, $domainId);
+
+    return $fresh !== null && (string)$fresh['request_code'] === $requestCode ? $fresh : null;
+}
+
 /** The delegation state of one name: what the console and the API both report. */
 function api_nameserver_state(array $domain): array
 {
@@ -650,6 +658,9 @@ function api_domain_create(array $user, array $input, string $source = 'API toke
     $existing = db_one('SELECT * FROM domains WHERE name = ? LIMIT 1', [$name]);
     if ($existing !== null && strcasecmp((string)$existing['registrant_email'], (string)($user['email'] ?? '')) === 0
         && (string)$existing['status'] === 'pending') {
+        if (instant_needs_reconciliation($existing)) {
+            return $fail('publish_uncertain', t('instant.reconcile'), 409);
+        }
         if (filter_var(api_request_field($input, 'retry'), FILTER_VALIDATE_BOOLEAN)) {
             return api_domain_retry($user, ['name' => $name]);
         }
@@ -676,36 +687,24 @@ function api_domain_create(array $user, array $input, string $source = 'API toke
     if ($errors !== []) {
         $errors  = array_values(array_unique($errors));
         $message = implode(' ', $errors);
-        $status  = 400;
-        $code    = 'invalid';
-        $existing = db_one('SELECT status FROM domains WHERE name = ? LIMIT 1', [$name]);
-        if ($existing !== null && !in_array((string)$existing['status'], ['rejected', 'deleted'], true)) {
-            $status = 409;
-            $code   = 'name_taken';
-        } elseif (preg_match('/already|taken|registered|duplicate|已被|已被注册|被占用|已存在|占用了/iu', $message)) {
-            $status = 409;
-            $code   = 'name_taken';
-        }
-
-        return $fail($code, $message, $status, ['errors' => $errors]);
+        $taken = !empty($validated['name_taken']);
+        return $fail($taken ? 'name_taken' : 'invalid', $message, $taken ? 409 : 400, ['errors' => $errors]);
     }
 
     $reserved = instant_reserve($user, $validated);
     if (empty($reserved['ok'])) {
         $message = (string)($reserved['error'] ?? 'The name could not be reserved.');
-        $status  = preg_match('/throttl|稍后|try again|rate/iu', $message) ? 429 : 400;
-        $code    = preg_match('/already|taken|duplicate|已被|占用/iu', $message) ? 'name_taken' : 'registration_failed';
-        if ($code === 'name_taken') {
-            $status = 409;
-        }
-
-        return $fail($code, $message, $status);
+        // The API contract must not depend on the language of the message.
+        $reason = (string)($reserved['code'] ?? '');
+        $status = $reason === 'name_taken' ? 409 : (in_array($reason, ['throttled', 'limit_reached'], true) ? 429 : 400);
+        return $fail($reason === 'name_taken' ? 'name_taken' : 'registration_failed', $message, $status);
     }
 
     $domainId = (int)$reserved['domain_id'];
-    $published = instant_publish($domainId);
+    $requestCode = (string)$reserved['request_code'];
+    $published = instant_publish($domainId, $requestCode);
     if (!empty($published['ok'])) {
-        $fresh = db_one('SELECT * FROM domains WHERE id = ?', [$domainId]);
+        $fresh = api_read_reservation($user, $domainId, $requestCode);
         if (function_exists('log_action')) {
             log_action('api_domain_created', 'domain', $domainId,
                 (string)$validated['name'] . ' via ' . $source . ' from ' . client_ip());
@@ -726,7 +725,10 @@ function api_domain_create(array $user, array $input, string $source = 'API toke
         ? instant_short_error((string)($published['error'] ?? ''))
         : (string)($published['error'] ?? 'publishing failed');
     $kind  = (string)($published['kind'] ?? 'temporary');
-    $fresh = db_one('SELECT * FROM domains WHERE id = ?', [$domainId]);
+    $fresh = api_read_reservation($user, $domainId, $requestCode);
+    if ($kind === 'reconcile' || $kind === 'changed') {
+        return $fail($kind === 'reconcile' ? 'publish_uncertain' : 'reservation_changed', $short, 409);
+    }
     if ($kind === 'conflict') {
         return $fail('publish_conflict', 'The DNS provider refused the name: ' . $short, 409);
     }
@@ -767,9 +769,11 @@ function api_domain_retry(array $user, array $input): array
         return $fail('registration_unavailable', 'Instant registration is not available on this installation.', 503);
     }
 
-    $published = instant_publish((int)$domain['id']);
+    $domainId = (int)$domain['id'];
+    $requestCode = (string)$domain['request_code'];
+    $published = instant_publish($domainId, $requestCode);
     if (!empty($published['ok'])) {
-        $fresh = db_one('SELECT * FROM domains WHERE id = ?', [(int)$domain['id']]);
+        $fresh = api_read_reservation($user, $domainId, $requestCode);
         if (function_exists('log_action')) {
             log_action('api_domain_retried', 'domain', (int)$domain['id'],
                 $name . ' published via API retry from ' . client_ip());
@@ -789,8 +793,12 @@ function api_domain_retry(array $user, array $input): array
     $short = function_exists('instant_short_error')
         ? instant_short_error((string)($published['error'] ?? ''))
         : (string)($published['error'] ?? 'publishing failed');
-    $fresh = db_one('SELECT * FROM domains WHERE id = ?', [(int)$domain['id']]);
-    if ((string)($published['kind'] ?? 'temporary') === 'conflict') {
+    $fresh = api_read_reservation($user, $domainId, $requestCode);
+    $kind = (string)($published['kind'] ?? 'temporary');
+    if ($kind === 'reconcile' || $kind === 'changed') {
+        return $fail($kind === 'reconcile' ? 'publish_uncertain' : 'reservation_changed', $short, 409);
+    }
+    if ($kind === 'conflict') {
         return $fail('publish_conflict', 'The DNS provider refused the name: ' . $short, 409);
     }
 

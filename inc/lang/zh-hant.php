@@ -22,6 +22,13 @@ $over = [
     'nav.home'            => '首頁',
     'nav.request'         => '申請網域',
     'nav.status'          => '查詢申請',
+    // Instant domain registration and publication.
+    'instant.name_unavailable' => '網域 %s 無法申請。',
+    'instant.changed' => '這筆申請已有變更，請重新整理網域清單。',
+    'instant.reconcile' => 'DNS 處理結果需要管理員確認，請勿重複送出。',
+    'instant.quota_unlimited' => '此帳號沒有網域數量限制。',
+    'instant.quota_used' => '此信箱已使用 %d 個網域名額，共 %d 個。',
+
     'nav.manage'          => '管理記錄',
     'nav.domains'         => '網域列表',
     'nav.doc'             => '政策與文件',

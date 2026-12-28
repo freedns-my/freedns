@@ -68,8 +68,7 @@ if ($write) {
     }
 
     $domainId = (int)($created['domain_id'] ?? 0);
-    $fresh    = $domainId > 0 ? db_one('SELECT * FROM domains WHERE id = ?', [$domainId]) : null;
-    if ($fresh !== null) {
+    if ($domainId > 0) {
         log_action('open_domain_create', 'domain', $domainId,
             'Created via ' . $appName . ' (' . (string)($auth['app']['client_id'] ?? '') . ') from ' . client_ip());
     }
@@ -78,8 +77,10 @@ if ($write) {
         'ok'        => true,
         'created'   => true,
         'domain_id' => $domainId,
-        'domain'    => $fresh === null ? ($created['domain'] ?? null) : $shape($fresh),
-        'records'   => $fresh === null ? ($created['records'] ?? []) : api_record_rows($fresh),
+        // Instant registrations are never reserved-label allocations. Return the
+        // already owner/generation-checked snapshot instead of reloading by ID.
+        'domain'    => isset($created['domain']) ? $created['domain'] + ['reserved' => false] : null,
+        'records'   => $created['records'] ?? [],
     ]);
 }
 

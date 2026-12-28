@@ -10,6 +10,13 @@ return [
     'nav.home'            => '首页',
     'nav.request'         => '申请域名',
     'nav.status'          => '查询申请',
+    // Instant domain registration and publication.
+    'instant.name_unavailable' => '域名 %s 不可申请。',
+    'instant.changed' => '这条申请已发生变化，请刷新域名列表。',
+    'instant.reconcile' => 'DNS 处理结果需要管理员核实，请勿重复提交。',
+    'instant.quota_unlimited' => '此账号没有域名数量限制。',
+    'instant.quota_used' => '此邮箱已使用 %d 个域名名额，共 %d 个。',
+
     'nav.manage'          => '管理记录',
     'nav.domains'         => '域名列表',
     'nav.doc'             => '政策与文档',

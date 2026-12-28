@@ -9,6 +9,13 @@
 return [
     'nav.request'   => '도메인 신청',
     'nav.status'    => '신청 조회',
+    // Instant domain registration and publication.
+    'instant.name_unavailable' => '%s 도메인은 신청할 수 없습니다.',
+    'instant.changed' => '신청 정보가 변경되었습니다. 도메인 목록을 새로고침하세요.',
+    'instant.reconcile' => 'DNS 처리 결과를 관리자가 확인해야 합니다. 다시 제출하지 마세요.',
+    'instant.quota_unlimited' => '이 계정의 도메인 수에는 제한이 없습니다.',
+    'instant.quota_used' => '이 주소에서 사용 중인 도메인은 %d개이며 한도는 %d개입니다.',
+
     'nav.domains'   => '등록된 도메인',
     'nav.doc'       => '문서',
     'nav.whois'     => 'WHOIS 조회',

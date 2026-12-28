@@ -16,6 +16,13 @@ return [
     'nav.home'            => 'ホーム',
     'nav.request'         => 'ドメイン申請',
     'nav.status'          => '申請状況',
+    // Instant domain registration and publication.
+    'instant.name_unavailable' => '%s は申請できません。',
+    'instant.changed' => '申請内容が変わりました。ドメイン一覧を再読み込みしてください。',
+    'instant.reconcile' => 'DNS の処理結果を管理者が確認する必要があります。再送信しないでください。',
+    'instant.quota_unlimited' => 'このアカウントにはドメイン数の上限がありません。',
+    'instant.quota_used' => 'このアドレスで使用中のドメインは %d 件です（上限 %d 件）。',
+
     'nav.manage'          => 'レコード管理',
     'nav.domains'         => 'ドメイン一覧',
     'nav.doc'             => 'ポリシーとドキュメント',

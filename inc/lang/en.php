@@ -11,6 +11,13 @@ return [
     'nav.home'            => 'Home',
     'nav.request'         => 'Request a domain',
     'nav.status'          => 'Check a request',
+    // Instant domain registration and publication.
+    'instant.name_unavailable' => 'The name %s is not available.',
+    'instant.changed' => 'This reservation changed. Refresh your list of names.',
+    'instant.reconcile' => 'The DNS result needs an operator check. Please do not submit it again.',
+    'instant.quota_unlimited' => 'This account has no name limit.',
+    'instant.quota_used' => 'This address has used %d of %d names.',
+
     'nav.manage'          => 'Manage records',
     'nav.domains'         => 'Domain list',
     'nav.doc'             => 'Policy and documentation',

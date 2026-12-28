@@ -95,25 +95,29 @@ function user_email_verified(array $user): bool
         && trim((string)($user['verify_token'] ?? '')) === '';
 }
 
-/**
- * One named advisory lock (MySQL GET_LOCK). Returns true when the caller may continue: a database that
- * cannot take locks is not a reason to refuse a registration, so the failure mode is "carry on".
- */
+/** MySQL limits a lock name to 64 bytes; a valid e-mail alone can be longer. */
+function instant_lock_name(string $key): string
+{
+    // Preserve existing short keys so old and new workers still share their locks.
+    return strlen($key) <= 64 ? $key : 'fd:long:' . substr(hash('sha256', $key), 0, 56);
+}
+
+/** If we cannot take the serialization lock, do not issue a parallel reservation/publish. */
 function instant_lock(string $key, int $timeout = 3): bool
 {
     try {
-        $got = (int)db_value('SELECT GET_LOCK(?, ?)', [$key, max(0, $timeout)], 0);
+        $got = (int)db_value('SELECT GET_LOCK(?, ?)', [instant_lock_name($key), max(0, $timeout)], 0);
 
         return $got === 1;
     } catch (Throwable $e) {
-        return true;
+        return false;
     }
 }
 
 function instant_unlock(string $key): void
 {
     try {
-        db_value('SELECT RELEASE_LOCK(?)', [$key], null);
+        db_value('SELECT RELEASE_LOCK(?)', [instant_lock_name($key)], null);
     } catch (Throwable $e) {
         // the connection closing releases it anyway
     }
@@ -264,11 +268,11 @@ function instant_limit_errors(array $user, string $zoneName, ?array $zone = null
  * @param array<string, mixed>              $post    the POST data
  * @param array<string, array<string, mixed>> $zones instant_zones()
  * @param array<int, array<string, mixed>>|null $records pre-parsed apex records (API callers); null reads the form
- * @return array{zone: string, label: string, name: string, records: array, reuse: array|null}
+ * @return array{zone: string, label: string, name: string, records: array, reuse: array|null, name_taken: bool}
  */
 function instant_validate_new(array $post, array $user, array $zones, array &$errors, ?array $records = null): array
 {
-    $out = ['zone' => '', 'label' => '', 'name' => '', 'records' => [], 'reuse' => null];
+    $out = ['zone' => '', 'label' => '', 'name' => '', 'records' => [], 'reuse' => null, 'name_taken' => false];
 
     if (function_exists('user_email_verified') && !user_email_verified($user)) {
         $errors[] = t('val.email_verify_first');
@@ -344,8 +348,14 @@ function instant_validate_new(array $post, array $user, array $zones, array &$er
         $providerHolds = (int)($existing['provider_owned'] ?? 0) === 1
             || trim((string)($existing['provider_ref'] ?? '')) !== '';
         if (!in_array($status, ['rejected', 'deleted'], true)) {
-            $errors[] = t('val.dup_domain', $name, status_text($status), (string)($existing['request_code'] ?? ''));
+            $out['name_taken'] = true;
+            // A request code and review state are for the holder, not for every
+            // member checking whether a label is available.
+            $errors[] = user_owns_domain($user, $existing)
+                ? t('val.dup_domain', $name, status_text($status), (string)$existing['request_code'])
+                : t('instant.name_unavailable', $name);
         } elseif ($providerHolds) {
+            $out['name_taken'] = true;
             $errors[] = t('val.name_taken', $name);
         } else {
             $out['reuse'] = $existing;
@@ -369,6 +379,7 @@ function instant_validate_new(array $post, array $user, array $zones, array &$er
             $probe = ['ok' => false, 'available' => null, 'reason' => $e->getMessage()];
         }
         if (!empty($probe['ok']) && ($probe['available'] ?? null) === false) {
+            $out['name_taken'] = true;
             log_action('instant_precheck_conflict', 'domain', null, $name . ': ' . (string)($probe['reason'] ?? ''));
             $errors[] = t('val.name_taken', $name);
         } elseif (empty($probe['ok'])) {
@@ -383,7 +394,7 @@ function instant_validate_new(array $post, array $user, array $zones, array &$er
  * Write the local placeholder row and its records (short transaction, no network inside), then leave.
  *
  * @param array{zone: string, label: string, name: string, records: array, reuse: array|null} $validated
- * @return array{ok: bool, domain_id: int, error: string}
+ * @return array{ok: bool, domain_id: int, error: string, request_code?: string, code?: string}
  */
 function instant_reserve(array $user, array $validated): array
 {
@@ -397,7 +408,7 @@ function instant_reserve(array $user, array $validated): array
 
     $key = 'fd:new:' . strtolower((string)($user['email'] ?? ($user['id'] ?? '')));
     if (!instant_lock($key)) {
-        return ['ok' => false, 'domain_id' => 0, 'error' => t('val.throttled')];
+        return ['ok' => false, 'domain_id' => 0, 'code' => 'throttled', 'error' => t('val.throttled')];
     }
 
     /* The e-mail lock serialises one account. The per-IP allowance is shared by every account using the
@@ -410,7 +421,7 @@ function instant_reserve(array $user, array $validated): array
         if (!instant_lock($ipKey, 2)) {
             instant_unlock($key);
 
-            return ['ok' => false, 'domain_id' => 0, 'error' => t('val.throttled')];
+            return ['ok' => false, 'domain_id' => 0, 'code' => 'throttled', 'error' => t('val.throttled')];
         }
     }
 
@@ -430,7 +441,7 @@ function instant_reserve(array $user, array $validated): array
                         $pdo->rollBack();
                     }
 
-                    return ['ok' => false, 'domain_id' => 0, 'error' => implode(' ', $limitErrors)];
+                    return ['ok' => false, 'domain_id' => 0, 'code' => 'limit_reached', 'error' => implode(' ', $limitErrors)];
                 }
 
                 $domainId = 0;
@@ -442,9 +453,41 @@ function instant_reserve(array $user, array $validated): array
                     ? null
                     : (function_exists('renewal_expiry_for_user') ? renewal_expiry_for_user($user, (string)$zoneName) : null);
                 $reuse = $validated['reuse'];
+                $requestCode = generate_request_code();
+                $hasExpiry = function_exists('renewal_columns_ready') && renewal_columns_ready();
+                if (!$hasExpiry && setting_bool('renewal_enabled', true) && !$isZerexa && !$isPermanentZone
+                    && !user_policy_permanent($user)
+                    && !(function_exists('nodeloc_nl0_is_permanent') && nodeloc_nl0_is_permanent($user, $zoneName))) {
+                    // Never turn an intended renewable registration into a permanent one
+                    // because its expiration cannot be stored on this installation.
+                    $pdo->rollBack();
+                    log_action('instant_renewal_unavailable', 'domain', null, $name);
+                    return ['ok' => false, 'domain_id' => 0, 'error' => t('val.save_error')];
+                }
 
                 if ($reuse !== null) {
                     $domainId = (int)$reuse['id'];
+                    // Validation was only a snapshot. A different holder may have
+                    // already reclaimed this very row while we waited for a lock.
+                    $current = db_one('SELECT * FROM domains WHERE id = ? FOR UPDATE', [$domainId]);
+                    if ($current === null || (string)$current['name'] !== $name
+                        || (string)$current['request_code'] !== (string)$reuse['request_code']
+                        || !in_array((string)$current['status'], ['rejected', 'deleted'], true)
+                        || !empty($current['provider_owned']) || trim((string)$current['provider_ref']) !== ''
+                        || db_value('SELECT 1 FROM dns_records WHERE domain_id = ? LIMIT 1', [$domainId], 0)) {
+                        $pdo->rollBack();
+                        return ['ok' => false, 'domain_id' => 0, 'code' => 'name_taken', 'error' => t('val.dup_race', $name)];
+                    }
+                    // Per-holder secrets, delegation and attribution cannot survive
+                    // reassignment. Older installations do not have every column.
+                    $reset = '';
+                    foreach (['delegated' => '0', 'nameservers' => 'NULL', 'glue' => 'NULL',
+                        'ddns_token' => 'NULL', 'ddns_updated_at' => 'NULL', 'provider_email' => 'NULL',
+                        'ref_code' => 'NULL'] as $column => $empty) {
+                        if (array_key_exists($column, $current)) {
+                            $reset .= ', ' . $column . ' = ' . $empty;
+                        }
+                    }
                     if (function_exists('drop_pending_changes')) {
                         drop_pending_changes($domainId);
                     }
@@ -453,23 +496,24 @@ function instant_reserve(array $user, array $validated): array
                             status = 'pending', request_code = ?, registrant_name = ?, registrant_email = ?,
                             organization = NULL, country = NULL, justification = NULL, admin_note = NULL,
                             public_note = NULL, decided_at = NULL, decided_by = NULL, created_ip = ?,
-                            created_at = NOW(), updated_at = NOW(), provider_ref = NULL, provider_owned = 0,
-                            expires_at = ?, renewed_at = NULL, renew_count = 0, renewal_notices = ''
-                         WHERE id = ?",
-                        [
-                            $name, $label, $zoneName, lang(), generate_request_code(),
-                            (string)($user['username'] ?? ''), $email, client_ip(), $fdExpiry, $domainId,
-                        ]
+                            created_at = NOW(), updated_at = NOW(), provider_ref = NULL, provider_owned = 0"
+                            . $reset . ($hasExpiry ? ", expires_at = ?, renewed_at = NULL, renew_count = 0, renewal_notices = ''" : '')
+                            . " WHERE id = ?",
+                        array_merge([
+                            $name, $label, $zoneName, lang(), $requestCode,
+                            (string)($user['username'] ?? ''), $email, client_ip(),
+                        ], $hasExpiry ? [$fdExpiry] : [], [$domainId])
                     );
                 } else {
                     $pdo->prepare(
                         "INSERT INTO domains (name, label, zone, language, reserved, proxied, status, request_code,
-                            registrant_name, registrant_email, created_ip, created_at, updated_at, expires_at)
-                         VALUES (?, ?, ?, ?, 0, 0, 'pending', ?, ?, ?, ?, NOW(), NOW(), ?)"
-                    )->execute([
-                        $name, $label, $zoneName, lang(), generate_request_code(),
-                        (string)($user['username'] ?? ''), $email, client_ip(), $fdExpiry,
-                    ]);
+                            registrant_name, registrant_email, created_ip, created_at, updated_at"
+                            . ($hasExpiry ? ', expires_at' : '') . ")
+                         VALUES (?, ?, ?, ?, 0, 0, 'pending', ?, ?, ?, ?, NOW(), NOW()" . ($hasExpiry ? ', ?' : '') . ")"
+                    )->execute(array_merge([
+                        $name, $label, $zoneName, lang(), $requestCode,
+                        (string)($user['username'] ?? ''), $email, client_ip(),
+                    ], $hasExpiry ? [$fdExpiry] : []));
                     $domainId = (int)$pdo->lastInsertId();
                 }
 
@@ -496,7 +540,7 @@ function instant_reserve(array $user, array $validated): array
                 }
                 $pdo->commit();
 
-                return ['ok' => true, 'domain_id' => $domainId, 'error' => ''];
+                return ['ok' => true, 'domain_id' => $domainId, 'request_code' => $requestCode, 'error' => ''];
             } catch (Throwable $e) {
                 try {
                     if (db()->inTransaction()) {
@@ -527,7 +571,7 @@ function instant_reserve(array $user, array $validated): array
                 if ($dup) {
                     log_action('instant_name_race', 'domain', null, $name . ' from ' . $clientIp);
 
-                    return ['ok' => false, 'domain_id' => 0, 'error' => t('val.dup_race', $name)];
+                    return ['ok' => false, 'domain_id' => 0, 'code' => 'name_taken', 'error' => t('val.dup_race', $name)];
                 }
 
                 log_action('instant_reserve_failed', 'domain', null,
@@ -547,82 +591,123 @@ function instant_reserve(array $user, array $validated): array
 }
 
 /**
- * Publish a just-reserved domain through the provider, outside any transaction, and settle its state.
+ * A durable marker for an in-flight/uncertain external write. It uses the existing
+ * internal note (not the public note). A worker that died after the provider call
+ * must not cause a second, unobserved write on the next click. The operator can
+ * reconcile it via the existing domain review screen.
+ */
+const FD_INSTANT_UNCONFIRMED = '[instant:unconfirmed] Check provider state before retrying.';
+
+function instant_needs_reconciliation(array $domain): bool
+{
+    return (string)($domain['status'] ?? '') === 'pending'
+        && str_starts_with((string)($domain['admin_note'] ?? ''), FD_INSTANT_UNCONFIRMED);
+}
+
+/**
+ * Publish one reservation, not simply whichever holder now occupies the numeric ID.
+ * The named lock spans provider I/O and settlement, but neither SQL transaction
+ * does. Other tools can still edit the row during the call: compare the generation,
+ * holder and saved records again before accepting the reply.
  *
  * @return array{ok: bool, kind: string, error: string}
  */
-function instant_publish(int $domainId): array
+function instant_publish(int $domainId, ?string $expectedRequestCode = null): array
 {
-    $domain = function_exists('domain_by_id') ? domain_by_id($domainId) : db_one('SELECT * FROM domains WHERE id = ?', [$domainId]);
-    if ($domain === null) {
-        return ['ok' => false, 'kind' => 'temporary', 'error' => 'the name disappeared'];
-    }
-    if ((string)($domain['status'] ?? '') !== 'pending') {
-        return ['ok' => false, 'kind' => 'temporary',
-            'error' => 'the name is not pending any more (status: ' . (string)($domain['status'] ?? '') . ')'];
-    }
-
-    $name     = (string)$domain['name'];
-    $zoneName = (string)$domain['zone'];
-    $records  = domain_records($domainId);
-
     $key = 'fd:publish:' . $domainId;
     if (!instant_lock($key, 1)) {
         return ['ok' => false, 'kind' => 'temporary', 'error' => t('val.throttled')];
     }
 
+    $reconcile = ['ok' => false, 'kind' => 'reconcile', 'error' => t('instant.reconcile')];
+    $changed = ['ok' => false, 'kind' => 'changed', 'error' => t('instant.changed')];
+    $pdo = db();
+    $dispatched = false;
     try {
-        $result = publish_sync_domain($domainId, $name, $zoneName, publish_records_of($records), false);
+        $pdo->beginTransaction();
+        $domain = db_one('SELECT * FROM domains WHERE id = ? FOR UPDATE', [$domainId]);
+        if ($domain === null || ($expectedRequestCode !== null && (string)$domain['request_code'] !== $expectedRequestCode)) {
+            $pdo->rollBack();
+            return $changed;
+        }
+        if ((string)$domain['status'] !== 'pending') {
+            $pdo->rollBack();
+            // Another request successfully finished this exact reservation while we waited.
+            return $expectedRequestCode !== null && (string)$domain['status'] === 'active'
+                ? ['ok' => true, 'kind' => 'ok', 'error' => ''] : $changed;
+        }
+        if (instant_needs_reconciliation($domain)) {
+            $pdo->rollBack();
+            return $reconcile;
+        }
+        $records = domain_records($domainId);
+        $payload = publish_records_of($records);
+        $name = (string)$domain['name'];
+        $note = FD_INSTANT_UNCONFIRMED;
+        if ((string)($domain['admin_note'] ?? '') !== '') {
+            $note .= "\n" . $domain['admin_note'];
+        }
+        db_query('UPDATE domains SET admin_note = ?, updated_at = NOW() WHERE id = ?', [$note, $domainId]);
+        $pdo->commit();
+
+        $dispatched = true;
+        $result = publish_sync_domain($domainId, $name, (string)$domain['zone'], $payload, false);
+
+        $pdo->beginTransaction();
+        $current = db_one('SELECT * FROM domains WHERE id = ? FOR UPDATE', [$domainId]);
+        if ($current === null || $current['request_code'] !== $domain['request_code']
+            || $current['registrant_email'] !== $domain['registrant_email']
+            || $current['name'] !== $name || $current['status'] !== 'pending'
+            || $current['admin_note'] !== $note || domain_records($domainId) !== $records) {
+            $pdo->rollBack();
+            log_action('instant_publish_state_changed', 'domain', $domainId, $name . ': provider outcome requires review');
+            return $reconcile;
+        }
+
+        if (($result['ok'] ?? null) === true) {
+            // A mapping failure must roll back activation *and* any partial local mapping.
+            publish_store_mapping($domainId, (array)($result['rows'] ?? []));
+            db_query("UPDATE domains SET status = 'active', decided_at = NOW(), decided_by = 'auto-instant',
+                admin_note = NULL, updated_at = NOW() WHERE id = ?", [$domainId]);
+            $pdo->commit();
+            log_action('instant_published', 'domain', $domainId, $name);
+            return ['ok' => true, 'kind' => 'ok', 'error' => ''];
+        }
+
+        $error = instant_short_error((string)($result['error'] ?? ''));
+        $kind = instant_failure_kind($error);
+        $partial = ($result['ok'] ?? null) !== false || !empty($result['rows'])
+            || !empty($result['created']) || !empty($result['updated']) || !empty($result['deleted'])
+            || !empty($result['changed']);
+        // A name conflict is not permission to erase somebody else's remote DNS.
+        // Preserve any existing allocation/mapping for the operator to reconcile.
+        if ($partial || ($kind === 'conflict' && (!empty($current['provider_owned'])
+            || trim((string)$current['provider_ref']) !== ''
+            || db_value('SELECT 1 FROM dns_records WHERE domain_id = ? LIMIT 1', [$domainId], 0)))) {
+            $pdo->rollBack();
+            log_action('instant_publish_uncertain', 'domain', $domainId, $name . ': ' . $error);
+            return $reconcile;
+        }
+        if ($kind === 'conflict') {
+            // Only this unpublished local reservation is discarded. Its records and
+            // pending changes follow the existing foreign keys; do not call a remote delete.
+            db_query('DELETE FROM domains WHERE id = ?', [$domainId]);
+        } else {
+            db_query("UPDATE domains SET admin_note = ?, updated_at = NOW() WHERE id = ?",
+                ['publish pending: ' . $error, $domainId]);
+        }
+        $pdo->commit();
+        log_action('instant_publish_failed', 'domain', $domainId, $name . ': ' . $kind . ': ' . $error);
+        return ['ok' => false, 'kind' => $kind, 'error' => $error];
     } catch (Throwable $e) {
-        $result = ['ok' => false, 'error' => $e->getMessage(), 'rows' => []];
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        log_action('instant_publish_exception', 'domain', $domainId, mb_substr($e->getMessage(), 0, 200));
+        return $dispatched ? $reconcile : ['ok' => false, 'kind' => 'temporary', 'error' => t('val.save_error')];
     } finally {
         instant_unlock($key);
     }
-
-    if (!empty($result['ok'])) {
-        try {
-            publish_store_mapping($domainId, (array)($result['rows'] ?? []));
-        } catch (Throwable $e) {
-            log_action('instant_mapping_failed', 'domain', $domainId, mb_substr($e->getMessage(), 0, 200));
-        }
-        $activated = db_query(
-            "UPDATE domains SET status = 'active', decided_at = NOW(), decided_by = 'auto-instant',
-                admin_note = NULL, updated_at = NOW() WHERE id = ? AND status = 'pending'",
-            [$domainId]
-        );
-        if ($activated->rowCount() !== 1) {
-            log_action('instant_publish_state_changed', 'domain', $domainId,
-                $name . ': records were published but the row is no longer pending');
-
-            return ['ok' => false, 'kind' => 'temporary',
-                'error' => 'the name changed state while it was being published; the operator should reconcile it'];
-        }
-        log_action('instant_published', 'domain', $domainId, $name);
-
-        return ['ok' => true, 'kind' => 'ok', 'error' => ''];
-    }
-
-    $error = instant_short_error((string)($result['error'] ?? ''));
-    $kind  = instant_failure_kind($error);
-
-    if ($kind === 'conflict') {
-        db_query(
-            "UPDATE domains SET status = 'rejected', decided_at = NOW(), decided_by = 'auto-instant',
-                admin_note = ?, updated_at = NOW() WHERE id = ? AND status = 'pending'",
-            ['publish failed: ' . $error, $domainId]
-        );
-    } else {
-        db_query(
-            "UPDATE domains SET status = 'pending', admin_note = ?, updated_at = NOW() WHERE id = ? AND status = 'pending'",
-            ['publish pending: ' . $error, $domainId]
-        );
-    }
-    log_action('instant_publish_failed', 'domain', $domainId, $kind . ': ' . $error);
-    if ($kind === 'conflict') {
-        domain_reject_delete($domainId, 'auto-instant');
-    }
-
-    return ['ok' => false, 'kind' => $kind, 'error' => $error];
 }
 
 /**
@@ -640,10 +725,8 @@ function instant_quota_note(array $user): string
         return '';
     }
     if (!empty($quota['unlimited'])) {
-        return is_zh() ? '这个账号没有数量上限。' : 'This account has no name limit.';
+        return t('instant.quota_unlimited');
     }
 
-    return is_zh()
-        ? '这个邮箱已用 ' . (int)$quota['used'] . ' / ' . (int)$quota['limit'] . ' 个名额。'
-        : (int)$quota['used'] . ' of ' . (int)$quota['limit'] . ' names used for this address.';
+    return t('instant.quota_used', (int)$quota['used'], (int)$quota['limit']);
 }

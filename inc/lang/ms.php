@@ -12,6 +12,13 @@ return [
     'nav.home'      => 'Utama',
     'nav.request'   => 'Mohon domain',
     'nav.status'    => 'Semak permohonan',
+    // Instant domain registration and publication.
+    'instant.name_unavailable' => 'Nama %s tidak tersedia.',
+    'instant.changed' => 'Tempahan ini telah berubah. Muat semula senarai nama anda.',
+    'instant.reconcile' => 'Keputusan DNS perlu disemak oleh pentadbir. Jangan hantar semula permintaan ini.',
+    'instant.quota_unlimited' => 'Akaun ini tidak mempunyai had bilangan nama.',
+    'instant.quota_used' => 'Alamat ini telah menggunakan %d daripada %d nama.',
+
     'nav.domains'   => 'Domain berdaftar',
     'nav.doc'       => 'Dokumentasi',
     'nav.whois'     => 'Carian WHOIS',
