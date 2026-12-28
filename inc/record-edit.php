@@ -35,7 +35,7 @@ function record_edit_current(array $domain, array $before, bool $ddns): bool
  *
  * @return array{ok:bool,error:string,message:string,records?:array}
  */
-function publish_record_edit(array $domain, array $before, array $desired, bool $ddns = false): array
+function publish_record_edit(array $domain, array $before, array $desired, bool $ddns = false, ?string $holderNote = null): array
 {
     $id = (int)$domain['id'];
     $key = 'fd:publish:' . $id;
@@ -92,6 +92,14 @@ function publish_record_edit(array $domain, array $before, array $desired, bool 
             // A new proposal submitted while the provider was responding is not superseded.
             db_query("DELETE FROM change_requests WHERE id = ? AND domain_id = ? AND status = 'pending' AND BINARY snapshot = ?",
                 [$pending['id'], $id, $pending['snapshot']]);
+        }
+        if (!$ddns && $holderNote !== null) {
+            // The web console keeps a visible, approved change history. Write
+            // it only when its records and mapping can commit together.
+            db_query("INSERT INTO change_requests (domain_id, status, snapshot, applicant_note,
+                    admin_note, submitted_at, submitted_ip, decided_at, decided_by)
+                VALUES (?, 'approved', ?, ?, 'Saved by the authenticated domain holder', NOW(), ?, NOW(), 'applicant')",
+                [$id, change_snapshot_encode($desired), $holderNote === '' ? null : limit_chars($holderNote, 500), client_ip()]);
         }
         $saved = domain_records($id);
         $pdo->commit();

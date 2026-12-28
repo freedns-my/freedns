@@ -384,6 +384,15 @@ $beforeCalls = calls($id);
 check(ddns_apply($apiZone, '192.0.2.88', '')['status'] === 'nochg'
     && ddns_apply($apiZone, '192.0.2.89', '')['status'] === 'throttled' && calls($id) === $beforeCalls,
     'DDNS heartbeat/throttle confirmed an unsaved change');
+$beforeEdit = domain_records($id);
+$GLOBALS['fake_reply'] = 'refused';
+check(!publish_record_edit(domain_by_id($id), $beforeEdit, $rr('1.0.0.1'), false, 'web fixture')['ok']
+    && !(int)db_value("SELECT COUNT(*) FROM change_requests WHERE domain_id=? AND applicant_note=?", [$id,'web fixture']),
+    'declined web publish created an approved history entry');
+$GLOBALS['fake_reply'] = 'ok';
+check(publish_record_edit(domain_by_id($id), $beforeEdit, $rr('1.0.0.1'), false, 'web fixture')['ok']
+    && (int)db_value("SELECT COUNT(*) FROM change_requests WHERE domain_id=? AND applicant_note=? AND status='approved' AND decided_by='applicant'", [$id,'web fixture']) === 1,
+    'approved web history did not commit with the records');
 echo "Record edit: stale/partial/refused/confirmed outcomes, pending proposals, DDNS retries and rate limit passed.\n";
 
 // Read-only shares and legacy/DDNS credentials follow a holder, not a reusable numeric ID.
