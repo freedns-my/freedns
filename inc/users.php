@@ -59,12 +59,12 @@ function current_user(): ?array
 
     $GLOBALS['FD_CURRENT_USER'] = null;
 
-    if (!user_session_available() || !users_table_ready()) {
+    if (!user_session_available()) {
         return null;
     }
 
     $id = (int)($_SESSION[FD_USER_SESSION] ?? 0);
-    if ($id <= 0) {
+    if ($id <= 0 || !users_table_ready()) {
         return null;
     }
 
@@ -294,11 +294,13 @@ function user_register(string $username, string $email, string $password, string
 
     // Invitation gate, enforced here as well as on the form: every path that creates an account goes
     // through this function, so a sign-up route added later cannot slip past it.
+    $invite = null;
     if (function_exists('invite_required') && invite_required()) {
         $inviteCheck = invite_check($inviteCode);
         if (!$inviteCheck['ok']) {
             return ['ok' => false, 'error' => $inviteCheck['error'], 'user' => null, 'mailed' => false];
         }
+        $invite = $inviteCheck['row'];
     }
 
     $error = username_problem($username);
@@ -321,43 +323,62 @@ function user_register(string $username, string $email, string $password, string
 
     $token   = bin2hex(random_bytes(24));
     $expires = date('Y-m-d H:i:s', time() + FD_USER_VERIFY_TTL);
+    // Keep the expensive password operation and any mail/provider I/O outside database locks.
+    $hash = password_hash($password, PASSWORD_DEFAULT);
+    $pdo = db();
+    try {
+        $pdo->beginTransaction();
+        if ($invite !== null && !invite_consume((int)$invite['id'])) {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => 'val.invite_spent', 'user' => null, 'mailed' => false];
+        }
+        $inviteField = $invite === null ? '' : ', invite_used';
+        $inviteValue = $invite === null ? '' : ', ?';
+        $params = [$username, strtolower($username), $email, strtolower($email), $hash,
+            $language === '' ? 'en' : $language, $token, $expires, client_ip()];
+        if ($invite !== null) {
+            $params[] = (string)$invite['code'];
+        }
+        db_query(
+            "INSERT INTO users (username, username_lower, email, email_lower, password_hash, status,
+                 language, verify_token, verify_expires, verify_sent_at, created_at, created_ip$inviteField)
+             VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, NOW(), NOW(), ?$inviteValue)",
+            $params
+        );
+        $id = (int)$pdo->lastInsertId();
+        $user = db_one('SELECT * FROM users WHERE id = ?', [$id]);
+        if ($user === null) {
+            throw new RuntimeException('Could not read the newly created account.');
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        if ($e instanceof PDOException && (int)($e->errorInfo[1] ?? 0) === 1062) {
+            $key = db_one('SELECT id FROM users WHERE username_lower = ?', [strtolower($username)]) !== null
+                ? 'val.username_taken' : 'val.user_email_taken';
+            return ['ok' => false, 'error' => $key, 'user' => null, 'mailed' => false];
+        }
+        throw $e;
+    }
 
-    db_query(
-        'INSERT INTO users (username, username_lower, email, email_lower, password_hash, status,
-            language, verify_token, verify_expires, verify_sent_at, created_at, created_ip)
-         VALUES (?, ?, ?, ?, ?, \'pending\', ?, ?, ?, NOW(), NOW(), ?)',
-        [
-            $username,
-            strtolower($username),
-            $email,
-            strtolower($email),
-            password_hash($password, PASSWORD_DEFAULT),
-            $language === '' ? 'en' : $language,
-            $token,
-            $expires,
-            client_ip(),
-        ]
-    );
-
-    $user   = db_one('SELECT * FROM users WHERE username_lower = ?', [strtolower($username)]);
-    $mailed = false;
-    if ($user !== null) {
-        $mailed = user_send_verification($user, $token);
-            /* A blocked address is allowed to register - the operator wants the attempt on record, and the console
-     * answers 403 afterwards anyway (see blocklist_guard_console). */
+    if ($invite !== null) {
+        log_action('invite_used', 'user', $id, 'Registration with invitation #' . (int)$invite['id']);
+    }
+    $mailed = user_send_verification($user, $token);
+    // A blocked registration is recorded; the existing console blocklist guard is unchanged.
     if (function_exists('blocklist_lookup')) {
         $fdBlock = blocklist_lookup('email', $email);
         if ($fdBlock !== null) {
-            blocklist_record($fdBlock, 'registered', $username, (string)client_ip());
-            log_action('blocklist_registration', 'user', (int)$user['id'], $email . ' registered while blocked');
+            blocklist_record($fdBlock, 'registered', $username, client_ip());
+            log_action('blocklist_registration', 'user', $id, $email . ' registered while blocked');
         }
     }
-    // Names an operator queued for this address become active the moment the account exists.
     if (function_exists('claim_activate_for_user')) {
         claim_activate_for_user($user);
     }
-    log_action('user_registered', 'user', (int)$user['id'], $username . ' <' . $email . '>');
-    }
+    log_action('user_registered', 'user', $id, $username . ' <' . $email . '>');
 
     return ['ok' => true, 'error' => '', 'user' => $user, 'mailed' => $mailed];
 }
@@ -400,7 +421,7 @@ function user_send_verification(array $user, string $token): bool
 }
 
 /** Creates a fresh token and mails it; used by the register page and the "resend" link. */
-function user_verify_send(array $user): bool
+function user_verify_send(array $user, bool $public = false): bool
 {
     if (!users_table_ready()) {
         return false;
@@ -409,10 +430,18 @@ function user_verify_send(array $user): bool
     $token   = bin2hex(random_bytes(24));
     $expires = date('Y-m-d H:i:s', time() + FD_USER_VERIFY_TTL);
 
-    db_query(
-        'UPDATE users SET verify_token = ?, verify_expires = ?, verify_sent_at = NOW() WHERE id = ?',
-        [$token, $expires, (int)$user['id']]
+    // Staff and the authenticated change-of-address flow may need an immediate new link.
+    $condition = $public
+        ? " AND status = 'pending' AND (verify_sent_at IS NULL OR verify_sent_at < DATE_SUB(NOW(), INTERVAL 1 MINUTE))"
+        : '';
+    $updated = db_query(
+        "UPDATE users SET verify_token = ?, verify_expires = ?, verify_sent_at = NOW()
+         WHERE id = ? AND email_lower = ? AND status <> 'suspended'$condition",
+        [$token, $expires, (int)$user['id'], (string)$user['email_lower']]
     );
+    if ($updated->rowCount() !== 1) {
+        return false;
+    }
 
     return user_send_verification($user, $token);
 }
@@ -424,33 +453,20 @@ function user_verify(int $userId, string $token): bool
         return false;
     }
 
-    $user = db_one('SELECT * FROM users WHERE id = ?', [$userId]);
-    if ($user === null) {
-        return false;
-    }
-    if ((string)$user['status'] === 'active' && trim((string)($user['verify_token'] ?? '')) === '') {
-        // Already active and verified: treat a repeated click as success.
-        return true;
-    }
-
-    $expected = (string)($user['verify_token'] ?? '');
-    $expires  = (string)($user['verify_expires'] ?? '');
-    if ($expected === '' || !hash_equals($expected, $token)) {
-        return false;
-    }
-    if ($expires !== '' && strtotime($expires) !== false && strtotime($expires) < time()) {
-        return false;
-    }
-    if ((string)$user['status'] === 'suspended') {
-        return false;
-    }
-
-    db_query(
-        'UPDATE users SET status = \'active\', verify_token = NULL, verify_expires = NULL WHERE id = ?',
-        [$userId]
+    // Consume the capability and change the state in the same write. A later request
+    // cannot repeat the confirmation (or its side effects) from an earlier read.
+    $updated = db_query(
+        "UPDATE users SET status = 'active', verify_token = NULL, verify_expires = NULL
+         WHERE id = ? AND status IN ('pending', 'active') AND BINARY verify_token = ?
+           AND verify_expires >= ?",
+        [$userId, $token, date('Y-m-d H:i:s')]
     );
-    log_action('user_verified', 'user', $userId, (string)$user['username']);
+    if ($updated->rowCount() !== 1) {
+        return false;
+    }
+    unset($GLOBALS['FD_CURRENT_USER']);
     $fresh = db_one('SELECT * FROM users WHERE id = ?', [$userId]);
+    log_action('user_verified', 'user', $userId, (string)($fresh['username'] ?? ''));
     if ($fresh !== null && function_exists('welcome_voucher_grant')) {
         welcome_voucher_grant($fresh);
     }
@@ -490,6 +506,8 @@ function user_login(string $login, string $password): array
     fd_start_session();
     session_regenerate_id(true);
     $_SESSION[FD_USER_SESSION] = (int)$user['id'];
+    $_SESSION['fd_csrf'] = bin2hex(random_bytes(32));
+    unset($_SESSION['fd_totp_done_user']);
     db_query(
         'UPDATE users SET last_login_at = NOW(), last_login_ip = ?, language = ? WHERE id = ?',
         [client_ip(), lang(), (int)$user['id']]
@@ -503,10 +521,33 @@ function user_login(string $login, string $password): array
 function user_logout(): void
 {
     if (session_status() === PHP_SESSION_ACTIVE) {
-        unset($_SESSION[FD_USER_SESSION]);
-        unset($_SESSION['after_user_login']);
+        unset($_SESSION[FD_USER_SESSION], $_SESSION['after_user_login'], $_SESSION['fd_totp_done_user']);
+        if (($_SESSION['fd_totp_kind'] ?? '') === 'user') {
+            totp_pending_clear();
+        }
+        $_SESSION['fd_csrf'] = bin2hex(random_bytes(32));
+        session_regenerate_id(true);
     }
     unset($GLOBALS['FD_CURRENT_USER']);
+}
+
+/**
+ * Count a public account-mail request regardless of whether the address exists.
+ * Use the login window, but not its failure count: asking for mail is not a failed sign-in.
+ */
+function user_mail_request_allowed(string $purpose): bool
+{
+    $key = portal_key('account-mail-' . $purpose, client_ip());
+    $count = (int)db_value(
+        'SELECT COUNT(*) FROM login_attempts WHERE username = ? AND created_at > ?',
+        [$key, login_window_cutoff()], 0
+    );
+    if ($count >= 5) {
+        return false;
+    }
+    record_portal_attempt($key, true);
+
+    return true;
 }
 
 /** Sends a reset link. Always silent: it must not reveal whether an address is registered. */
@@ -516,11 +557,9 @@ function user_reset_send(string $email): void
         return;
     }
 
-    $key = portal_key('user-reset', client_ip());
-    if (portal_throttled($key)) {
+    if (!user_mail_request_allowed('reset')) {
         return;
     }
-    record_portal_attempt($key, true);
 
     $email = trim($email);
     if (!valid_email_addr($email)) {
@@ -532,14 +571,14 @@ function user_reset_send(string $email): void
         return;
     }
 
-    user_reset_send_now($user);
+    user_reset_send_now($user, true);
 }
 
 /**
  * Creates a reset token and mails it. Used by the operator from the back office (no throttling,
  * the operator knows what he is doing) and by user_reset_send() after its own throttle.
  */
-function user_reset_send_now(array $user): bool
+function user_reset_send_now(array $user, bool $public = false): bool
 {
     if (!users_table_ready()) {
         return false;
@@ -547,7 +586,19 @@ function user_reset_send_now(array $user): bool
 
     $token   = bin2hex(random_bytes(24));
     $expires = date('Y-m-d H:i:s', time() + FD_USER_RESET_TTL);
-    db_query('UPDATE users SET reset_token = ?, reset_expires = ? WHERE id = ?', [$token, $expires, (int)$user['id']]);
+    $condition = $public ? ' AND (reset_expires IS NULL OR reset_expires < ?)' : '';
+    $params = [$token, $expires, (int)$user['id'], (string)$user['email_lower']];
+    if ($public) {
+        $params[] = date('Y-m-d H:i:s', time() + FD_USER_RESET_TTL - 60);
+    }
+    $updated = db_query(
+        "UPDATE users SET reset_token = ?, reset_expires = ?
+         WHERE id = ? AND email_lower = ? AND status <> 'suspended'$condition",
+        $params
+    );
+    if ($updated->rowCount() !== 1) {
+        return false;
+    }
     log_action('user_reset_requested', 'user', (int)$user['id'], (string)$user['username']);
 
     $previous = lang_switch((string)($user['language'] ?? 'en'));
@@ -576,19 +627,11 @@ function user_by_reset_token(int $userId, string $token): ?array
         return null;
     }
 
-    $user = db_one('SELECT * FROM users WHERE id = ?', [$userId]);
-    if ($user === null || (string)$user['status'] === 'suspended') {
-        return null;
-    }
-
-    $expected = (string)($user['reset_token'] ?? '');
-    $expires  = (string)($user['reset_expires'] ?? '');
-    if ($expected === '' || !hash_equals($expected, $token)) {
-        return null;
-    }
-    if ($expires !== '' && strtotime($expires) !== false && strtotime($expires) < time()) {
-        return null;
-    }
+    $user = db_one(
+        "SELECT * FROM users WHERE id = ? AND status <> 'suspended'
+         AND BINARY reset_token = ? AND reset_expires >= ?",
+        [$userId, $token, date('Y-m-d H:i:s')]
+    );
 
     return $user;
 }
@@ -596,28 +639,24 @@ function user_by_reset_token(int $userId, string $token): ?array
 /** Sets a new password from a reset link. Returns the i18n key of the problem or ''. */
 function user_reset_apply(array $user, string $token, string $password): string
 {
-    $fresh = user_by_reset_token((int)$user['id'], $token);
-    if ($fresh === null) {
-        return 'val.user_token';
-    }
-
-    $error = password_problem($password, (string)$fresh['username'], (string)$fresh['email']);
+    $error = password_problem($password, (string)$user['username'], (string)$user['email']);
     if ($error !== '') {
         return $error;
     }
 
-    $sets   = 'password_hash = ?, reset_token = NULL, reset_expires = NULL, '
-        . 'status = IF(status = \'suspended\', status, \'active\')';
-    $params = [password_hash($password, PASSWORD_DEFAULT)];
-    /* OAuth-only accounts start with has_password = 0. A completed reset gives them a real password, so
-     * the console must stop treating them as "no password yet". */
-    if (function_exists('users_has_password_column') && users_has_password_column()) {
-        $sets     = 'password_hash = ?, has_password = 1, reset_token = NULL, reset_expires = NULL, '
-            . 'status = IF(status = \'suspended\', status, \'active\')';
+    $marker = users_has_password_column() ? ', has_password = 1' : '';
+    $updated = db_query(
+        "UPDATE users SET password_hash = ?, reset_token = NULL, reset_expires = NULL, status = 'active'$marker
+         WHERE id = ? AND BINARY reset_token = ? AND reset_expires >= ? AND status <> 'suspended'
+           AND email_lower = ?",
+        [password_hash($password, PASSWORD_DEFAULT), (int)$user['id'], $token, date('Y-m-d H:i:s'),
+            (string)$user['email_lower']]
+    );
+    if ($updated->rowCount() !== 1) {
+        return 'val.user_token';
     }
-    $params[] = (int)$fresh['id'];
-    db_query('UPDATE users SET ' . $sets . ' WHERE id = ?', $params);
-    log_action('user_password_reset', 'user', (int)$fresh['id'], (string)$fresh['username']);
+    unset($GLOBALS['FD_CURRENT_USER']);
+    log_action('user_password_reset', 'user', (int)$user['id'], (string)$user['username']);
 
     return '';
 }

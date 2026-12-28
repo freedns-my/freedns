@@ -88,16 +88,15 @@ function invite_check(string $code): array
 /** Spends one use. Returns false when somebody else took the last one in the meantime. */
 function invite_consume(int $id): bool
 {
-    if ($id <= 0 || !invites_ready()) {
+    if ($id <= 0) {
         return false;
     }
-    db_query(
+    return db_query(
         'UPDATE invites SET used_count = used_count + 1, last_used_at = NOW()
-          WHERE id = ? AND used_count < max_uses',
-        [$id]
-    );
-
-    return true;
+         WHERE id = ? AND disabled = 0 AND used_count < max_uses
+           AND (expires_at IS NULL OR expires_at >= ?)',
+        [$id, date('Y-m-d H:i:s')]
+    )->rowCount() === 1;
 }
 
 /** Creates $count fresh codes; returns them so the caller can print/copy them. */
