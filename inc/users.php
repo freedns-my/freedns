@@ -503,11 +503,7 @@ function user_login(string $login, string $password): array
     }
 
     record_portal_attempt($key, true);
-    fd_start_session();
-    session_regenerate_id(true);
-    $_SESSION[FD_USER_SESSION] = (int)$user['id'];
-    $_SESSION['fd_csrf'] = bin2hex(random_bytes(32));
-    unset($_SESSION['fd_totp_done_user']);
+    user_establish_session((int)$user['id']);
     db_query(
         'UPDATE users SET last_login_at = NOW(), last_login_ip = ?, language = ? WHERE id = ?',
         [client_ip(), lang(), (int)$user['id']]
@@ -518,10 +514,28 @@ function user_login(string $login, string $password): array
     return ['ok' => true, 'error' => '', 'user' => $user];
 }
 
+/** Establish the first factor only. Every provider uses the same identity-bound session transition. */
+function user_establish_session(int $userId): void
+{
+    fd_start_session();
+    if ($userId <= 0 || session_status() !== PHP_SESSION_ACTIVE || !session_regenerate_id(true)) {
+        throw new RuntimeException('Could not establish the sign-in session.');
+    }
+    $_SESSION[FD_USER_SESSION] = $userId;
+    $_SESSION['fd_csrf'] = bin2hex(random_bytes(32));
+    // Preserve a safe return destination, but not another identity's factor/setup state.
+    unset($_SESSION['fd_totp_done_user'], $_SESSION['fd_totp_new'], $_SESSION['fd_totp_recovery_once'], $_SESSION['fd_security_owner']);
+    if (($_SESSION['fd_totp_kind'] ?? '') === 'user') {
+        totp_pending_clear();
+    }
+    unset($GLOBALS['FD_CURRENT_USER']);
+}
+
 function user_logout(): void
 {
     if (session_status() === PHP_SESSION_ACTIVE) {
-        unset($_SESSION[FD_USER_SESSION], $_SESSION['after_user_login'], $_SESSION['fd_totp_done_user']);
+        unset($_SESSION[FD_USER_SESSION], $_SESSION['after_user_login'], $_SESSION['fd_totp_done_user'],
+            $_SESSION['fd_totp_new'], $_SESSION['fd_totp_recovery_once'], $_SESSION['fd_security_owner']);
         if (($_SESSION['fd_totp_kind'] ?? '') === 'user') {
             totp_pending_clear();
         }
@@ -644,16 +658,32 @@ function user_reset_apply(array $user, string $token, string $password): string
         return $error;
     }
 
+    $hasPendingChanges = function_exists('password_change_table_ready') && password_change_table_ready();
     $marker = users_has_password_column() ? ', has_password = 1' : '';
-    $updated = db_query(
-        "UPDATE users SET password_hash = ?, reset_token = NULL, reset_expires = NULL, status = 'active'$marker
-         WHERE id = ? AND BINARY reset_token = ? AND reset_expires >= ? AND status <> 'suspended'
-           AND email_lower = ?",
-        [password_hash($password, PASSWORD_DEFAULT), (int)$user['id'], $token, date('Y-m-d H:i:s'),
-            (string)$user['email_lower']]
-    );
-    if ($updated->rowCount() !== 1) {
-        return 'val.user_token';
+    $hash = password_hash($password, PASSWORD_DEFAULT);
+    $id = (int)$user['id'];
+    $pdo = db();
+    try {
+        $pdo->beginTransaction();
+        $updated = db_query(
+            "UPDATE users SET password_hash = ?, reset_token = NULL, reset_expires = NULL, status = 'active'$marker
+             WHERE id = ? AND BINARY reset_token = ? AND reset_expires >= ? AND status <> 'suspended'
+               AND email_lower = ?",
+            [$hash, $id, $token, date('Y-m-d H:i:s'), (string)$user['email_lower']]
+        );
+        if ($updated->rowCount() !== 1) {
+            $pdo->rollBack();
+            return 'val.user_token';
+        }
+        if ($hasPendingChanges) {
+            db_query('DELETE FROM password_changes WHERE user_id = ?', [$id]);
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
     }
     unset($GLOBALS['FD_CURRENT_USER']);
     log_action('user_password_reset', 'user', (int)$user['id'], (string)$user['username']);
@@ -726,29 +756,35 @@ function user_email_change(int $userId, string $newEmail): array
     ];
 
     $moved = [];
-    $pdo   = db();
+    $pdo = db();
     try {
+        $hasChanges = function_exists('password_change_table_ready') && password_change_table_ready();
+        // Resolve optional upgrades with one metadata query, instead of two trips per target.
+        $tables = array_values(array_unique(array_column($targets, 0)));
+        $columns = array_values(array_unique(array_column($targets, 1)));
+        $markers = static fn(array $items): string => implode(',', array_fill(0, count($items), '?'));
+        $present = [];
+        foreach (db_all('SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.columns
+            WHERE table_schema = DATABASE() AND table_name IN (' . $markers($tables)
+            . ') AND column_name IN (' . $markers($columns) . ')', array_merge($tables, $columns)) as $row) {
+            $present[(string)$row['TABLE_NAME']][(string)$row['COLUMN_NAME']] = true;
+        }
         $pdo->beginTransaction();
-        db_query('UPDATE users SET email = ?, email_lower = ? WHERE id = ?', [$newEmail, strtolower($newEmail), $userId]);
-
+        // Mark the new address unconfirmed even if delivery is interrupted after commit.
+        $changed = db_query('UPDATE users SET email = ?, email_lower = ?, reset_token = NULL,
+            reset_expires = NULL, verify_token = ?, verify_expires = ?, verify_sent_at = NULL
+            WHERE id = ? AND email_lower = ?',
+            [$newEmail, strtolower($newEmail), bin2hex(random_bytes(24)), date('Y-m-d H:i:s', time() + FD_USER_VERIFY_TTL),
+                $userId, strtolower($oldEmail)]);
+        if ($changed->rowCount() !== 1) {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => 'database', 'moved' => []];
+        }
+        if ($hasChanges) {
+            db_query('DELETE FROM password_changes WHERE user_id = ?', [$userId]);
+        }
         foreach ($targets as [$table, $column]) {
-            /*
-             * SHOW TABLES LIKE ? / SHOW COLUMNS ... LIKE ? cannot take a placeholder on MariaDB
-             * (SQLSTATE 42000 "syntax error near ?"), which made every e-mail change fail here.
-             * information_schema works with normal prepared parameters.
-             */
-            if (db_one(
-                'SELECT 1 FROM information_schema.tables
-                  WHERE table_schema = DATABASE() AND table_name = ? LIMIT 1',
-                [$table]
-            ) === null) {
-                continue;
-            }
-            if (db_one(
-                'SELECT 1 FROM information_schema.columns
-                  WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ? LIMIT 1',
-                [$table, $column]
-            ) === null) {
+            if (!isset($present[$table][$column])) {
                 continue;
             }
             $stmt = db_query(

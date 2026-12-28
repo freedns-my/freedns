@@ -550,9 +550,7 @@ function cfl_login(array $identity): array
 /** Sign a local user row in (same session key the rest of the site uses). */
 function cfl_sign_in(array $user): void
 {
-    fd_start_session();
-    session_regenerate_id(true);
-    $_SESSION[FD_USER_SESSION] = (int)$user['id'];
+    user_establish_session((int)$user['id']);
     unset($GLOBALS['FD_CURRENT_USER']);
     try {
         db_query(

@@ -27,16 +27,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verify();
 
     $submittedCode = trim((string)($_POST['code'] ?? ''));
+    $key = totp_attempt_key($kind, (int)$who['id']);
     $viaRecovery = false;
-    $ok = totp_verify($secret, $submittedCode);
-    if (!$ok && $kind === 'user' && function_exists('totp_recovery_consume')) {
+    $allowed = totp_may_attempt($key);
+    $ok = $allowed && totp_verify($secret, $submittedCode);
+    if (!$ok && $allowed && $kind === 'user' && function_exists('totp_recovery_consume')) {
         $viaRecovery = totp_recovery_consume((int)$who['id'], $submittedCode);
         $ok = $viaRecovery;
     }
-    if (!$ok) {
+    if (!$allowed) {
+        $errors[] = t('val.throttled');
+    } elseif (!$ok) {
+        record_portal_attempt($key, false);
         $errors[] = t('totp.ask_bad');
         log_action('totp_failed', $kind, (int)$who['id'], 'Wrong second factor');
     } else {
+        record_portal_attempt($key, true);
         log_action('totp_passed', $kind, (int)$who['id'],
             $viaRecovery ? 'Recovery code accepted' : 'Second factor accepted');
         totp_pending_clear();

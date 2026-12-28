@@ -429,9 +429,7 @@ function github_create_user(string $githubId, string $login, string $email, stri
 /** Signs a console account in (the same state the password sign-in produces). */
 function user_sign_in(array $user): void
 {
-    fd_start_session();
-    session_regenerate_id(true);
-    $_SESSION[FD_USER_SESSION] = (int)$user['id'];
+    user_establish_session((int)$user['id']);
     db_query(
         'UPDATE users SET last_login_at = NOW(), last_login_ip = ?, language = ? WHERE id = ?',
         [client_ip(), lang(), (int)$user['id']]

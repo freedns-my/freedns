@@ -1098,15 +1098,7 @@ function zerexa_login_login(array $identity): array
 /** Sign a local user row in (same session key the rest of the site uses). */
 function zerexa_login_sign_in(array $user): void
 {
-    if (function_exists('fd_start_session')) {
-        fd_start_session();
-    }
-    if (session_status() === PHP_SESSION_ACTIVE) {
-        session_regenerate_id(true);
-    }
-    $sessionKey = defined('FD_USER_SESSION') ? FD_USER_SESSION : 'fd_user_id';
-    $_SESSION[$sessionKey] = (int)$user['id'];
-    unset($GLOBALS['FD_CURRENT_USER']);
+    user_establish_session((int)$user['id']);
     $ip = function_exists('client_ip') ? client_ip() : '';
     $language = function_exists('lang') ? lang() : 'en';
     try {

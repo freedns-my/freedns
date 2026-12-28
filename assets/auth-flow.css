@@ -76,3 +76,30 @@ body.theme-vc .af-languages a[aria-current] { font-weight: 700; text-decoration:
   .auth-flow .af-primary,.auth-flow .af-provider { border: 1px solid ButtonText !important; }
   .af-map { display: none; }
 }
+
+/* Account settings use the same controls as sign-in, within the existing member shell. */
+.af-settings { box-sizing: border-box; width: 100%; max-width: 50rem; min-width: 0; }
+.af-settings .af-overview { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(12rem,100%),1fr)); gap: 1px; margin: 1rem 0; }
+.af-overview > div, .af-setting { min-width: 0; overflow-wrap: anywhere; }
+.af-overview dt { font-size: .8rem; }
+.af-overview dd { margin: .3rem 0 0; font-weight: 600; }
+.af-section { margin: 1rem 0; }
+.af-settings .af-setting summary, .af-help summary { min-height: 44px; padding: .65rem 0; box-sizing: border-box; cursor: pointer; }
+.af-setting summary span { margin-inline-start: .65rem; font-size: .88rem; font-weight: normal; }
+.af-steps li { margin: .65rem 0; }
+.af-codes { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(17rem,100%),1fr)); gap: .3rem; padding: 0; list-style: none; }
+.af-codes code,.af-uri,.af-steps code { white-space: normal; overflow-wrap: anywhere; user-select: all; }
+body.theme-vc .auth-flow.af-settings .af-section,body.theme-vc .auth-flow.af-settings > .af-setting { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; padding: clamp(.9rem,2vw,1.4rem); }
+body.theme-vc .auth-flow.af-settings .af-section h2 { margin: 0 0 .7rem; font-size: 1.08rem; }
+body.theme-vc .af-settings .af-overview { border: 1px solid var(--line); border-radius: 12px; background: var(--line); overflow: hidden; }
+body.theme-vc .af-settings .af-overview > div { padding: .85rem 1rem; background: var(--surface-2); }
+body.theme-vc .af-overview dt,body.theme-vc .af-setting summary span { color: var(--slate-600); }
+body.theme-vc .af-settings .af-setting + .af-setting { border-top: 1px solid var(--line); }
+body.theme-vc .af-settings .af-setting[open] summary { margin-bottom: .6rem; border-bottom: 1px solid var(--line); }
+body.theme-vc .af-settings .af-danger > summary, body.theme-vc .af-settings .af-danger input[type=submit] { color: var(--danger,#9e263b); }
+body.theme-vc .af-settings .af-codes code, body.theme-vc .af-settings .af-uri { display: block; padding: .5rem; background: var(--surface-2); border: 1px solid var(--line); border-radius: .45rem; color: var(--ink); }
+body.theme-vc .af-settings form { max-width: 32rem; }
+body.theme-vc .af-settings label { display: block; margin: .85rem 0 .35rem; }
+body.theme-vc .af-settings .af-policy label { margin: 0; }
+body.theme-vc .af-settings input[type=submit] { min-height: 44px; max-width: 100%; white-space: normal; }
+body.theme-vc .af-settings h1 { line-height: 1.2; }

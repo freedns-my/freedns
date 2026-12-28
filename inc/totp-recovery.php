@@ -30,30 +30,39 @@ function totp_recovery_normalize(string $code): string
 }
 
 /** @return string[] the plaintext codes, shown only once by the caller */
-function totp_recovery_generate(int $userId, int $count = 10): array
+function totp_recovery_generate(int $userId, int $count = 10, ?string $expectedSecret = null): array
 {
     if (!totp_recovery_ready() || $userId <= 0) {
         return [];
     }
     $count = max(1, min(20, $count));
-    db_query('DELETE FROM totp_recovery_codes WHERE user_id = ?', [$userId]);
     $codes = [];
     for ($i = 0; $i < $count; $i++) {
-        $raw = 'RC-' . strtoupper(bin2hex(random_bytes(2))) . '-' . strtoupper(bin2hex(random_bytes(2)));
-        $canonical = totp_recovery_normalize($raw);
-        try {
-            db_query(
-                'INSERT INTO totp_recovery_codes (user_id, code_hash, used_at, created_at)
-                 VALUES (?, ?, NULL, NOW())',
-                [$userId, hash('sha256', $canonical)]
-            );
-            $codes[] = $raw;
-        } catch (Throwable $e) {
-            // A rare duplicate is not worth aborting the whole set.
+        $codes[] = 'RC-' . implode('-', str_split(strtoupper(bin2hex(random_bytes(10))), 4));
+    }
+    $pdo = db();
+    try {
+        $pdo->beginTransaction();
+        $owner = db_one('SELECT totp_secret, totp_at, status FROM users WHERE id = ? FOR UPDATE', [$userId]);
+        if ($owner === null || !totp_user_on($owner) || $owner['status'] === 'suspended'
+            || ($expectedSecret !== null && !hash_equals((string)$owner['totp_secret'], $expectedSecret))) {
+            $pdo->rollBack();
+            return [];
         }
+        // Only replace the old generation if the entire new set can be saved.
+        db_query('DELETE FROM totp_recovery_codes WHERE user_id = ?', [$userId]);
+        foreach ($codes as $code) {
+            db_query('INSERT INTO totp_recovery_codes (user_id, code_hash, used_at, created_at)
+                VALUES (?, ?, NULL, NOW())', [$userId, hash('sha256', totp_recovery_normalize($code))]);
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        return [];
     }
     log_action('totp_recovery_generated', 'user', $userId, count($codes) . ' recovery code(s)');
-
     return $codes;
 }
 

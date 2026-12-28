@@ -35,20 +35,8 @@ function password_change_lookup(string $token): ?array
     if ($token === '' || !password_change_table_ready()) {
         return null;
     }
-    $row = db_one('SELECT * FROM password_changes WHERE token_hash = ? LIMIT 1', [hash('sha256', $token)]);
-    if ($row === null) {
-        return null;
-    }
-    try {
-        if ((int)db_value('SELECT (? <= NOW())', [(string)$row['expires_at']], 0) === 1) {
-            db_query('DELETE FROM password_changes WHERE id = ?', [(int)$row['id']]);
-            return null;
-        }
-    } catch (Throwable $e) {
-        return null;
-    }
-
-    return $row;
+    return db_one('SELECT * FROM password_changes WHERE token_hash = ? AND expires_at > NOW() LIMIT 1',
+        [hash('sha256', $token)]);
 }
 
 /**
@@ -81,32 +69,42 @@ function password_change_request(array $user, string $current, string $new, stri
 
     $token = bin2hex(random_bytes(32));
     $hash  = hash('sha256', $token);
+    $newHash = password_hash($new, PASSWORD_DEFAULT);
+    $pdo = db();
+    $id = (int)$user['id'];
     try {
-        db_query('DELETE FROM password_changes WHERE user_id = ?', [(int)$user['id']]);
+        $pdo->beginTransaction();
+        // Serialize credential writes on the account, then recheck the snapshot used above.
+        $fresh = db_one('SELECT email_lower, password_hash, status FROM users WHERE id = ? FOR UPDATE', [$id]);
+        if ($fresh === null || $fresh['status'] === 'suspended' || $fresh['email_lower'] !== $user['email_lower']
+            || !hash_equals((string)$fresh['password_hash'], (string)$user['password_hash'])) {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => 'current'];
+        }
+        db_query('DELETE FROM password_changes WHERE user_id = ?', [$id]);
         db_query(
             'INSERT INTO password_changes (user_id, token_hash, password_hash, expires_at, created_at)
              VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 30 MINUTE), NOW())',
-            [(int)$user['id'], $hash, password_hash($new, PASSWORD_DEFAULT)]
+            [$id, $hash, $newHash]
         );
+        $pdo->commit();
     } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
         return ['ok' => false, 'error' => 'save'];
     }
 
-    $zh = trim((string)($user['language'] ?? '')) === 'zh';
     $site = (string)setting('site_title', 'freedns.my');
-    $link = url('account/password.php?token=' . rawurlencode($token));
-    $subject = $zh ? $site . '：确认修改密码' : $site . ': confirm password change';
-    $body = $zh
-        ? "你好 " . (string)$user['username'] . "，\n\n"
-            . "有人请求修改这个账号的密码。如果这是你本人操作，请打开下面的链接确认：\n\n"
-            . $link . "\n\n"
-            . "链接 30 分钟内有效，只能使用一次。\n\n"
-            . "如果不是你本人操作，请忽略这封邮件，密码不会改变。\n\n" . $site
-        : "Hello " . (string)$user['username'] . ",\n\n"
-            . "Someone requested a password change for this account. If that was you, open this link to confirm:\n\n"
-            . $link . "\n\n"
-            . "The link is valid for 30 minutes and can be used once.\n\n"
-            . "If this was not you, ignore this mail; the password stays unchanged.\n\n" . $site;
+    $previous = lang_switch((string)($user['language'] ?? 'en'));
+    try {
+        $link = url('account/password.php?token=' . rawurlencode($token));
+        $subject = t('authflow.change_subject', $site);
+        $body = implode("\n\n", [t('mail.dear', (string)$user['username']), t('authflow.change_mail'),
+            $link, t('authflow.change_ignore'), $site]);
+    } finally {
+        lang_switch($previous);
+    }
     $sent = send_mail((string)$user['email'], $subject, $body);
     if (!$sent) {
         db_query('DELETE FROM password_changes WHERE user_id = ? AND token_hash = ?', [(int)$user['id'], $hash]);
@@ -124,20 +122,32 @@ function password_change_confirm(string $token): array
     if ($row === null) {
         return ['ok' => false, 'error' => 'invalid'];
     }
-    $user = db_one('SELECT * FROM users WHERE id = ? LIMIT 1', [(int)$row['user_id']]);
-    if ($user === null || (string)$user['status'] === 'suspended') {
-        return ['ok' => false, 'error' => 'user'];
-    }
+    $id = (int)$row['user_id'];
+    $pdo = db();
     try {
-        db_query('UPDATE users SET password_hash = ?, has_password = 1 WHERE id = ?',
-            [(string)$row['password_hash'], (int)$user['id']]);
-        db_query('DELETE FROM password_changes WHERE id = ?', [(int)$row['id']]);
-        try {
-            db_query('UPDATE users SET reset_token = NULL, reset_expires = NULL WHERE id = ?', [(int)$user['id']]);
-        } catch (Throwable $e) {
-            // older schema: keep going
+        $pdo->beginTransaction();
+        $user = db_one('SELECT * FROM users WHERE id = ? FOR UPDATE', [$id]);
+        if ($user === null || $user['status'] === 'suspended') {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => 'user'];
         }
+        // Re-read the pending operation after acquiring the user lock, not before it.
+        $change = db_one('SELECT password_hash FROM password_changes
+            WHERE id = ? AND user_id = ? AND token_hash = ? AND expires_at > NOW() FOR UPDATE',
+            [(int)$row['id'], $id, hash('sha256', password_change_normalize_token($token))]);
+        if ($change === null) {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => 'invalid'];
+        }
+        $marker = users_has_password_column() ? ', has_password = 1' : '';
+        db_query("UPDATE users SET password_hash = ?, reset_token = NULL, reset_expires = NULL$marker WHERE id = ?",
+            [$change['password_hash'], $id]);
+        db_query('DELETE FROM password_changes WHERE user_id = ?', [$id]);
+        $pdo->commit();
     } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
         return ['ok' => false, 'error' => 'save'];
     }
     unset($GLOBALS['FD_CURRENT_USER']);
@@ -161,8 +171,12 @@ function password_set_direct(array $user, string $new, string $confirm): array
         return ['ok' => false, 'error' => $problem];
     }
     try {
-        db_query('UPDATE users SET password_hash = ?, has_password = 1 WHERE id = ?',
-            [password_hash($new, PASSWORD_DEFAULT), (int)$user['id']]);
+        $set = db_query("UPDATE users SET password_hash = ?, has_password = 1, reset_token = NULL, reset_expires = NULL
+            WHERE id = ? AND has_password = 0 AND status <> 'suspended' AND email_lower = ?",
+            [password_hash($new, PASSWORD_DEFAULT), (int)$user['id'], (string)$user['email_lower']]);
+        if ($set->rowCount() !== 1) {
+            return ['ok' => false, 'error' => 'has_password'];
+        }
     } catch (Throwable $e) {
         return ['ok' => false, 'error' => 'save'];
     }

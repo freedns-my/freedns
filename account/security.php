@@ -1,191 +1,161 @@
 <?php
 declare(strict_types=1);
 
-/** freedns.my - console: two-factor authentication (optional, per account). */
-
+/** Set up an authenticator and maintain recovery codes for the signed-in account. */
 require dirname(__DIR__) . '/inc/bootstrap.php';
+require_once dirname(__DIR__) . '/inc/auth-flow.php';
 
-$user   = require_user();
-$zh     = function_exists('is_zh') && is_zh();
-$txt    = static fn(string $en, string $zhText): string => $zh ? $zhText : $en;
+$user = require_user();
+$id = (int)$user['id'];
 $errors = [];
-
-$ready  = totp_columns_ready();
+$ready = totp_columns_ready();
+$on = totp_user_on($user);
 $secret = totp_user_secret($user);
-$on     = totp_user_on($user);
-
-// The setup is kept in the session until a code from it was confirmed.
 fd_start_session();
-$pending = (string)($_SESSION['fd_totp_new'] ?? '');
-
-$action = (string)($_POST['action'] ?? '');
-
+// Recovery codes and a pending setup belong to one account, including after an OAuth account switch.
+if ((int)($_SESSION['fd_security_owner'] ?? 0) !== $id) {
+    unset($_SESSION['fd_totp_new'], $_SESSION['fd_totp_recovery_once']);
+    $_SESSION['fd_security_owner'] = $id;
+}
+$action = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ready) {
     csrf_verify();
-
-    if ($action === 'begin') {
+    $action = (string)($_POST['action'] ?? '');
+    $code = trim((string)($_POST['code'] ?? ''));
+    if ($action === 'begin' && !$on) {
         $_SESSION['fd_totp_new'] = totp_secret_new();
-        redirect(url('account/security.php'));
-    }
-
-    if ($action === 'cancel') {
+    } elseif ($action === 'cancel') {
         unset($_SESSION['fd_totp_new']);
-        redirect(url('account/security.php'));
-    }
-
-    if ($action === 'recovery_ack') {
+    } elseif ($action === 'recovery_ack') {
         unset($_SESSION['fd_totp_recovery_once']);
-        redirect(url('account/security.php'));
-    }
-
-    if ($action === 'recovery_regenerate') {
-        if (!totp_user_on($user)) {
-            $errors[] = t('totp.not_on');
-        } elseif (!totp_verify($secret, (string)($_POST['code'] ?? ''))) {
-            $errors[] = t('totp.bad_code');
-        } else {
-            $codes = function_exists('totp_recovery_generate') ? totp_recovery_generate((int)$user['id'], 10) : [];
-            if ($codes !== []) {
-                $_SESSION['fd_totp_recovery_once'] = $codes;
-                flash($txt('New recovery codes generated. Save them now.', '新的恢复码已生成，请立即保存。'), 'ok');
-            } else {
-                $errors[] = $txt('Could not generate recovery codes.', '恢复码生成失败。');
-            }
-            redirect(url('account/security.php'));
-        }
-    }
-
-    if ($action === 'confirm') {
+    } elseif ($action === 'confirm' && !$on) {
         $candidate = (string)($_SESSION['fd_totp_new'] ?? '');
         if ($candidate === '') {
             $errors[] = t('totp.no_setup');
-        } elseif (!totp_verify($candidate, (string)($_POST['code'] ?? ''))) {
+        } elseif (!totp_verify($candidate, $code) || !totp_user_enable($id, $candidate)) {
             $errors[] = t('totp.bad_code');
         } else {
-            totp_user_enable((int)$user['id'], $candidate);
             unset($_SESSION['fd_totp_new']);
-            $codes = function_exists('totp_recovery_generate') ? totp_recovery_generate((int)$user['id'], 10) : [];
-            if ($codes !== []) {
-                $_SESSION['fd_totp_recovery_once'] = $codes;
+            // The owner just supplied a current code; do not ask twice before showing recovery codes.
+            $_SESSION['fd_totp_done_user'] = $id;
+            if (totp_recovery_ready()) {
+                $codes = totp_recovery_generate($id, 10, $candidate);
+                if ($codes !== []) {
+                    $_SESSION['fd_totp_recovery_once'] = $codes;
+                } else {
+                    flash(t('authflow.recovery_failed'), 'info');
+                }
             }
             flash(t('totp.enabled'), 'ok');
-            redirect(url('account/security.php'));
+        }
+    } elseif ($action === 'disable' || $action === 'recovery_regenerate') {
+        if (!$on) {
+            $errors[] = t('totp.not_on');
+        } elseif (!totp_verify($secret, $code)) {
+            $errors[] = t('totp.bad_code');
+        } elseif ($action === 'recovery_regenerate') {
+            $codes = totp_recovery_generate($id, 10, $secret);
+            if ($codes !== []) {
+                $_SESSION['fd_totp_recovery_once'] = $codes;
+                flash(t('authflow.recovery_ready'), 'ok');
+            } else {
+                $errors[] = t('authflow.recovery_failed');
+            }
+        } elseif (totp_user_disable($id, $secret)) {
+            unset($_SESSION['fd_totp_new'], $_SESSION['fd_totp_done_user'], $_SESSION['fd_totp_recovery_once']);
+            flash(t('totp.disabled'), 'ok');
+        } else {
+            $errors[] = t('totp.bad_code');
         }
     }
-
-    if ($action === 'disable') {
-        if (!totp_user_on($user)) {
-            $errors[] = t('totp.not_on');
-        } elseif (!totp_verify($secret, (string)($_POST['code'] ?? ''))) {
-            $errors[] = t('totp.bad_code');
-        } else {
-            totp_user_disable((int)$user['id']);
-            flash(t('totp.disabled'), 'ok');
-            redirect(url('account/security.php'));
-        }
+    if ($errors === []) {
+        redirect(url('account/security.php'));
     }
 }
 
 $pending = (string)($_SESSION['fd_totp_new'] ?? '');
-$recoveryOnce = $_SESSION['fd_totp_recovery_once'] ?? [];
-$recoveryLeft = ($on && function_exists('totp_recovery_remaining')) ? totp_recovery_remaining((int)$user['id']) : 0;
-
+$codes = (array)($_SESSION['fd_totp_recovery_once'] ?? []);
+header('Cache-Control: no-store');
 page_header(t('totp.heading'));
 ?>
-<p><?= h(t('totp.intro')) ?></p>
+<div class="af-settings auth-flow">
+<h1><?= h(t('totp.heading')) ?></h1>
+<p class="af-intro"><?= h(t('totp.intro')) ?></p>
 <?= error_list($errors) ?>
 
-<?php if (is_array($recoveryOnce) && $recoveryOnce !== []): ?>
-<div class="vc-card" id="recovery-codes" style="border:2px solid #d97706">
-  <div class="vc-card-head"><h2><?= h($txt('Save your recovery codes', '保存你的恢复码')) ?></h2></div>
-  <div class="vc-card-body">
-    <div class="msg info" style="margin-top:0">
-      <strong><?= h($txt('These codes are shown only once.', '这些恢复码只显示一次。')) ?></strong>
-      <?= h($txt('If you lose your phone, each code can be used once instead of the 6-digit authenticator code.',
-          '如果手机丢失，每个恢复码可以代替 6 位验证码使用一次。请立即复制并保存在安全的地方。')) ?>
-    </div>
-    <pre class="wrap code-block" style="user-select:all"><?= h(implode("
-", $recoveryOnce)) ?></pre>
-    <p class="hint"><?= h($txt('Each code works once. Keep them offline; anyone with a code can sign in.',
-        '每个恢复码只能使用一次，请离线保存；拿到恢复码的人可以登录你的账号。')) ?></p>
-    <form method="post" action="<?= h(url('account/security.php')) ?>">
-      <?= csrf_field() ?>
-      <input type="hidden" name="action" value="recovery_ack">
-      <p><input type="submit" class="btn btn-primary" value="<?= h($txt('I have saved these codes', '我已保存这些恢复码')) ?>"></p>
-    </form>
-  </div>
-</div>
+<?php if ($codes !== []): ?>
+<section class="af-section af-recovery">
+  <h2><?= h(t('authflow.recovery_title')) ?></h2>
+  <p><?= h(t('authflow.recovery_save')) ?></p>
+  <ul class="af-codes"><?php foreach ($codes as $saved): ?><li><code><?= h((string)$saved) ?></code></li><?php endforeach; ?></ul>
+  <form method="post" action="<?= h(url('account/security.php')) ?>">
+    <?= csrf_field() ?><input type="hidden" name="action" value="recovery_ack">
+    <p><input type="submit" value="<?= h(t('authflow.recovery_saved')) ?>"></p>
+  </form>
+</section>
 <?php endif; ?>
-
 <?php if (!$ready): ?>
-<div class="msg error"><?= h(t('totp.no_table')) ?></div>
+<p class="msg info"><?= h(t('totp.no_table')) ?></p>
 <?php else: ?>
-
-<table>
-  <tr><th><?= h(t('totp.state')) ?></th><td>
-      <?= $on
-          ? '<span class="ok">' . h(t('totp.state_on', (string)($user['totp_at'] ?? ''))) . '</span>'
-          : h(t('totp.state_off')) ?></td></tr>
-  <tr><th><?= h(t('totp.account')) ?></th><td><?= h((string)$user['username']) ?></td></tr>
-</table>
+<dl class="af-overview">
+  <div><dt><?= h(t('totp.state')) ?></dt><dd><?= h($on ? t('totp.state_on', (string)$user['totp_at']) : t('totp.state_off')) ?></dd></div>
+  <div><dt><?= h(t('totp.account')) ?></dt><dd><?= h((string)$user['username']) ?></dd></div>
+</dl>
 
 <?php if ($on): ?>
-<h2><?= h($txt('Recovery codes', '恢复码')) ?></h2>
-<p><?= h($txt('Unused recovery codes: ', '未使用的恢复码：')) ?><strong><?= (int)$recoveryLeft ?></strong></p>
-<p class="hint"><?= h($txt('Use a recovery code instead of the authenticator code if you lose access to the app. Regenerating invalidates all old recovery codes.',
-    '如果无法使用验证器，可用恢复码代替验证码登录。重新生成会使所有旧恢复码失效。')) ?></p>
-<form method="post" action="<?= h(url('account/security.php')) ?>">
-  <?= csrf_field() ?>
-  <input type="hidden" name="action" value="recovery_regenerate">
-  <label for="code_recovery"><?= h(t('totp.code')) ?></label>
-  <input type="text" id="code_recovery" name="code" maxlength="6" inputmode="numeric" autocomplete="one-time-code">
-  <p><input type="submit" value="<?= h($txt('Regenerate recovery codes', '重新生成恢复码')) ?>"></p>
-</form>
-
-<h2><?= h(t('totp.turn_off')) ?></h2>
-<p class="hint"><?= h(t('totp.turn_off_hint')) ?></p>
-<form method="post" action="<?= h(url('account/security.php')) ?>">
-<?= csrf_field() ?>
-<input type="hidden" name="action" value="disable">
-<label for="code_off"><?= h(t('totp.code')) ?></label>
-<input type="text" id="code_off" name="code" maxlength="6" inputmode="numeric" autocomplete="one-time-code" value="">
-<p><input type="submit" value="<?= h(t('totp.disable')) ?>"></p>
-</form>
-
+<?php if (totp_recovery_ready()): ?>
+<section class="af-section">
+  <h2><?= h(t('authflow.recovery_title')) ?></h2>
+  <p><?= h(t('authflow.recovery_left', totp_recovery_remaining($id))) ?></p>
+  <details class="af-setting"<?= $action === 'recovery_regenerate' ? ' open' : '' ?>>
+    <summary><?= h(t('authflow.recovery_replace')) ?></summary>
+    <p><?= h(t('authflow.recovery_replace_help')) ?></p>
+    <form method="post" action="<?= h(url('account/security.php')) ?>">
+      <?= csrf_field() ?><input type="hidden" name="action" value="recovery_regenerate">
+      <label for="code-replace"><?= h(t('totp.code')) ?></label>
+      <input type="text" id="code-replace" name="code" maxlength="6" inputmode="numeric" autocomplete="one-time-code" required>
+      <p><input type="submit" value="<?= h(t('authflow.recovery_replace')) ?>"></p>
+    </form>
+  </details>
+</section>
+<?php endif; ?>
+<details class="af-setting af-danger"<?= $action === 'disable' ? ' open' : '' ?>>
+  <summary><?= h(t('totp.turn_off')) ?></summary>
+  <p><?= h(t('totp.turn_off_hint')) ?></p>
+  <form method="post" action="<?= h(url('account/security.php')) ?>">
+    <?= csrf_field() ?><input type="hidden" name="action" value="disable">
+    <label for="code-off"><?= h(t('totp.code')) ?></label>
+    <input type="text" id="code-off" name="code" maxlength="6" inputmode="numeric" autocomplete="one-time-code" required>
+    <p><input type="submit" value="<?= h(t('totp.disable')) ?>"></p>
+  </form>
+</details>
 <?php elseif ($pending !== ''): ?>
-<h2><?= h(t('totp.setup')) ?></h2>
-<ol>
-  <li><?= h(t('totp.step_app')) ?></li>
-  <li><?= h(t('totp.step_secret')) ?> <code><?= h($pending) ?></code></li>
-  <li><?= h(t('totp.step_uri')) ?></li>
-</ol>
-<pre class="wrap code-block"><?= h(totp_uri((string)$user['email'], $pending)) ?></pre>
-<form method="post" action="<?= h(url('account/security.php')) ?>">
-<?= csrf_field() ?>
-<input type="hidden" name="action" value="confirm">
-<label for="code_on"><?= h(t('totp.code')) ?></label>
-<input type="text" id="code_on" name="code" maxlength="6" inputmode="numeric" autocomplete="one-time-code" value="">
-<p><input type="submit" value="<?= h(t('totp.confirm')) ?>"></p>
-</form>
-<form method="post" action="<?= h(url('account/security.php')) ?>">
-<?= csrf_field() ?>
-<input type="hidden" name="action" value="cancel">
-<p><input type="submit" value="<?= h(t('totp.cancel')) ?>"></p>
-</form>
-
+<section class="af-section">
+  <h2><?= h(t('totp.setup')) ?></h2>
+  <ol class="af-steps"><li><?= h(t('totp.step_app')) ?></li><li><?= h(t('totp.step_secret')) ?> <code><?= h($pending) ?></code></li></ol>
+  <details class="af-setting"><summary><?= h(t('authflow.setup_uri')) ?></summary><code class="af-uri"><?= h(totp_uri((string)$user['email'], $pending)) ?></code></details>
+  <form method="post" action="<?= h(url('account/security.php')) ?>">
+    <?= csrf_field() ?><input type="hidden" name="action" value="confirm">
+    <label for="code-on"><?= h(t('totp.code')) ?></label>
+    <input type="text" id="code-on" name="code" maxlength="6" inputmode="numeric" autocomplete="one-time-code" required>
+    <p><input type="submit" value="<?= h(t('totp.confirm')) ?>"></p>
+  </form>
+  <form method="post" action="<?= h(url('account/security.php')) ?>">
+    <?= csrf_field() ?><input type="hidden" name="action" value="cancel">
+    <input type="submit" value="<?= h(t('totp.cancel')) ?>">
+  </form>
+</section>
 <?php else: ?>
-<h2><?= h(t('totp.turn_on')) ?></h2>
-<p class="hint"><?= h(t('totp.turn_on_hint')) ?></p>
-<form method="post" action="<?= h(url('account/security.php')) ?>">
-<?= csrf_field() ?>
-<input type="hidden" name="action" value="begin">
-<p><input type="submit" value="<?= h(t('totp.begin')) ?>"></p>
-</form>
-<?php endif; ?>
-
-<p class="hint"><?= h(t('totp.recovery')) ?></p>
-<?php endif; ?>
-
-<p><a href="<?= h(url('account/index.php')) ?>"><?= h(t('account.back_to_console')) ?></a></p>
-<?php
-page_footer();
+<section class="af-section">
+  <h2><?= h(t('totp.turn_on')) ?></h2>
+  <p><?= h(t('totp.turn_on_hint')) ?></p>
+  <form method="post" action="<?= h(url('account/security.php')) ?>">
+    <?= csrf_field() ?><input type="hidden" name="action" value="begin">
+    <p><input type="submit" value="<?= h(t('totp.begin')) ?>"></p>
+  </form>
+</section>
+<?php endif; endif;
+auth_flow_links([[url('account/profile.php'), t('account.profile_heading')], [url('account/index.php'), t('account.back_to_console')]]);
+?>
+</div>
+<?php page_footer(); ?>
