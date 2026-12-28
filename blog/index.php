@@ -34,8 +34,9 @@ if (!blog_enabled()) {
 $view   = strtolower(trim((string)($_GET['view'] ?? 'index')));
 $page   = max(1, (int)($_GET['page'] ?? 1));
 $q      = trim((string)($_GET['q'] ?? ''));
-$year   = trim((string)($_GET['y'] ?? ''));
-$month  = trim((string)($_GET['m'] ?? ''));
+$year = is_string($_GET['y'] ?? null) ? trim($_GET['y']) : '';
+$month = is_string($_GET['m'] ?? null) ? trim($_GET['m']) : '';
+$monthRange = blog_archive_bounds($year, $month);
 $user   = current_user();
 $perPage = blog_per_page();
 
@@ -77,22 +78,16 @@ if ($view === 'featured') {
 } elseif ($view === 'search') {
     $filter['q'] = $q;
     $result = $q === '' ? $result : blog_posts($page, $filter);
-} elseif ($view === 'archive' && $year !== '' && $month !== '') {
-    $filter['q'] = '';
-    $result = blog_posts($page, $filter);
-    /* 归档页按年月过滤：blog_posts() 没有这个维度，这里直接筛一层 ✓ */
-    if ($result['posts'] !== []) {
-        $result['posts'] = array_values(array_filter($result['posts'], static function (array $p) use ($year, $month): bool {
-            $ts = strtotime((string)($p['published_at'] ?? ''));
-
-            return $ts !== false && date('Y', $ts) === $year && date('m', $ts) === $month;
-        }));
+} elseif ($view === 'archive') {
+    if ($monthRange !== null) {
+        $filter['published_between'] = $monthRange;
+        $result = blog_posts($page, $filter);
     }
 } else {
     $result = blog_posts($page, $filter);
 }
 
-$archive = $view === 'archive' ? blog_archive_index() : [];
+$archive = $view === 'archive' && $monthRange === null ? blog_archive_index() : [];
 $cats    = blog_categories_all();
 
 $navFor = static function (string $v, string $label, string $current) use ($page): string {
@@ -141,7 +136,7 @@ page_header(($titles[$view] ?? 'Blog') . ' · Blog');
 <?php endif; ?>
 <?php endif; ?>
 
-<?php if ($view === 'archive' && ($year === '' || $month === '')): ?>
+<?php if ($view === 'archive' && $monthRange === null): ?>
 <h2><?= h($zh ? '归档' : 'Archive') ?></h2>
 <?php if ($archive === []): ?>
 <p class="hint"><?= h($zh ? '还没有文章。' : 'Nothing yet.') ?></p>

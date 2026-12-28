@@ -74,6 +74,17 @@ function blog_date(string $value): string
 
 /* ------------------------------------------------------------------- posts */
 
+/** Inclusive DATETIME bounds; generated links use either 1 or 01 for January. */
+function blog_archive_bounds(string $year, string $month): ?array
+{
+    if (!preg_match('/^[1-9][0-9]{3}$/D', $year) || !preg_match('/^(?:0?[1-9]|1[0-2])$/D', $month)) {
+        return null;
+    }
+    $first = new DateTimeImmutable(sprintf('%s-%02d-01', $year, (int)$month));
+
+    return [$first->format('Y-m-d 00:00:00'), $first->format('Y-m-t 23:59:59.999999')];
+}
+
 /**
  * @param array{status?:string,category?:int,tag?:string,featured?:bool,q?:string} $filter
  * @return array{posts:array,total:int,pages:int,page:int}
@@ -91,6 +102,11 @@ function blog_posts(int $page = 1, array $filter = []): array
     $where  = ['p.status = ?'];
     $args   = [$status];
 
+    if (isset($filter['published_between'])) {
+        // Apply this before both COUNT and LIMIT; filtering a page of all posts loses older months.
+        $where[] = 'p.published_at BETWEEN ? AND ?';
+        array_push($args, ...$filter['published_between']);
+    }
     if (!empty($filter['featured'])) {
         $where[] = 'p.featured = 1';
     }
