@@ -50,9 +50,14 @@ checks at 320, 768 and 1440 pixels with JavaScript disabled. Browser requests ar
 temporary loopback server; the site itself does not depend on Playwright or a build step.
 
 The pull-request checks also run the plain-PHP public registry, portfolio, blog archive and admin rendering checks.
-Two additional tests each require **their own fresh local** `fd_test_*` database and the same database
+Additional tests each require **their own fresh local** `fd_test_*` database and the same database
 environment variables above:
 
+- `python3 tools/tests/name-availability.py` checks public and member links and availability against
+  a disposable local provider-cache fixture, with external transports disabled. Start with `schema.sql`
+  and ensure the MySQL CLI client is on `PATH`.
+- `python3 tools/tests/admin-zones.py` checks the administrator's zone editor against a base schema
+  and incrementally upgraded optional flags. Use another database containing only `schema.sql`.
 - `php tools/tests/registry-data-paths.php` exercises batched reads, transactional record updates and
   concurrent publication through a local provider double. Start with `schema.sql` alone.
 - `FD_TEST_ACCOUNT_ACCESS=1 php tools/tests/account-access.php` checks account creation, invitations,

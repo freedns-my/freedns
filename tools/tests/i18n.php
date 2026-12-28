@@ -139,6 +139,23 @@ foreach (['/account/manage.php','no-such.php','../inc/config.php','account/logou
     check_i18n(lang_destination() === ['index.php', []], 'Invalid return target');
 }
 
+// Faceted public views must remain the same, but form actions and member secrets never travel.
+foreach ([
+    'market.php' => ['q'=>'demo', 'suffix'=>'example.invalid', 'max'=>'25', 'page'=>'2'],
+    'partners.php' => ['q'=>'lab', 'scope'=>'all'],
+    'blog/index.php' => ['q'=>'launch', 'page'=>'2', 'view'=>'search', 'category'=>'3'],
+    'prs.php' => ['number'=>'7', 'state'=>'open', 'q'=>'docs', 'page'=>'2'],
+    'account/messages.php' => ['tab'=>'unread', 'page'=>'2'],
+    'account/shared.php' => ['look'=>'7', 'received_page'=>'2', 'granted_page'=>'4'],
+    'account/market.php' => ['id'=>'7', 'page'=>'3', 'enquiries'=>'2'],
+] as $readingPage => $expected) {
+    $_SERVER['SCRIPT_NAME'] = '/registry/ja/' . $readingPage;
+    $_SERVER['SCRIPT_FILENAME'] = FD_ROOT . '/ja/' . $readingPage;
+    $_GET = $expected + ['open'=>'9', 'token'=>'never-forward', 'action'=>'ignore'];
+    [$actualPage, $actualFilters] = lang_destination();
+    check_i18n($actualPage === $readingPage && $actualFilters == $expected, "Cross-language controls: $readingPage");
+}
+
 $_SERVER['SCRIPT_NAME'] = '/registry/ja/account/verify.php';
 $_SERVER['SCRIPT_FILENAME'] = FD_ROOT . '/ja/account/verify.php';
 $_GET = ['token'=>'private-token'];
