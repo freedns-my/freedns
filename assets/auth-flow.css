@@ -12,7 +12,7 @@
 .af-links { display: flex; flex-wrap: wrap; gap: 0 1rem; }
 .af-providers li { margin: .3em 0; }
 .af-provider { display: inline-flex; align-items: center; gap: .6rem; }
-.af-provider img { object-fit: contain; flex: none; }
+.af-provider img, .af-provider svg { object-fit: contain; flex: none; }
 .af-links a, .af-foot > a, .af-foot summary, .af-languages li a { display: inline-flex; align-items: center; min-height: 44px; }
 .af-field-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 .7rem; }
 .af-field-heading a { display: inline-flex; align-items: center; min-height: 44px; font-size: .85rem; }
@@ -47,7 +47,7 @@ body.theme-vc .auth-flow .af-field-heading label, body.theme-vc .auth-flow .af-p
 body.theme-vc .auth-flow .af-primary { display: inline-flex; justify-content: center; align-items: center; box-sizing: border-box; width: 100%; min-height: 46px; margin: .25rem 0; padding: .7rem 1rem; white-space: normal; border: 1px solid transparent; border-radius: 10px; background: var(--primary); color: #fff; text-decoration: none; font: 650 1rem/1.3 var(--font-body); }
 body.theme-vc .auth-flow .af-primary:hover { background: var(--primary-hover); }
 body.theme-vc .auth-flow legend { color: var(--ink); }
-body.theme-vc .auth-flow legend span,.af-initials { display: inline-grid; min-width: 1.65rem; min-height: 1.65rem; place-items: center; font: 600 .76rem/1 monospace; color: var(--slate-600); background: var(--surface-2); border-radius: 6px; }
+body.theme-vc .auth-flow legend span { display: inline-grid; min-width: 1.65rem; min-height: 1.65rem; place-items: center; font: 600 .76rem/1 monospace; color: var(--slate-600); background: var(--surface-2); border-radius: 6px; }
 body.theme-vc .auth-flow .af-policy { padding: .65rem .75rem; align-items: center; background: var(--surface-2); border-radius: 10px; }
 body.theme-vc .auth-flow .af-providers { margin: 1.4rem 0 0; }
 body.theme-vc .auth-flow .af-providers h2 { display: flex; align-items: center; gap: .75rem; font-size: .88rem; color: var(--slate-600); }
