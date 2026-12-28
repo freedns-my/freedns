@@ -679,7 +679,7 @@ function lang_request_page(): string
 function lang_switch_pages(): array
 {
     return [
-        'index.php' => [], 'about.php' => [], 'abuse.php' => [], 'advertise.php' => [],
+        'index.php' => ['suffix'], 'about.php' => [], 'abuse.php' => [], 'advertise.php' => [],
         'api.php' => [], 'changelog.php' => [], 'chat.php' => [], 'ddns.php' => [],
         'developers.php' => [], 'doc.php' => [], 'domains.php' => ['q', 'zone', 'letter', 'page'],
         'experimental.php' => [], 'faq.php' => [], 'health.php' => [], 'jobs.php' => [],
@@ -711,9 +711,12 @@ function lang_destination(): array
     $page = lang_request_page();
     if ($page === 'language.php') {
         $from = $_GET['from'] ?? null;
-        $page = is_string($from) && isset($pages[$from]) && $from !== 'language.php' ? $from : 'index.php';
+        if (!is_string($from) || !isset($pages[$from]) || $from === 'language.php') {
+            return ['index.php', []];
+        }
+        $page = $from;
     } elseif (!isset($pages[$page])) {
-        $page = str_starts_with($page, 'account/') ? 'account/index.php' : 'index.php';
+        return [str_starts_with($page, 'account/') ? 'account/index.php' : 'index.php', []];
     }
 
     $filters = [];

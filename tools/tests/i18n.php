@@ -135,12 +135,13 @@ $picker = lang_switcher_html();
 check_i18n(strpos($picker, 'q=%3C%22%26%3E&amp;page=2') !== false, 'URL encoding and HTML escaping');
 check_i18n(strpos($picker, 'elsewhere') === false && strpos($picker, 'bad') === false, 'Chooser rejects unrelated values');
 foreach (['/account/manage.php','no-such.php','../inc/config.php','account/logout.php', ['not a string']] as $bad) {
-    $_GET = ['from'=>$bad,'token'=>'private-token'];
+    $_GET = ['from'=>$bad, 'suffix'=>'never-forward','token'=>'private-token'];
     check_i18n(lang_destination() === ['index.php', []], 'Invalid return target');
 }
 
 // Faceted public views must remain the same, but form actions and member secrets never travel.
 foreach ([
+    'index.php' => ['suffix'=>'example.invalid'],
     'market.php' => ['q'=>'demo', 'suffix'=>'example.invalid', 'max'=>'25', 'page'=>'2'],
     'partners.php' => ['q'=>'lab', 'scope'=>'all'],
     'blog/index.php' => ['q'=>'launch', 'page'=>'2', 'view'=>'search', 'category'=>'3'],
