@@ -556,7 +556,7 @@ function instant_reserve(array $user, array $validated): array
                 }
 
                 log_action('instant_reserve_failed', 'domain', null,
-                    $name . ': ' . mb_substr($e->getMessage(), 0, 200));
+                    $name . ': ' . limit_chars($e->getMessage(), 200));
 
                 return ['ok' => false, 'domain_id' => 0, 'error' => t('val.save_error')];
             }
@@ -684,7 +684,7 @@ function instant_publish(int $domainId, ?string $expectedRequestCode = null): ar
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
-        log_action('instant_publish_exception', 'domain', $domainId, mb_substr($e->getMessage(), 0, 200));
+        log_action('instant_publish_exception', 'domain', $domainId, limit_chars($e->getMessage(), 200));
         return $dispatched ? $reconcile : ['ok' => false, 'kind' => 'temporary', 'error' => t('val.save_error')];
     } finally {
         instant_unlock($key);

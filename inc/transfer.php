@@ -480,7 +480,7 @@ function transfer_complete(int $id, string $staff, bool $byRecipient): array
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
-        log_action('transfer_failed', 'transfer', $id, mb_substr($e->getMessage(), 0, 200));
+        log_action('transfer_failed', 'transfer', $id, limit_chars($e->getMessage(), 200));
         return ['ok' => false, 'error' => t('val.save_error')];
     }
     log_action('transfer_completed', 'domain', (int)$domain['id'],

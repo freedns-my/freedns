@@ -61,7 +61,7 @@ function mt_list(string $name, string $email, ?int $userId, string $title, strin
         'INSERT INTO mt_listings (domain_id, domain_name, zone, from_email, from_user_id, title, note, status, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, \'open\', NOW())',
         [(int)$domain['id'], (string)$domain['name'], (string)$domain['zone'],
-         (string)$domain['registrant_email'], $userId, mb_substr($title, 0, 190), $note]
+         (string)$domain['registrant_email'], $userId, limit_chars($title, 190), $note]
     );
     log_action('market_listed', 'domain', (int)$domain['id'], (string)$domain['name']);
 
@@ -106,7 +106,7 @@ function mt_apply(int $listingId, array $user, string $reason): array
         'INSERT INTO mt_applications (listing_id, user_id, email, username, reason, status, created_at)
          VALUES (?, ?, ?, ?, ?, \'pending\', NOW())',
         [$listingId, (int)$user['id'], strtolower((string)$user['email']),
-         mb_substr((string)$user['username'], 0, 64), $reason]
+         limit_chars((string)$user['username'], 64), $reason]
     );
     log_action('market_applied', 'settings', $listingId, (string)$user['email'] . ' -> ' . (string)$row['domain_name']);
 
@@ -179,7 +179,7 @@ function mt_approve(int $applicationId, string $ownerEmail): array
             $pdo->rollBack();
         }
 
-        log_action('market_transfer_failed', 'domain', (int)$domain['id'], mb_substr($e->getMessage(), 0, 200));
+        log_action('market_transfer_failed', 'domain', (int)$domain['id'], limit_chars($e->getMessage(), 200));
         return [false, t('val.save_error')];
     }
 
