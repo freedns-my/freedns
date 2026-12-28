@@ -1005,7 +1005,6 @@ function vc_directory(): string
         . "</div></section>\n";
 }
 
-/** An icon for an admin page, reusing the console icon set where the names line up. */
 /** The machine-assisted English-to-Chinese dictionary used only by the back office. */
 function admin_zh_map(): array
 {
@@ -1016,7 +1015,8 @@ function admin_zh_map(): array
         if (is_file($file)) {
             $loaded = require $file;
             if (is_array($loaded)) {
-                $map = $loaded;
+                // Workspace copy is kept small and reviewable beside the legacy catalogue.
+                $map = (require FD_ROOT . '/inc/lang/admin-workspace-zh.php') + $loaded;
             }
         }
     }
@@ -1070,7 +1070,7 @@ function admin_zh_text(string $text): string
 
 /**
  * Translate the rendered back-office HTML: complete text nodes plus the safe attributes that carry labels.
- * Script/style/code/pre blocks are copied untouched.
+ * Script/style/code/pre and editable textarea contents are copied untouched.
  */
 function admin_zh_translate_html(string $html): string
 {
@@ -1079,7 +1079,7 @@ function admin_zh_translate_html(string $html): string
     }
     $blocks = [];
     $html = (string)preg_replace_callback(
-        '#<(script|style|code|pre)\b[^>]*>.*?</\1>#is',
+        '#<(script|style|code|pre|textarea)\b[^>]*>.*?</\1>#is',
         static function (array $m) use (&$blocks): string {
             $key = "\x01FDADMINBLOCK" . count($blocks) . "\x02";
             $blocks[$key] = $m[0];
@@ -1106,6 +1106,7 @@ function admin_zh_translate_html(string $html): string
                     // A submit/button caption only; never translate identifiers carried by hidden
                     // inputs or option values, which would break the form being submitted.
                     if (preg_match('/^<input\b/i', $tag)
+                        && !preg_match('/\sname\s*=\s*["\']?action(?:["\']|\s|>)/i', $tag)
                         && preg_match('/\btype\s*=\s*["\']?(?:submit|button|reset)\b/i', $tag)) {
                         $tag = (string)preg_replace_callback(
                             '/(\bvalue\s*=\s*")([^"]*)(")/i',
@@ -1130,110 +1131,81 @@ function admin_zh_translate_html(string $html): string
     return $html;
 }
 
-function vc_admin_icon(string $page): string
-{
-    $map = [
-        'index' => 'index', 'domains' => 'domains', 'users' => 'profile', 'tickets' => 'forwarding',
-        'abuse' => 'security', 'email' => 'email', 'mail' => 'email', 'shop' => 'shop', 'redeem-codes' => 'redeem', 'servers' => 'servers',
-        'settings' => 'theme', 'openplatform' => 'apps', 'market' => 'market', 'verify' => 'domains',
-        'nameservers' => 'nameservers', 'limits' => 'security', 'logs' => 'index', 'finance' => 'shop',
-        'ads' => 'market', 'reviews' => 'upgrade', 'partners' => 'connections', 'developers' => 'apps',
-        'domains.php' => 'domains', 'zones' => 'domains', 'reserved' => 'domains', 'dns' => 'nameservers',
-        'messages' => 'messages',
-        'dns-providers' => 'nameservers', 'health' => 'security', 'maintenance' => 'close', 'api-maintenance' => 'api', 'cron-key' => 'password',
-        'stats' => 'index', 'home-stats' => 'domains', 'demo-data' => 'domains', 'dnshe-bind' => 'nameservers',
-        'batch-requests' => 'forwarding', 'email-names' => 'email', 'safety' => 'security',
-        'request-alerts' => 'notify', 'names-import' => 'domains', 'bulk' => 'domains', 'verify' => 'domains',
-        'limits' => 'security', 'invites' => 'forwarding', 'invite-send' => 'forwarding',
-        'verify-users' => 'profile', 'emails' => 'email', 'admins' => 'profile', 'abuse-scan' => 'security',
-        'blocklist' => 'security', 'chat' => 'messages', 'mail-accounts' => 'email', 'mail' => 'email',
-        'vault' => 'password', 'legacy-mail' => 'forwarding', 'forward-requests' => 'forwarding',
-        'holds' => 'close', 'export' => 'forwarding', 'ui-browser' => 'theme', 'vcci' => 'connections',
-        'zerexa' => 'connections', 'zerexa-login' => 'connections',
-        'developers' => 'apps', 'faq' => 'messages', 'faq-i18n' => 'theme',
-        'comments' => 'messages', 'authors' => 'profile', 'message' => 'messages',
-    ];
-    $key = $map[$page] ?? '';
-    return $key !== '' && function_exists('vc_rail_icon') ? vc_rail_icon($key) : '';
-}
-
-/** The grouped admin menu, in the vc sidebar shape. */
+/** Role-filtered section directory. Closed sections are unfocusable without any script. */
 function vc_admin_nav(): string
 {
-    $zh = function_exists('is_zh') && is_zh();
-    $groups = function_exists('nav_admin_groups') ? nav_admin_groups() : [];
-    $zhNames = function_exists('admin_nav_zh') ? admin_nav_zh() : [];
-    $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '/admin/index.php'));
-    $here = basename($script, '.php');
-    $out = '<nav class="vc-rail-list vc-admin-rail" aria-label="' . h($zh ? '后台管理' : 'Administration') . '">';
-    foreach ($groups as $group => $links) {
-        $groupLabel = $zh && function_exists('admin_group_zh') ? admin_group_zh((string)$group) : (string)$group;
-        $out .= '<p class="vc-rail-h">' . h($groupLabel) . '</p>';
+    $zh = is_zh();
+    $zhNames = $zh ? admin_nav_zh() : [];
+    $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
+    $out = '<nav class="adw-directory-grid" aria-label="' . h($zh ? '所有管理栏目' : 'All administration sections') . '">';
+    foreach (nav_admin_groups() as $group => $links) {
+        $out .= '<div class="adw-nav-group"><p>' . h($zh ? admin_group_zh($group) : $group) . '</p><ul>';
         foreach ($links as $key => $label) {
-            $key = (string)$key;
-            $href = str_starts_with($key, '/') ? url(ltrim($key, '/')) : url('admin/' . $key);
-            $page = basename($key, '.php');
-            $isHere = str_starts_with($key, '/')
-                ? str_ends_with($script, '/' . ltrim($key, '/'))
-                : ($page === $here && !str_contains($script, '/blog/admin/'));
-            $label = $zh ? (string)($zhNames[$key] ?? $label) : (string)$label;
-            $out .= '<a href="' . h($href) . '"' . ($isHere ? ' aria-current="page"' : '') . '>'
-                . vc_admin_icon($page) . h($label) . '</a>';
+            $path = str_starts_with($key, '/') ? ltrim($key, '/') : 'admin/' . $key;
+            $current = str_ends_with($script, '/' . $path) && (!str_contains($script, '/blog/admin/') || str_starts_with($path, 'blog/'));
+            $out .= '<li><a href="' . h(app_base_url() . '/' . $path) . '"' . ($current ? ' aria-current="page"' : '') . '>'
+                . h((string)($zhNames[$key] ?? $label)) . '</a></li>';
         }
+        $out .= '</ul></div>';
     }
-
-    return $out . "</nav>\n";
+    return $out . '</nav>';
 }
 
-/**
- * The back-office shell: the same dark rail and white top bar as the console, wrapped around the existing
- * admin pages.
- */
+/** A compact, progressively enhanced shell. Every admin link and control works without JavaScript. */
 function vc_admin_open(string $siteTitle, string $title): string
 {
-    $zh = function_exists('is_zh') && is_zh();
-    $admin = function_exists('current_admin') ? current_admin() : null;
-    $logo = '<a class="vc-logo" href="' . h(url('admin/index.php')) . '">'
+    $zh = is_zh();
+    $admin = current_admin();
+    $logo = '<a class="vc-logo" href="' . h(app_base_url() . '/admin/index.php') . '">'
         . '<span class="vc-logo-mark"><img class="vc-logo-img" src="' . h(app_base_url() . '/assets/logo.png'
         . (is_file(FD_ROOT . '/assets/logo.png') ? '?v=' . (int)filemtime(FD_ROOT . '/assets/logo.png') : ''))
         . '" width="26" height="26" alt="" decoding="async"></span>'
         . '<span class="vc-logo-text">' . h($siteTitle) . '</span></a>';
 
     if ($admin === null) {
-        return '<div class="vc-app vc-admin-auth"><div class="vc-main"><div class="vc-body vc-admin-body">'
-            . $logo
-            . '<h1>' . h($title) . '</h1>'
+        return '<div class="vc-app vc-admin-auth"><main class="vc-main"><div class="vc-body vc-admin-body">'
+            . $logo . '<h1>' . h($title) . '</h1>'
             . '<p class="sub">' . h($zh ? '注册局后台，仅限运营者使用。' : 'Registry back office; operators only.') . '</p>';
     }
 
-    $name = (string)($admin['username'] ?? '');
-    $out = '<div class="vc-app vc-admin-app">';
-    $out .= '<input type="checkbox" id="vc-nav-state" class="vc-nav-state" aria-hidden="true">';
-    $out .= '<aside class="vc-side">' . $logo;
-    $out .= '<div class="vc-rail">' . vc_admin_nav() . '</div>';
-    $out .= '<a class="vc-signout" href="' . h(url('admin/logout.php') . '?t=' . rawurlencode(
-        function_exists('logout_token') ? logout_token() : '')) . '">'
-        . h($zh ? '退出后台' : 'Sign out') . '</a></aside>';
-    $out .= '<label for="vc-nav-state" class="vc-nav-overlay" aria-hidden="true"></label>';
-    $out .= '<div class="vc-main"><div class="vc-topbar">'
-        . '<label for="vc-nav-state" class="vc-menu-btn" aria-label="' . h($zh ? '打开菜单' : 'Open menu') . '">&#9776;</label>'
-        . '<span class="vc-topbar-title">' . h($title) . '</span>'
-        . '<span class="vc-topbar-right">'
-        . '<span class="vc-admin-badge">' . h($zh ? '后台' : 'Admin') . '</span>'
-        . '<a href="' . h(url('admin/index.php')) . '">' . h($zh ? '仪表盘' : 'Dashboard') . '</a>'
-        . '<a href="' . h(url('account/index.php')) . '">' . h($zh ? '用户控制台' : 'Console') . '</a>'
-        . '<a href="' . h(url('index.php')) . '">' . h($zh ? '站点首页' : 'Site') . '</a>'
-        . (function_exists('admin_lang_switcher') ? admin_lang_switcher() : '')
-        . ($name !== '' ? '<span class="vc-avatar">' . h(mb_strtoupper(mb_substr($name, 0, 1))) . '</span>' : '')
-        . '</span></div>';
-    $out .= '<div class="vc-body vc-admin-body">';
+    $owner = (int)$admin['is_owner'] === 1;
+    $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
+    $quick = array_intersect_key(nav_admin(), array_flip(['index.php', 'domains.php', 'users.php', 'logs.php']));
+    $zhNames = $zh ? admin_nav_zh() : [];
+    $out = '<div class="adw-shell"><a class="adw-skip" href="#adw-content">' . h($zh ? '跳至正文' : 'Skip to content') . '</a>'
+        . '<header class="adw-header"><div class="adw-mast"><div class="adw-width adw-mast-inner">'
+        . '<div class="adw-brand">' . $logo . '<span>' . h($zh ? '注册局后台' : 'Registry operations') . '</span></div>'
+        . '<details class="adw-account"><summary><span class="adw-account-icon" aria-hidden="true">'
+        . vc_rail_icon('profile') . '</span><span>' . h($zh ? '操作员菜单' : 'Operator menu') . '</span></summary>'
+        . '<div class="adw-account-panel"><p><strong>' . h((string)$admin['username']) . '</strong><br>'
+        . h($owner ? ($zh ? '所有者' : 'Owner') : ($zh ? '审核员' : 'Reviewer')) . '</p>'
+        . admin_lang_switcher() . '<a href="' . h(url('account/index.php')) . '">' . h($zh ? '用户控制台' : 'User console') . '</a>'
+        . '<a href="' . h(url('index.php')) . '">' . h($zh ? '站点首页' : 'Public site') . '</a>'
+        . '<a href="' . h(app_base_url() . '/admin/logout.php?t=' . rawurlencode(logout_token())) . '">' . h($zh ? '退出后台' : 'Sign out') . '</a>'
+        . '</div></details></div></div><div class="adw-width adw-navband">'
+        . '<nav class="adw-shortcuts" aria-label="' . h($zh ? '常用页面' : 'Quick navigation') . '">';
+    foreach ($quick as $key => $label) {
+        $current = !str_contains($script, '/blog/admin/') && str_ends_with($script, '/admin/' . $key);
+        $out .= '<a href="' . h(app_base_url() . '/admin/' . $key) . '"' . ($current ? ' aria-current="page"' : '') . '>'
+            . h((string)($zhNames[$key] ?? $label)) . '</a>';
+    }
+    $out .= '</nav><details class="adw-directory"><summary>' . h($zh ? '所有栏目' : 'All sections') . '</summary>'
+        . '<div class="adw-section-panel"><div class="adw-search-nav" hidden><label for="adw-find">'
+        . h($zh ? '查找管理栏目' : 'Find a section') . '</label><input type="search" id="adw-find" autocomplete="off"'
+        . ' aria-controls="adw-nav-results"></div><div id="adw-nav-results">' . vc_admin_nav() . '</div>'
+        . '<p class="adw-nav-empty" role="status" hidden>' . h($zh ? '没有匹配的栏目。' : 'No matching sections.') . '</p>'
+        . '</div></details></div></header>'
+        . '<script defer src="' . h(app_base_url() . '/assets/admin-workspace.js?v=' . (int)filemtime(FD_ROOT . '/assets/admin-workspace.js')) . '"></script>'
+        . '<main id="adw-content" class="adw-width adw-main" tabindex="-1"><div class="vc-admin-body adw-content">'
+        . '<div class="adw-pagehead"><p>' . h($zh ? '管理工作台' : 'Operator workspace') . '</p>'
+        . '<h1>' . h($title) . '</h1></div>';
 
     return $out;
 }
 
 function vc_admin_close(): string
 {
-    return "</div></div></div>\n";
+    return "</div></main></div>\n";
 }
 
 function page_header(string $title): void
@@ -1255,7 +1227,8 @@ function page_header(string $title): void
 
     // Resolved before the first byte of output: the navigation asks whether somebody is signed in
     // to the console, and starting a session after output would not work.
-    $nav = render_nav();
+    // The admin shell builds its own role-filtered menu; do not build a second copy of it.
+    $nav = is_admin_area() ? '' : render_nav();
 
     // Mail links contain single-use credentials. Do not forward them in a Referer,
     // including when the next request is for an image or page on this same origin.
@@ -1350,6 +1323,11 @@ function page_header(string $title): void
     // Merchant hosts or unknown routes retain all legacy components.
     $publicRoute = $publicShell ? ($fdPrivate ? '' : fd_relative_request_path()) : null;
     echo theme_head($publicRoute);
+    if ($fdVcAdmin) {
+        $workspaceCss = 'assets/admin-workspace.css';
+        $version = (int)filemtime(FD_ROOT . '/' . $workspaceCss);
+        echo '<link rel="stylesheet" href="' . h(app_base_url() . '/' . $workspaceCss . '?v=' . $version) . '">' . "\n";
+    }
     echo theme_marker();
     echo "</head>\n<body class=\"" . h(theme_body_class()) . "\">\n";
 
@@ -1358,7 +1336,8 @@ function page_header(string $title): void
         echo vc_admin_open($siteTitle, (string)$title);
         foreach (take_flashes() as $flash) {
             $type = in_array($flash['type'], ['info', 'ok', 'error'], true) ? $flash['type'] : 'info';
-            echo '<div class="msg ' . $type . '">' . h((string)$flash['message']) . "</div>\n";
+            echo '<div class="msg ' . $type . '" role="' . ($type === 'error' ? 'alert' : 'status') . '">'
+                . h((string)$flash['message']) . "</div>\n";
         }
         return;
     }

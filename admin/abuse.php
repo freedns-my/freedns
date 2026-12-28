@@ -71,9 +71,9 @@ under <a href="domains.php">Domains</a>.
 </p>
 <?= error_list($errors) ?>
 
-<h2>Open (<?= count($open) ?>)</h2>
+<section class="adw-panel"><div class="adw-heading"><h2>Open reports</h2><span class="adw-status"><?= number_format(count($open)) ?></span></div>
 <?php if ($open === []): ?>
-<p>Nothing open - good.</p>
+<div class="adw-empty">No open reports.</div>
 <?php else: ?>
 <table>
   <tr><th>#</th><th>When</th><th>Name</th><th>Kind</th><th>Reporter</th><th>Report</th><th>Decision</th></tr>
@@ -102,7 +102,8 @@ under <a href="domains.php">Domains</a>.
 </table>
 <?php endif; ?>
 
-<h2>Closed</h2>
+</section>
+<section class="adw-panel"><h2>Closed reports</h2>
 <?php if ($closed === []): ?>
 <p>Nothing decided yet.</p>
 <?php else: ?>
@@ -122,7 +123,8 @@ under <a href="domains.php">Domains</a>.
 </table>
 <?php endif; ?>
 
-<h2>Robot review flags (<?= count($robotFlags) ?>)</h2>
+</section>
+<section class="adw-panel"><h2>Robot review flags</h2>
 <p class="hint">The abuse robot bans on scanner hits and open reports automatically. These are only review
 signals: repeated prefixes, vague application reasons and NSFW wording in the reason.</p>
 <?php if ($robotFlags === []): ?>
@@ -150,5 +152,6 @@ signals: repeated prefixes, vague application reasons and NSFW wording in the re
   <?php endforeach; ?>
 </table>
 <?php endif; ?>
+</section>
 <?php
 page_footer();

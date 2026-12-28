@@ -21,7 +21,7 @@ function admin_languages(): array
 /** Which one is in force. Falls back to the site language, then to English. */
 function admin_lang(): string
 {
-    $asked = strtolower(trim((string)($_GET['lang'] ?? '')));
+    $asked = is_string($_GET['lang'] ?? null) ? strtolower(trim($_GET['lang'])) : '';
     if (array_key_exists($asked, admin_languages())) {
         $_SESSION['fd_admin_lang'] = $asked;
     }
@@ -38,6 +38,12 @@ function admin_lang(): string
 /** Points lang() at the chosen language. Called once, before any output. */
 function admin_lang_apply(): void
 {
+    // Read a returning operator's choice before deciding the document language. Do not start a
+    // session for an anonymous request to a hidden admin entry just to select a language.
+    $cookie = (string)(config('site', [])['session_name'] ?? 'freednssid');
+    if (!empty($_COOKIE[$cookie])) {
+        fd_start_session();
+    }
     $GLOBALS['FD_FORCE_LANG'] = admin_lang();
 }
 
@@ -51,11 +57,8 @@ function admin_lang_switcher(): string
             $out[] = '<strong>' . h($label) . '</strong>';
             continue;
         }
-        $target = (string)($_SERVER['REQUEST_URI'] ?? '/admin/index.php');
-        $target = preg_replace('/([?&])lang=[^&]*&?/', '$1', $target);
-        $target = rtrim((string)$target, '?&');
-        $sep = str_contains((string)$target, '?') ? '&' : '?';
-        $out[] = '<a href="' . h($target . $sep . 'lang=' . $code) . '">' . h($label) . '</a>';
+        $target = '?' . http_build_query(array_replace($_GET, ['lang' => $code]));
+        $out[] = '<a href="' . h($target) . '" lang="' . h($code) . '">' . h($label) . '</a>';
     }
 
     return '<span class="small">' . h(is_zh() ? '语言' : 'Language') . ': ' . implode(' &middot; ', $out) . '</span>';
@@ -76,6 +79,27 @@ function admin_nav_zh(): array
         'api-maintenance.php'  => 'API 维护',
         'cron-key.php'         => '定时任务密钥',
         'domains.php'          => '域名',
+        'stats.php'            => '注册统计',
+        'home-stats.php'       => '首页统计',
+        'demo-data.php'        => '演示域名',
+        'dnshe-bind.php'       => 'DNSHE 域名绑定',
+        'batch-requests.php'   => '域名提交',
+        'email-names.php'      => '按邮箱预留域名',
+        'safety.php'           => '安全提示页',
+        'request-alerts.php'   => '注册提醒',
+        'names-import.php'     => '导入域名',
+        'invites.php'          => '邀请码',
+        'invite-send.php'      => '发送邀请',
+        'verify-users.php'     => '未验证邮箱',
+        'emails.php'           => '邮箱导出',
+        'abuse-scan.php'       => '滥用扫描',
+        'blocklist.php'        => '黑名单',
+        'mail-accounts.php'    => '发件邮箱',
+        'redeem-codes.php'     => '兑换码',
+        'messages.php'         => '站内消息',
+        'faq.php'              => '常见问题',
+        'faq-i18n.php'         => '常见问题翻译',
+        'pr-comments.php'      => 'PR 评论',
         'zones.php'            => '后缀',
         'reserved.php'         => '保留名称',
         'nameservers.php'      => '名称服务器',
@@ -133,6 +157,7 @@ function admin_group_zh(string $group): string
         'Platform' => '平台',
         'Extras'   => '附加',
         'Blog'     => '博客',
+        'Community' => '社区',
         'Other'    => '其它',
     ];
 

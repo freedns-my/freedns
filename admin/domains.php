@@ -1,202 +1,127 @@
 <?php
 declare(strict_types=1);
 
-/**
- * freedns.my - administration: list, filter and bulk-edit domains.
- */
-
+/** Administration: a scoped, linkable directory and deliberate bulk decisions. */
 require dirname(__DIR__) . '/inc/bootstrap.php';
+require_once FD_ROOT . '/inc/admin-workspace.php';
+require_admin();
 
-$admin = require_admin();
-
-$statusOptions = status_options();
-$status        = (string)($_GET['status'] ?? 'all');
-if ($status !== 'all' && !in_array($status, $statusOptions, true)) {
+$states = status_options();
+$status = is_string($_GET['status'] ?? null) ? $_GET['status'] : 'all';
+if (!in_array($status, $states, true)) {
     $status = 'all';
 }
-$q          = trim((string)($_GET['q'] ?? ''));
-$zoneFilter = strtolower(trim((string)($_GET['zone'] ?? '')));
-$page       = max(1, (int)($_GET['page'] ?? 1));
-
-if ($zoneFilter !== '' && zone_by_name($zoneFilter) === null) {
+$q = is_string($_GET['q'] ?? null) ? mb_substr(trim($_GET['q']), 0, 120) : '';
+$zoneFilter = is_string($_GET['zone'] ?? null) ? strtolower(trim($_GET['zone'])) : '';
+$zones = admin_scope_zones();
+if (!in_array($zoneFilter, $zones, true)) {
     $zoneFilter = '';
 }
+$page = max(1, (int)($_GET['page'] ?? 1));
 
-$scope  = admin_scope_sql('zone');
-
-$counts = ['all' => 0];
-foreach ($statusOptions as $option) {
-    $counts[$option] = 0;
-}
-$counts['all'] = (int)db_value('SELECT COUNT(*) FROM domains WHERE 1 = 1' . $scope[0], $scope[1], 0);
-foreach (db_all('SELECT status, COUNT(*) AS n FROM domains WHERE 1 = 1' . $scope[0] . ' GROUP BY status',
-    $scope[1]) as $row) {
-    $counts[(string)$row['status']] = (int)$row['n'];
-}
-
-// A reviewer only lists the suffixes assigned to it (the fragment starts with " AND ").
-$scopeFilter = admin_scope_sql('d.zone');
-
-$where  = [];
-$params = [];
-if ($status !== 'all') {
-    $where[]  = 'd.status = ?';
-    $params[] = $status;
-}
+// Count each status in the same search and suffix as the rows, without counting the table twice.
+[$scopeSql, $params] = admin_scope_sql('d.zone');
+$where = ' WHERE 1 = 1' . $scopeSql;
 if ($zoneFilter !== '') {
-    $where[]  = 'd.zone = ?';
+    $where .= ' AND d.zone = ?';
     $params[] = $zoneFilter;
 }
 if ($q !== '') {
-    $like     = '%' . addcslashes($q, '%_\\') . '%';
-    $where[]  = '(d.name LIKE ? OR d.registrant_email LIKE ? OR d.registrant_name LIKE ?
-                  OR d.organization LIKE ? OR d.request_code LIKE ?)';
-    $params[] = $like;
-    $params[] = $like;
-    $params[] = $like;
-    $params[] = $like;
-    $params[] = $like;
+    $where .= ' AND (d.name LIKE ? OR d.registrant_email LIKE ? OR d.registrant_name LIKE ?
+                     OR d.organization LIKE ? OR d.request_code LIKE ?)';
+    $like = '%' . addcslashes($q, '%_\\') . '%';
+    $params = array_merge($params, array_fill(0, 5, $like));
 }
-if ($scopeFilter[0] !== '') {
-    $where[] = substr($scopeFilter[0], 5);
-    foreach ($scopeFilter[1] as $scopeParam) {
-        $params[] = $scopeParam;
-    }
+$counts = array_fill_keys($states, 0);
+foreach (db_all('SELECT d.status, COUNT(*) AS n FROM domains d' . $where . ' GROUP BY d.status', $params) as $row) {
+    $counts[(string)$row['status']] = (int)$row['n'];
 }
-$whereSql = $where === [] ? '' : ' WHERE ' . implode(' AND ', $where);
-
-$total = (int)db_value('SELECT COUNT(*) FROM domains d' . $whereSql, $params, 0);
-$pager = paginate($total, 50, $page);
-
+$counts = ['all' => array_sum($counts)] + $counts;
+$pager = paginate($counts[$status], 50, $page);
+if ($status !== 'all') {
+    $where .= ' AND d.status = ?';
+    $params[] = $status;
+}
 $rows = db_all(
-    'SELECT d.*,
+    "SELECT d.id, d.name, d.zone, d.request_code, d.status, d.reserved, d.registrant_name,
+            d.registrant_email, d.created_at, d.decided_at, d.decided_by,
             (SELECT COUNT(*) FROM records r WHERE r.domain_id = d.id) AS record_count,
-            (SELECT COUNT(*) FROM change_requests c WHERE c.domain_id = d.id AND c.status = \'pending\') AS change_count
-     FROM domains d' . $whereSql . "
-     ORDER BY (d.status <> 'pending') ASC, d.created_at DESC
-     LIMIT " . (int)$pager['per_page'] . ' OFFSET ' . (int)$pager['offset'],
-    $params
+            EXISTS(SELECT 1 FROM change_requests c WHERE c.domain_id = d.id AND c.status = 'pending') AS has_change
+     FROM domains d" . $where . " ORDER BY (d.status <> 'pending'), d.created_at DESC, d.id DESC
+     LIMIT " . (int)$pager['per_page'] . ' OFFSET ' . (int)$pager['offset'], $params
 );
-
-$currentUrl = 'domains.php?' . http_build_query([
-    'status' => $status,
-    'q'      => $q,
-    'zone'   => $zoneFilter,
-    'page'   => $pager['page'],
-]);
+$query = array_filter(['q' => $q, 'zone' => $zoneFilter], static fn(string $v): bool => $v !== '');
+$filters = ['status' => $status] + $query;
+$back = '/admin/domains.php?' . http_build_query($filters + ['page' => $pager['page']]);
 
 page_header('Domains');
 ?>
-<p>
-<?= number_format($total) ?> record<?= $total === 1 ? '' : 's' ?> match the current filter.
-Checked rows can be processed together at the bottom of the table.
-</p>
-
-<p class="small">
-<?php
-$filters = [];
-foreach (['all' => 'ALL'] as $key => $label) {
-    $filters[] = $status === $key
-        ? '<strong>' . h($label) . '</strong>'
-        : '<a href="?' . h(http_build_query(['status' => $key, 'q' => $q, 'zone' => $zoneFilter])) . '">' . h($label) . '</a>';
-}
-foreach ($statusOptions as $option) {
-    $label = status_text($option) . ' (' . (int)$counts[$option] . ')';
-    $filters[] = $status === $option
-        ? '<strong>' . h($label) . '</strong>'
-        : '<a href="?' . h(http_build_query(['status' => $option, 'q' => $q, 'zone' => $zoneFilter])) . '">' . h($label) . '</a>';
-}
-echo implode(' &middot; ', $filters);
-?>
-</p>
-
-<form method="get" action="domains.php">
-<label for="q">Search (name, applicant, e-mail, organization, request code)</label>
-<input type="text" id="q" name="q" value="<?= h($q ?: '') ?>" maxlength="120">
-<input type="hidden" name="status" value="<?= h($status) ?>">
-
-<?php if (count(zone_list()) > 1): ?>
-<label for="zone">Zone</label>
-<select id="zone" name="zone">
-  <option value="">all zones</option>
-  <?php foreach (zone_list() as $zoneOption): ?>
-  <option value="<?= h((string)$zoneOption['name']) ?>"<?= $zoneFilter === strtolower((string)$zoneOption['name']) ? ' selected' : '' ?>>
-    <?= h((string)$zoneOption['name']) ?>
-  </option>
-  <?php endforeach; ?>
-</select>
-<?php endif; ?>
-
-<input type="submit" value="Search">
-<?php if ($q !== '' || $zoneFilter !== ''): ?>
-<a href="domains.php?status=<?= h(urlencode($status)) ?>">reset</a>
-<?php endif; ?>
+<p class="adw-intro">Find a name, inspect its records, or select specific domains for a bulk decision.</p>
+<div class="adw-panel">
+<form class="adw-filter" method="get" action="domains.php">
+  <input type="hidden" name="status" value="<?= h($status) ?>">
+  <div class="adw-field adw-wide"><label for="q">Search domains</label>
+    <input type="search" id="q" name="q" value="<?= h($q) ?>" maxlength="120" placeholder="Name, applicant, organization or request code"></div>
+  <?php if (count($zones) > 1): ?>
+  <div class="adw-field"><label for="zone">Suffix</label><select id="zone" name="zone">
+    <option value="">All assigned suffixes</option>
+    <?php foreach ($zones as $name): ?><option value="<?= h($name) ?>"<?= $zoneFilter === $name ? ' selected' : '' ?>><?= h($name) ?></option><?php endforeach; ?>
+  </select></div>
+  <?php elseif ($zoneFilter !== ''): ?><input type="hidden" name="zone" value="<?= h($zoneFilter) ?>"><?php endif; ?>
+  <div class="adw-actions"><button class="adw-btn" type="submit">Search</button>
+    <?php if ($query !== [] || $status !== 'all'): ?><a href="domains.php">Clear filters</a><?php endif; ?></div>
 </form>
-
-<?= page_links($pager, ['status' => $status, 'q' => $q, 'zone' => $zoneFilter]) ?>
+</div>
+<?= adw_status_tabs($counts, $status, $query) ?>
+<section class="adw-panel" aria-labelledby="adw-domain-list">
+<div class="adw-heading"><h2 id="adw-domain-list">Domain directory</h2>
+  <span class="adw-note"><span>Matching domains</span>: <?= number_format((int)$pager['total']) ?></span></div>
 
 <?php if ($rows === []): ?>
-<p>No domain matches this filter.</p>
+<div class="adw-empty"><strong>No matching domains</strong><p>Try another search or clear the filters to return to the full directory.</p>
+  <?php if ($query !== [] || $status !== 'all'): ?><a href="domains.php">Clear filters</a><?php endif; ?></div>
 <?php else: ?>
 <form method="post" action="decision.php">
-<?= csrf_field() ?>
-<input type="hidden" name="back" value="/admin/<?= h($currentUrl) ?>">
+<?= csrf_field() ?><input type="hidden" name="back" value="<?= h($back) ?>">
+<table class="adw-table"><thead><tr>
+  <th scope="col" class="adw-select"><span class="adw-sr">Select</span></th>
+  <th scope="col">Domain</th><th scope="col">Status</th><th scope="col">Applicant</th>
+  <th scope="col">Records</th><th scope="col">Submitted</th><th scope="col">Decision</th>
+</tr></thead><tbody>
+<?php foreach ($rows as $row): $id = (int)$row['id']; ?>
+  <tr>
+    <td data-label="<?= adw_column('Select') ?>"><label class="adw-check"><input type="checkbox" name="ids[]" value="<?= $id ?>">
+      <span class="adw-sr"><?= h((is_zh() ? '选择 ' : 'Select ') . (string)$row['name']) ?></span></label></td>
+    <td data-label="<?= adw_column('Domain') ?>"><a href="edit.php?id=<?= $id ?>"><strong><?= h((string)$row['name']) ?></strong></a>
+      <span class="adw-meta"><code><?= h((string)$row['request_code']) ?></code> · #<?= $id ?></span>
+      <?php if (!empty($row['reserved'])): ?><span class="adw-status">Reserved</span><?php endif; ?></td>
+    <td data-label="<?= adw_column('Status') ?>"><?= adw_status_badge((string)$row['status']) ?></td>
+    <td data-label="<?= adw_column('Applicant') ?>"><span><?= h((string)$row['registrant_name']) ?></span>
+      <span class="adw-meta"><?= h((string)$row['registrant_email']) ?></span></td>
+    <td data-label="<?= adw_column('Records') ?>"><span><?= (int)$row['record_count'] ?></span>
+      <?php if ((int)$row['has_change'] === 1): ?><a class="adw-meta" href="changes.php?status=pending">Review changes</a><?php endif; ?></td>
+    <td data-label="<?= adw_column('Submitted') ?>"><?= h(format_date((string)$row['created_at'])) ?></td>
+    <td data-label="<?= adw_column('Decision') ?>"><span><?= empty($row['decided_at']) ? '—' : h(format_date((string)$row['decided_at'])) ?></span>
+      <?php if (!empty($row['decided_by'])): ?><span class="adw-meta"><?= h((string)$row['decided_by']) ?></span><?php endif; ?></td>
+  </tr>
+<?php endforeach; ?></tbody></table>
 
-<table>
-  <tr>
-    <th></th><th>ID</th><th>Domain</th><th>Status</th><th>Applicant</th><th>Records</th>
-    <th>Submitted</th><th>Decided</th><th></th>
-  </tr>
-  <?php foreach ($rows as $row): ?>
-  <tr>
-    <td><input type="checkbox" name="ids[]" value="<?= (int)$row['id'] ?>"></td>
-    <td><?= (int)$row['id'] ?></td>
-    <td><a href="edit.php?id=<?= (int)$row['id'] ?>"><?= h((string)$row['name']) ?></a>
-        <?php if (!empty($row['reserved'])): ?><span class="err">reserved</span><?php endif; ?><br>
-        <span class="small"><?= h((string)$row['request_code']) ?> &middot;
-        <?= h((string)$row['zone']) ?></span></td>
-    <td><?= h(status_text((string)$row['status'])) ?></td>
-    <td><?= h((string)$row['registrant_name']) ?><br>
-        <span class="small"><?= h((string)$row['registrant_email']) ?></span></td>
-    <td><?= (int)$row['record_count'] ?><?php if ((int)$row['change_count'] > 0): ?>
-        <br><span class="small"><a href="changes.php?status=pending">change pending</a></span>
-        <?php endif; ?></td>
-    <td><?= h(format_date((string)$row['created_at'])) ?></td>
-    <td><?= h(format_date((string)($row['decided_at'] ?? ''))) ?><br>
-        <span class="small"><?= h((string)($row['decided_by'] ?? '')) ?></span></td>
-    <td class="actions"><a href="edit.php?id=<?= (int)$row['id'] ?>">open</a></td>
-  </tr>
-  <?php endforeach; ?>
-</table>
-
-<h3>Apply to the checked rows</h3>
-<table>
-  <tr>
-    <th>Action</th>
-    <td>
-      <select name="action">
-        <option value="approve">Approve (set ACTIVE and publish)</option>
-        <option value="reject">Reject (set REJECTED)</option>
-        <option value="suspend">Suspend</option>
-        <option value="reactivate">Reactivate</option>
-        <option value="pending">Put back to PENDING</option>
-        <option value="delete">Delete (hide from the registry)</option>
-      </select>
-    </td>
-  </tr>
-  <tr>
-    <th>Note for the applicant</th>
-    <td>
-      <input type="text" name="public_note" maxlength="500" placeholder="optional, shown on the status page">
-      <p class="hint">When filled in, the note replaces the current note of every selected domain.
-      Approving, rejecting or suspending also sends the decision by e-mail.</p>
-    </td>
-  </tr>
-</table>
-<p><input type="submit" value="Apply action"></p>
+<details class="adw-bulk"><summary>Actions for selected domains</summary>
+  <p class="adw-note">Choose the rows above first. The same decision and note will apply to every selected domain.</p>
+  <div class="adw-fields">
+    <div class="adw-field"><label for="bulk-action">Action</label><select id="bulk-action" name="action" required>
+      <option value="" selected>Choose an action</option>
+      <option value="approve">Approve (set ACTIVE and publish)</option><option value="reject">Reject (set REJECTED)</option>
+      <option value="suspend">Suspend</option><option value="reactivate">Reactivate</option>
+      <option value="pending">Put back to PENDING</option><option value="delete">Delete (hide from the registry)</option>
+    </select></div>
+    <div class="adw-field adw-wide"><label for="public-note">Note for the applicant (optional)</label>
+      <input type="text" id="public-note" name="public_note" maxlength="500"></div>
+    <button class="adw-btn" type="submit">Apply action</button>
+  </div><p class="adw-note">A non-empty note replaces the current public note. Approval, rejection and suspension also trigger the existing notification flow.</p>
+</details>
 </form>
 <?php endif; ?>
-
-<?= page_links($pager, ['status' => $status, 'q' => $q, 'zone' => $zoneFilter]) ?>
-<?php
-page_footer();
+<?= adw_pager($pager, $filters) ?>
+</section>
+<?php page_footer(); ?>

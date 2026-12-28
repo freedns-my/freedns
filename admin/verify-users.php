@@ -14,6 +14,7 @@ declare(strict_types=1);
  */
 
 require dirname(__DIR__) . '/inc/bootstrap.php';
+require_once FD_ROOT . '/inc/admin-workspace.php';
 
 $admin = require_admin();
 require_owner('Unverified users');
@@ -46,6 +47,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $action = 'bulk';
     }
 
+    if ($action === 'all' && ($_POST['confirm_all'] ?? '') !== '1') {
+        flash('Confirm the full selection before verifying accounts.', 'error');
+        redirect('verify-users.php');
+    }
     if ($action === 'all') {
         $ids = array_map(
             static fn(array $row): int => (int)$row['id'],
@@ -86,112 +91,69 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $ready = function_exists('users_table_ready') && users_table_ready();
 
 $rows = [];
+$summary = ['n' => 0, 'pending' => 0, 'eligible' => 0];
+$where = " WHERE status = 'pending' OR (verify_token IS NOT NULL AND verify_token <> '')";
 if ($ready) {
-    $rows = db_all(
-        "SELECT id, username, email, status, language, created_at, created_ip, verify_sent_at
-           FROM users
-          WHERE status = 'pending' OR (verify_token IS NOT NULL AND verify_token <> '')
-          ORDER BY id ASC"
-    );
+    $summary = db_one("SELECT COUNT(*) AS n, SUM(status = 'pending') AS pending,
+                      SUM(status <> 'suspended') AS eligible FROM users" . $where) ?? $summary;
 }
-$total = count($rows);
-$countPending = 0;
-foreach ($rows as $row) {
-    if ((string)$row['status'] === 'pending') {
-        $countPending++;
-    }
+$pager = paginate((int)$summary['n'], 50, max(1, (int)($_GET['page'] ?? 1)));
+if ($ready && $pager['total'] > 0) {
+    $rows = db_all('SELECT id, username, email, status, created_at, verify_sent_at FROM users' . $where
+        . ' ORDER BY id ASC LIMIT ' . (int)$pager['per_page'] . ' OFFSET ' . (int)$pager['offset']);
 }
 
 page_header($L('Unverified users', '未验证邮箱的用户'));
 ?>
-<h1><?= h($L('Unverified users', '未验证邮箱的用户')) ?></h1>
-
-<p class="small">
-  <?= h($L(
-      'These accounts exist but their e-mail address was never confirmed, so they cannot sign in. '
-      . 'Marking one confirms the address for it: the account becomes active and the pending token is dropped.',
-      '这些账号已注册但邮箱未验证，因此无法登录。标记后即视为邮箱已验证：账号变为 active，待用验证令牌被清除。'
-  )) ?>
-</p>
-
+<p class="adw-intro">Review unconfirmed e-mail addresses. Confirmation activates an eligible account and clears its verification token. Suspended accounts are not changed.</p>
 <?= error_list($errors) ?>
-
 <?php if (!$ready): ?>
-
 <div class="msg error"><?= h($L('The users table is missing. Import upgrade-users.sql first.', '用户表不存在，请先导入 upgrade-users.sql。')) ?></div>
-
 <?php else: ?>
-
-<div class="msg info">
-  <p>
-    <?= h($L(
-        $total . ' unverified account(s), ' . $countPending . ' of them still pending.',
-        '共 ' . $total . ' 个未验证账号，其中 ' . $countPending . ' 个处于 pending。'
-    )) ?>
-  </p>
-  <?php if ($total > 0): ?>
-  <form class="inline" method="post" action="<?= h(url('admin/verify-users.php')) ?>"
-        onsubmit="return confirm(<?= h(json_encode($L('Mark ALL unverified accounts as confirmed?', '确定要把全部未验证账号标记为已验证吗？'), JSON_UNESCAPED_UNICODE)) ?>);">
-    <?= csrf_field() ?>
-    <input type="hidden" name="action" value="all">
-    <input type="submit" value="<?= h($L('Mark all as confirmed', '全部标记为已验证')) ?>">
-  </form>
-  <?php endif; ?>
-</div>
-
+<section class="adw-panel" aria-labelledby="adw-verification">
+<div class="adw-heading"><h2 id="adw-verification">Verification queue</h2>
+  <span class="adw-note"><span>Unconfirmed addresses</span>: <?= number_format((int)$summary['n']) ?> · <span>Pending accounts</span>: <?= number_format((int)$summary['pending']) ?></span></div>
 <?php if ($rows === []): ?>
-
-<p><?= h($L('Nothing to do: every account has a confirmed address.', '没有待处理的账号：所有账号的邮箱都已验证。')) ?></p>
-
+<div class="adw-empty">All account addresses are confirmed.</div>
 <?php else: ?>
-
-<form method="post" action="<?= h(url('admin/verify-users.php')) ?>">
-<?= csrf_field() ?>
-<input type="hidden" name="action" value="bulk">
-
-<table>
+<form id="adw-verify-one" method="post" action="verify-users.php"><?= csrf_field() ?><input type="hidden" name="action" value="one"></form>
+<form id="adw-verify-selected" method="post" action="verify-users.php">
+  <?= csrf_field() ?><input type="hidden" name="action" value="bulk">
+  <table class="adw-table"><thead><tr>
+    <th class="adw-select" scope="col"><span class="adw-sr">Select</span></th><th scope="col">Account</th>
+    <th scope="col">Status</th><th scope="col">Registered</th><th scope="col">Mail sent</th><th scope="col">Action</th>
+  </tr></thead><tbody>
+  <?php foreach ($rows as $row): $id = (int)$row['id']; $eligible = (string)$row['status'] !== 'suspended'; ?>
   <tr>
-    <th style="width:2.5em">
-      <input type="checkbox" title="<?= h($L('select all', '全选')) ?>"
-             onclick="var box=this;document.querySelectorAll('input[name=&quot;ids[]&quot;]').forEach(function(c){c.checked=box.checked;});">
-    </th>
-    <th>#</th>
-    <th><?= h($L('User name', '用户名')) ?></th>
-    <th><?= h($L('E-mail', '邮箱')) ?></th>
-    <th><?= h($L('Status', '状态')) ?></th>
-    <th><?= h($L('Registered', '注册时间')) ?></th>
-    <th><?= h($L('Mail sent', '发信时间')) ?></th>
-    <th class="actions"></th>
+    <td data-label="<?= adw_column('Select') ?>"><?php if ($eligible): ?><label class="adw-check">
+      <input type="checkbox" name="ids[]" value="<?= $id ?>"><span class="adw-sr"><?= h(($zh ? '选择 ' : 'Select ') . (string)$row['username']) ?></span>
+      </label><?php else: ?>—<?php endif; ?></td>
+    <td data-label="<?= adw_column('Account') ?>"><a href="users.php?edit=<?= $id ?>"><?= h((string)$row['username']) ?></a>
+      <span class="adw-meta">#<?= $id ?> · <?= h((string)$row['email']) ?></span></td>
+    <td data-label="<?= adw_column('Status') ?>"><?= adw_status_badge((string)$row['status']) ?></td>
+    <td data-label="<?= adw_column('Registered') ?>"><?= h((string)$row['created_at']) ?></td>
+    <td data-label="<?= adw_column('Mail sent') ?>"><?= h((string)($row['verify_sent_at'] ?? '—')) ?></td>
+    <td data-label="<?= adw_column('Action') ?>"><?php if ($eligible): ?><button form="adw-verify-one" type="submit" class="adw-btn" name="id" value="<?= $id ?>">Confirm address</button>
+      <?php else: ?><span class="adw-note">Not eligible</span><?php endif; ?></td>
   </tr>
-  <?php foreach ($rows as $row): ?>
-  <tr>
-    <td><input type="checkbox" name="ids[]" value="<?= (int)$row['id'] ?>"></td>
-    <td><?= (int)$row['id'] ?></td>
-    <td><code><?= h((string)$row['username']) ?></code></td>
-    <td class="small"><?= h((string)$row['email']) ?></td>
-    <td><?= (string)$row['status'] === 'pending'
-        ? '<span class="err">' . h($L('pending', '待验证')) . '</span>'
-        : h((string)$row['status']) ?></td>
-    <td class="small"><?= h((string)($row['created_at'] ?? '')) ?></td>
-    <td class="small"><?= h((string)($row['verify_sent_at'] ?? '-')) ?></td>
-    <td class="actions">
-      <a href="<?= h(url('admin/verify-users.php?one=' . (int)$row['id'])) ?>"><?= h($L('Mark confirmed', '标记为已验证')) ?></a>
-    </td>
-  </tr>
-  <?php endforeach; ?>
-</table>
-
-<p><input type="submit" value="<?= h($L('Mark the selected accounts as confirmed', '把选中的账号标记为已验证')) ?>"></p>
+  <?php endforeach; ?></tbody></table>
+  <?php if (count(array_filter($rows, static fn(array $r): bool => $r['status'] !== 'suspended')) > 0): ?>
+  <details class="adw-bulk"><summary>Verify selected accounts</summary>
+    <p class="adw-note">Only checked accounts on this page will be confirmed.</p>
+    <button class="adw-btn" type="submit">Confirm selected addresses</button>
+  </details><?php endif; ?>
 </form>
-
-<p class="small"><?= h($L(
-    'Suspended accounts are skipped on purpose: their status is a decision of the operator, not an unfinished registration.',
-    '已封禁的账号会被跳过：那是管理员做出的处理决定，不属于“注册未完成”。'
-)) ?></p>
-
 <?php endif; ?>
-<?php endif; ?>
-
-<p><a href="<?= h(url('admin/users.php')) ?>"><?= h($L('Back to user accounts', '返回用户管理')) ?></a></p>
-<?php
-page_footer();
+<?= adw_pager($pager, []) ?>
+</section>
+<?php if ((int)$summary['eligible'] > 0): ?>
+<details class="adw-panel"><summary>Verify all eligible accounts</summary>
+  <form class="adw-bulk" method="post" action="verify-users.php">
+    <?= csrf_field() ?><input type="hidden" name="action" value="all">
+    <p><label><input type="checkbox" name="confirm_all" value="1" required>
+      Confirm addresses for all eligible accounts, including those on other pages.</label></p>
+    <button type="submit" class="adw-btn">Confirm all eligible addresses</button>
+  </form>
+</details>
+<?php endif; endif; ?>
+<?php page_footer(); ?>

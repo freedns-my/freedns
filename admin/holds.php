@@ -15,6 +15,7 @@ declare(strict_types=1);
  */
 
 require dirname(__DIR__) . '/inc/bootstrap.php';
+require_once FD_ROOT . '/inc/admin-workspace.php';
 
 $admin = require_admin();
 require_owner('Holding page and codes');
@@ -138,13 +139,13 @@ when the site is healthy again.</div>
 (the <a href="<?= h(url('selftest.php')) ?>">self test</a> can apply it for you).</div>
 <?php else: ?>
 
-<h2>Look up a code</h2>
-<form method="get" action="holds.php">
-<label for="code">Reference code (as mailed in)</label>
-<input type="text" id="code" name="code" maxlength="32" value="<?= h($code) ?>" placeholder="HOLD-XXXX-XXXX">
-<p><input type="submit" value="Look it up">
-<a href="holds.php">all records</a></p>
-</form>
+<section class="adw-panel"><h2>Look up a code</h2>
+<form class="adw-filter" method="get" action="holds.php">
+<div class="adw-field"><label for="code">Reference code (as mailed in)</label>
+<input type="text" id="code" name="code" maxlength="32" value="<?= h($code) ?>" placeholder="HOLD-XXXX-XXXX"></div>
+<div class="adw-actions"><button type="submit" class="adw-btn">Look it up</button>
+<a href="holds.php">all records</a></div>
+</form></section>
 
 <?php if ($code !== '' && $single === null): ?>
 <div class="msg error">No record with the code <code><?= h($code) ?></code>. It may have been cleaned up; the
@@ -177,18 +178,13 @@ list below holds the latest 100 visits.</div>
 <p>
   <input type="submit" name="action" value="done">
   <input type="submit" name="action" value="open">
-  <span class="hint">"done" closes it, "open" puts it back in the queue.</span>
+  <span class="hint">Closing marks this visit as resolved. Reopening sends it back to the queue.</span>
 </p>
 </form>
 <?php endif; ?>
 
-<h2>Recent visits (<?= count($rows) ?>)</h2>
-<p class="small">
-<a href="holds.php?status=all">all (<?= array_sum($counts) ?>)</a> &middot;
-<a href="holds.php?status=open">open (<?= (int)$counts['open'] ?>)</a> &middot;
-<a href="holds.php?status=seen">seen (<?= (int)$counts['seen'] ?>)</a> &middot;
-<a href="holds.php?status=done">done (<?= (int)$counts['done'] ?>)</a>
-</p>
+<section class="adw-panel"><h2>Recent visits</h2>
+<?= adw_status_tabs(['all' => array_sum($counts)] + $counts, $status) ?>
 <?php if ($rows === []): ?>
 <p>Nothing recorded yet.</p>
 <?php else: ?>
@@ -209,7 +205,8 @@ list below holds the latest 100 visits.</div>
 </table>
 <?php endif; ?>
 
-<h2>Settings</h2>
+</section>
+<details class="adw-panel adw-settings"><summary>Holding page settings</summary>
 <form method="post" action="holds.php">
 <?= csrf_field() ?>
 <input type="hidden" name="action" value="save">
@@ -230,6 +227,8 @@ list below holds the latest 100 visits.</div>
 <p><input type="submit" value="Save"></p>
 </form>
 
+</details>
+<details class="adw-panel"><summary>Visit log maintenance</summary>
 <form method="post" action="holds.php">
   <?= csrf_field() ?>
   <input type="hidden" name="action" value="test">
@@ -241,7 +240,7 @@ list below holds the latest 100 visits.</div>
   <label for="days">Remove records older than (days)</label>
   <input type="text" id="days" name="days" maxlength="3" value="7">
   <input type="submit" value="Clean up">
-</form>
+</form></details>
 <?php endif; ?>
 <?php
 page_footer();

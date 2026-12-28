@@ -82,19 +82,20 @@ Line breaks are kept, so write one entry per line, for example:<br>
 <?= csrf_field() ?>
 <input type="hidden" name="action" value="save">
 <?php foreach ($fields as $key => $label): ?>
-<h2><?= h($label) ?></h2>
-<label for="<?= h($key) ?>">English</label>
+<section class="adw-panel adw-settings"><h2><?= h($label) ?></h2>
+<div class="adw-cardgrid"><div><label for="<?= h($key) ?>">English</label>
 <textarea id="<?= h($key) ?>" name="<?= h($key) ?>" rows="6"><?= h((string)setting($key, '')) ?></textarea>
-<label for="<?= h($key) ?>_zh">Chinese</label>
+</div><div><label for="<?= h($key) ?>_zh">Chinese</label>
 <textarea id="<?= h($key) ?>_zh" name="<?= h($key) ?>_zh" rows="6"><?= h((string)setting($key . '_zh', '')) ?></textarea>
+</div></div></section>
 <?php endforeach; ?>
-<p><input type="submit" value="Save"></p>
+<p><button type="submit" class="adw-btn">Save</button></p>
 </form>
 
-<h2>Preview</h2>
+<section class="adw-panel"><h2>Preview</h2>
 <p class="hint">What the donation and expense boxes look like as they are now.</p>
-<pre style="white-space:pre-wrap;border:1px solid #ccc;padding:.6em"><?= h(setting_lang('finance_donations')) ?>
+<pre class="adw-code"><?= h(setting_lang('finance_donations')) ?>
 
-<?= h(setting_lang('finance_expenses')) ?></pre>
+<?= h(setting_lang('finance_expenses')) ?></pre></section>
 <?php
 page_footer();
