@@ -25,9 +25,10 @@ try {
 }
 
 /** Both directions bind the grant to the current holder: it must not follow a transferred name. */
-$sharesFrom = " FROM domain_access a JOIN domains d ON d.id=a.domain_id AND LOWER(a.invited_by)=LOWER(d.registrant_email)
+$sharesFrom = " FROM domain_access a JOIN domains d ON d.id=a.domain_id AND BINARY LOWER(a.invited_by)=BINARY LOWER(d.registrant_email)
                 AND d.status NOT IN ('rejected','deleted') ";
-$owner = strtolower((string)$user['email']);
+$holderScope = member_holder_scope();
+$holderArgs = member_holder_args($user);
 $uid = (int)$user['id'];
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ready) {
     csrf_verify();
@@ -41,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ready) {
             $email = strtolower(trim(post_scalar($_POST['email'] ?? '')));
             if (!valid_email_addr($email)) { return ['error' => t('val.email_invalid')]; }
             if ($email === strtolower((string)$user['email'])) { return ['error' => t('share.self')]; }
-            $guest = db_one('SELECT * FROM users WHERE LOWER(email)=? LIMIT 1', [$email]);
+            $guest = db_one('SELECT * FROM users WHERE email = CONVERT(? USING utf8mb4) COLLATE utf8mb4_unicode_ci AND BINARY LOWER(email) = BINARY ? LIMIT 1', [$email,$email]);
             if ($guest === null) { return ['error' => t('share.no_account', $email)]; }
             $existing = db_one('SELECT id,invited_by FROM domain_access WHERE domain_id=? AND user_id=? FOR UPDATE',
                 [(int)$domain['id'], (int)$guest['id']]);
@@ -60,7 +61,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ready) {
                 'name' => (string)$domain['name']];
         }
         if ($action === 'revoke') {
-            $affected = db_query('DELETE FROM domain_access WHERE id=? AND domain_id=? AND LOWER(invited_by)=?',
+            $affected = db_query('DELETE FROM domain_access WHERE id=? AND domain_id=? AND BINARY LOWER(invited_by)=BINARY ?',
                 [(int)post_scalar($_POST['access_id'] ?? ''), (int)$domain['id'], strtolower((string)$user['email'])])->rowCount();
             if ($affected !== 1) { return ['error' => t('share.not_mine')]; }
             log_action('share_removed', 'domain', (int)$domain['id'], 'Read-only access revoked');
@@ -96,14 +97,14 @@ $mine = $granted = [];
 $mPage = $gPage = $mPages = $gPages = 1;
 if ($ready) {
     $mPages = max(1, (int)ceil((int)db_value('SELECT COUNT(*)' . $sharesFrom . 'WHERE a.user_id=?', [$uid], 0) / 25));
-    $gPages = max(1, (int)ceil((int)db_value('SELECT COUNT(*)' . $sharesFrom . 'WHERE LOWER(d.registrant_email)=?', [$owner], 0) / 25));
+    $gPages = max(1, (int)ceil((int)db_value('SELECT COUNT(*)' . $sharesFrom . 'WHERE ' . $holderScope, $holderArgs, 0) / 25));
     $mPage = min($mPages, max(1, (int)post_scalar($_GET['received_page'] ?? '')));
     $gPage = min($gPages, max(1, (int)post_scalar($_GET['granted_page'] ?? '')));
     $mine = db_all('SELECT d.id,d.name,d.zone,d.status,a.invited_by,a.created_at AS shared_at' . $sharesFrom
         . 'WHERE a.user_id=? ORDER BY d.name,d.id LIMIT 25 OFFSET ' . (($mPage - 1) * 25), [$uid]);
     $granted = db_all('SELECT a.id,a.domain_id,a.created_at,d.name,u.username,u.email AS account_email' . $sharesFrom
-        . 'LEFT JOIN users u ON u.id=a.user_id WHERE LOWER(d.registrant_email)=? ORDER BY d.name,a.id LIMIT 25 OFFSET '
-        . (($gPage - 1) * 25), [$owner]);
+        . 'LEFT JOIN users u ON u.id=a.user_id WHERE ' . $holderScope . ' ORDER BY d.name,a.id LIMIT 25 OFFSET '
+        . (($gPage - 1) * 25), $holderArgs);
     if ($lookId > 0) {
         $look = db_one('SELECT d.id,d.name' . $sharesFrom . 'WHERE a.user_id=? AND d.id=?', [$uid, $lookId]);
         // Repeat authorization in the same query that reads records, including concurrent revocation.
@@ -117,8 +118,8 @@ $shareLink = static function (int $mp, int $gp, int $look, string $anchor): stri
     $args = array_filter(['received_page' => $mp > 1 ? $mp : 0, 'granted_page' => $gp > 1 ? $gp : 0, 'look' => $look]);
     return url('account/shared.php' . ($args ? '?' . http_build_query($args) : '') . '#' . $anchor);
 };
-$canShare = $ready ? db_all("SELECT id, name FROM domains WHERE LOWER(registrant_email) = ? AND status NOT IN ('rejected','deleted') ORDER BY name, id",
-    [strtolower((string)$user['email'])]) : [];
+$canShare = $ready ? db_all("SELECT id, name FROM domains WHERE " . member_holder_scope(false) . " AND status NOT IN ('rejected','deleted') ORDER BY name, id",
+    member_holder_args($user)) : [];
 page_header(t('share.heading'));
 ?>
 <div class="fd-workspace">

@@ -54,7 +54,7 @@ $zones = [];
 $permissions = [];
 if ($ready) {
     $candidates = db_all("SELECT id, name, zone, nameservers, delegated FROM domains
-        WHERE LOWER(registrant_email) = ? AND status = 'active' ORDER BY zone, name, id", [strtolower((string)$user['email'])]);
+        WHERE " . member_holder_scope(false) . " AND status = 'active' ORDER BY zone, name, id", member_holder_args($user));
     foreach ($candidates as $candidate) {
         $zoneName = (string)$candidate['zone'];
         if (!array_key_exists($zoneName, $permissions)) {

@@ -31,7 +31,7 @@ if ($fdIsVc && !$preview) {
     $list = member_portfolio($user, member_portfolio_filter([]), 5);
     $events = member_dashboard_activity($user);
     $queued = (int)db_value("SELECT COUNT(*) FROM change_requests c JOIN domains d ON d.id = c.domain_id
-        WHERE LOWER(d.registrant_email) = ? AND c.status = 'pending'", [strtolower((string)$user['email'])], 0);
+        WHERE " . member_holder_scope() . " AND c.status = 'pending'", member_holder_args($user), 0);
     $merchant = user_is_merchant($user);
     $legacy = user_policy_permanent($user);
     $quota = quota_for_email((string)$user['email']);

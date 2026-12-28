@@ -3,9 +3,9 @@ declare(strict_types=1);
 
 /** Export only the current holder's public record fields and private request references. */
 require dirname(__DIR__) . '/inc/bootstrap.php';
+require_once FD_INC . '/member-workspace.php';
 fd_start_session();
 $user = require_user();
-$current = strtolower((string)$user['email']);
 $format = post_scalar($_GET['format'] ?? '');
 $json = $format === 'json';
 // Keep the existing CSV contract for existing scripts/bookmarks. The workspace links the spreadsheet variant.
@@ -27,8 +27,8 @@ try {
     // One statement, one consistent ownership/record snapshot, no per-domain query or all-record array.
     $stmt = db_query("SELECT d.name AS domain,d.zone,d.status,d.request_code,
         r.id AS record_id,r.sub,r.type,r.value,r.ttl FROM domains d LEFT JOIN records r ON r.domain_id=d.id
-        WHERE LOWER(d.registrant_email)=? ORDER BY FIELD(d.status,'active','pending','suspended','rejected','deleted'),
-        d.name,d.id,r.sub,r.type,r.position,r.id", [$current]);
+        WHERE " . member_holder_scope() . " ORDER BY FIELD(d.status,'active','pending','suspended','rejected','deleted'),
+        d.name,d.id,r.sub,r.type,r.position,r.id", member_holder_args($user));
     if ($json) { fwrite($out, '['); }
     else { fwrite($out, "\xEF\xBB\xBF"); fputcsv($out,$keys,',','"',''); }
     $first = true;

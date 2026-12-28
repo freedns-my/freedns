@@ -126,8 +126,8 @@ $ticketTable = transfer_table_ready();
 $ticketFilter = $ticketTable ? "AND NOT EXISTS (SELECT 1 FROM transfer_requests tr WHERE tr.domain_id = d.id AND tr.status IN ('open','approved'))" : '';
 $ownedDomains = db_all("SELECT d.id, d.name, d.zone, d.status, d.created_at, d.decided_at,
     EXISTS(SELECT 1 FROM change_requests c WHERE c.domain_id=d.id AND c.status='pending') AS pending_change
-    FROM domains d WHERE LOWER(d.registrant_email)=? AND d.status='active' " . $ticketFilter . " ORDER BY d.name, d.id",
-    [strtolower((string)$user['email'])]);
+    FROM domains d WHERE " . member_holder_scope() . " AND d.status='active' " . $ticketFilter . " ORDER BY d.name, d.id",
+    member_holder_args($user));
 $transferable = [];
 $pushable = [];
 $suffixes = [];

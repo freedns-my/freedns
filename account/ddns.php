@@ -57,8 +57,8 @@ if ($ready && $current === null) {
     // The listing needs only the existence of a credential, never the token itself.
     foreach (db_all("SELECT id,name,zone,status,delegated,ddns_updated_at,
         (COALESCE(ddns_token, '') <> '') AS has_token FROM domains
-        WHERE LOWER(registrant_email) = ? AND (status = 'active' OR COALESCE(ddns_token,'') <> '') ORDER BY name,id",
-        [strtolower((string)$user['email'])]) as $row) {
+        WHERE " . member_holder_scope(false) . " AND (status = 'active' OR COALESCE(ddns_token,'') <> '') ORDER BY name,id",
+        member_holder_args($user)) as $row) {
         if ($allowed($row) || (int)$row['has_token'] === 1) { $names[] = $row; } else { $otherCount++; }
     }
 }

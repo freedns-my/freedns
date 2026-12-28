@@ -8,6 +8,19 @@ function member_workspace_assets(): void
     $GLOBALS['FD_EXTRA_CSS'][] = 'assets/member-workspace.css';
 }
 
+/** First use the holder index, then enforce the same exact case-folded identity as detail screens. */
+function member_holder_scope(bool $aliased = true): string
+{
+    $column = $aliased ? 'd.registrant_email' : 'registrant_email';
+    return $column . ' = CONVERT(? USING utf8mb4) COLLATE utf8mb4_unicode_ci AND BINARY LOWER(' . $column . ') = BINARY ?';
+}
+
+function member_holder_args(array $user): array
+{
+    $email = strtolower((string)$user['email']);
+    return [$email, $email];
+}
+
 /** Normalize requests once and never use an untrusted return URL after a POST. */
 function member_portfolio_filter(array $query): array
 {
@@ -39,9 +52,8 @@ function member_portfolio_link(array $filter, ?int $page = null): string
 function member_portfolio(array $user, array $filter, int $pageSize = 20): array
 {
     $pageSize = max(1, min(100, $pageSize));
-    $owner = strtolower((string)$user['email']);
-    $scope = 'LOWER(d.registrant_email) = ?';
-    $args = [$owner];
+    $scope = member_holder_scope();
+    $args = member_holder_args($user);
 
     $groups = db_all('SELECT d.status, COUNT(*) AS n FROM domains d WHERE ' . $scope . ' GROUP BY d.status', $args);
     $counts = [];
@@ -106,13 +118,14 @@ function member_expiry_text(array $domain): string
 /** The newest six account events do not require sorting the holder's entire portfolio in PHP. */
 function member_dashboard_activity(array $user): array
 {
-    $owner = strtolower((string)$user['email']);
+    $scope = member_holder_scope();
+    $args = member_holder_args($user);
     $registrations = db_all("SELECT d.name, d.created_at AS happened, d.status
-        FROM domains d WHERE LOWER(d.registrant_email) = ? ORDER BY d.created_at DESC, d.id DESC LIMIT 6", [$owner]);
+        FROM domains d WHERE " . $scope . " ORDER BY d.created_at DESC, d.id DESC LIMIT 6", $args);
     $changes = db_all("SELECT d.name, c.submitted_at AS happened
         FROM change_requests c JOIN domains d ON d.id = c.domain_id
-        WHERE LOWER(d.registrant_email) = ? AND c.status = 'pending'
-        ORDER BY c.submitted_at DESC, c.id DESC LIMIT 6", [$owner]);
+        WHERE " . $scope . " AND c.status = 'pending'
+        ORDER BY c.submitted_at DESC, c.id DESC LIMIT 6", $args);
     $events = [];
     if (!empty($user['last_login_at'])) {
         $events[] = ['label' => t('member.signed_in'), 'when' => (string)$user['last_login_at'], 'status' => ''];
