@@ -556,7 +556,7 @@ function user_mail_request_allowed(string $purpose): bool
         'SELECT COUNT(*) FROM login_attempts WHERE username = ? AND created_at > ?',
         [$key, login_window_cutoff()], 0
     );
-    if ($count >= 5) {
+    if ($count >= 5 || portal_throttled($key)) {
         return false;
     }
     record_portal_attempt($key, true);
@@ -760,8 +760,8 @@ function user_email_change(int $userId, string $newEmail): array
     try {
         $hasChanges = function_exists('password_change_table_ready') && password_change_table_ready();
         // Resolve optional upgrades with one metadata query, instead of two trips per target.
-        $tables = array_values(array_unique(array_column($targets, 0)));
-        $columns = array_values(array_unique(array_column($targets, 1)));
+        $tables = array_values(array_unique(array_merge(array_column($targets, 0), ['domain_access'])));
+        $columns = array_values(array_unique(array_merge(array_column($targets, 1), ['invited_by', 'domain_id'])));
         $markers = static fn(array $items): string => implode(',', array_fill(0, count($items), '?'));
         $present = [];
         foreach (db_all('SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.columns
@@ -782,6 +782,19 @@ function user_email_change(int $userId, string $newEmail): array
         }
         if ($hasChanges) {
             db_query('DELETE FROM password_changes WHERE user_id = ?', [$userId]);
+        }
+        if (isset($present['domain_access']['invited_by'], $present['domain_access']['domain_id'],
+            $present['domains']['registrant_email'])) {
+            // Only the current holder's invitations travel with their identity. A historical
+            // invitation already bearing the new address must not become current by coincidence.
+            db_query('DELETE a FROM domain_access a JOIN domains d ON d.id = a.domain_id
+                WHERE d.registrant_email = ? AND a.invited_by = ?', [$oldEmail, $newEmail]);
+            $updated = db_query('UPDATE domain_access a JOIN domains d ON d.id = a.domain_id
+                SET a.invited_by = ? WHERE d.registrant_email = ? AND a.invited_by = ?',
+                [$newEmail, $oldEmail, $oldEmail]);
+            if ($updated->rowCount() > 0) {
+                $moved['domain_access.invited_by'] = $updated->rowCount();
+            }
         }
         foreach ($targets as [$table, $column]) {
             if (!isset($present[$table][$column])) {

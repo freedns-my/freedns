@@ -4,7 +4,8 @@ declare(strict_types=1);
 /**
  * Account-state integration checks for a disposable MariaDB. No production config or mail transport is read.
  * Import schema.sql, upgrade-invites.sql, upgrade-password-change.sql, upgrade-totp.sql and
- * upgrade-totp-recovery.sql first. Use a NEW local DB matching
+ * upgrade-totp-recovery.sql first; include upgrade-sharing.sql to also exercise holder e-mail changes.
+ * Use a NEW local DB matching
  * fd_test_* or fd_astra_*; see CONTRIBUTING.md. This script refuses a database with accounts/invites.
  */
 if (PHP_SAPI !== 'cli') {
@@ -55,7 +56,7 @@ function send_mail(string $to, string $subject, string $text): bool
 {
     expect_test(str_ends_with($to, '@example.invalid'), 'Refusing a non-test e-mail address');
     $GLOBALS['test_messages'][] = ['to' => $to, 'text' => $text];
-    return true;
+    return $GLOBALS['test_mail_ok'] ?? true;
 }
 
 expect_test((string)db_value('SELECT DATABASE()') === $name, 'Wrong database');
@@ -136,7 +137,25 @@ $owner = user_by_login('ExampleUser');
 expect_test(password_change_request($owner, 'New reset password 238', 'Unused proposal 88', 'Unused proposal 88')['ok'], 'New mail confirmation available');
 $prior = last_change_token();
 expect_test(user_reset_send_now($owner), 'Prepared reset before address update');
+$withSharing = db_one("SHOW TABLES LIKE 'domain_access'") !== null;
+if ($withSharing) {
+    // Three grants: one follows its holder, one is already historical, and one is on another holder's name.
+    foreach ([['current', $owner['email']], ['historical', $owner['email']], ['other', 'holder@example.invalid']] as [$label, $email]) {
+        db_query("INSERT INTO domains (name, label, zone, request_code, registrant_name, registrant_email, created_at, updated_at)
+            VALUES (?, ?, 'example.invalid', ?, 'Test holder', ?, NOW(), NOW())", [$label . '.example.invalid', $label, $label, $email]);
+        $domain = (int)db()->lastInsertId();
+        db_query('INSERT INTO domain_access (domain_id, user_id, invited_by, created_at) VALUES (?, ?, ?, NOW())',
+            [$domain, $id, $label === 'historical' ? 'changed@example.invalid' : $owner['email']]);
+    }
+}
 expect_test(user_email_change($id, 'changed@example.invalid')['ok'], 'Address change saves with optional historical tables absent');
+if ($withSharing) {
+    $get = static fn(string $label): ?array => db_one('SELECT a.invited_by FROM domain_access a JOIN domains d
+        ON d.id = a.domain_id WHERE d.label = ?', [$label]);
+    expect_test($get('current')['invited_by'] === 'changed@example.invalid', 'Holder-issued share persists across this holder’s address change');
+    expect_test($get('historical') === null, 'A historical grant does not become current just because an address was reused');
+    expect_test($get('other')['invited_by'] === $owner['email'], 'Another holder’s name and grant provenance are untouched');
+}
 $owner = user_by_login('ExampleUser');
 expect_test($owner['email'] === 'changed@example.invalid' && $owner['reset_token'] === null
     && $owner['verify_token'] !== null && password_change_lookup($prior) === null, 'New mailbox requires proof and prior-mail credentials are retired');
@@ -171,5 +190,20 @@ db_query("UPDATE users SET has_password = 0 WHERE id = ?", [$id]);
 $without = user_by_login('ExampleUser');
 expect_test(password_set_direct($without, 'First local password 38', 'First local password 38')['ok'], 'First local password set');
 expect_test(!password_set_direct($without, 'Duplicate password 38', 'Duplicate password 38')['ok'], 'A stale first-password form cannot replace an existing password');
+
+$owner = user_by_login('ExampleUser');
+$GLOBALS['test_mail_ok'] = false;
+$notSent = password_change_request($owner, 'First local password 38', 'Undelivered proposal 42', 'Undelivered proposal 42');
+expect_test(!$notSent['ok'] && $notSent['error'] === 'mail' && (int)db_value('SELECT COUNT(*) FROM password_changes WHERE user_id = ?', [$id]) === 0,
+    'A delivery failure does not leave a usable password-change link');
+expect_test(password_verify('First local password 38', (string)db_value('SELECT password_hash FROM users WHERE id = ?', [$id])),
+    'An undelivered password change leaves the existing credential alone');
+$GLOBALS['test_mail_ok'] = true;
+expect_test(user_verify_send($owner) && user_reset_send_now($owner), 'Operator prepared links for the fixture before suspension');
+$fresh = user_by_login('ExampleUser');
+db_query("UPDATE users SET status = 'suspended' WHERE id = ?", [$id]);
+expect_test(!user_verify($id, $fresh['verify_token']) && user_by_reset_token($id, $fresh['reset_token']) === null,
+    'Pending mail actions honor a later suspension');
+expect_test((string)db_value('SELECT status FROM users WHERE id = ?', [$id]) === 'suspended', 'Mail actions did not reactivate a suspended account');
 
 echo "account-access: $checks assertions passed (local MariaDB, in-memory mail only)\n";

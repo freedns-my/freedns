@@ -150,7 +150,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // the mailbox must never break registration
             }
         } else {
-            $errors[] = t((string)$result['error']);
+            $key = (string)$result['error'];
+            $errors[] = $key === 'val.register_daily_full' ? t($key, user_register_daily_limit()) : t($key);
         }
     }
 }

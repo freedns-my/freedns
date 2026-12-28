@@ -95,7 +95,7 @@ if ($fdPreview) {
   <h2><?= h(t('authflow.connections')) ?></h2>
   <dl class="af-overview">
     <?php foreach (['GitHub' => ['github_id','github_login'], 'NodeLoc' => ['nodeloc_id','nodeloc_email']] as $provider => [$idField,$labelField]): ?>
-    <div><dt><?= h($provider) ?></dt><dd><?= !empty($user[$idField]) ? h((string)($user[$labelField] ?: t('authflow.linked'))) : h(t('authflow.not_linked')) ?></dd></div>
+    <div><dt><?= h($provider) ?></dt><dd><?= !empty($user[$idField]) ? h((string)(($user[$labelField] ?? '') ?: t('authflow.linked'))) : h(t('authflow.not_linked')) ?></dd></div>
     <?php endforeach; ?>
   </dl>
   <?php auth_flow_links([[url('account/connections.php'), t('authflow.connections')]]); ?>
