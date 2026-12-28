@@ -202,6 +202,13 @@ function cf_request(string $method, string $path, ?array $body = null, string $t
     return ['ok' => true, 'status' => $status, 'data' => $data, 'error' => ''];
 }
 
+/** A lost/invalid reply to a mutation is not evidence that the write was refused. */
+function cf_write_outcome_unknown(array $response): bool
+{
+    $status = (int)($response['status'] ?? 0);
+    return $status === 408 || $status >= 500 || !array_key_exists('success', (array)($response['data'] ?? []));
+}
+
 /** Checks a token and returns the zones it may see: id, name, status. */
 function cf_list_zones(string $token = ''): array
 {
@@ -533,6 +540,7 @@ function cf_sync_domain(int $domainId, string $name, string $zoneName, array $re
                 );
                 $log[] = 'PATCH ' . $record['fqdn'] . ' ' . $record['type'] . ': ' . ($response['ok'] ? 'ok' : $response['error']);
                 if (!$response['ok']) {
+                    $result['uncertain'] = cf_write_outcome_unknown($response);
                     return $rollback('Updating ' . $record['fqdn'] . ' (' . $record['type'] . ') failed: ' . $response['error']);
                 }
                 $updated[] = [
@@ -603,11 +611,13 @@ function cf_sync_domain(int $domainId, string $name, string $zoneName, array $re
                 continue;
             }
 
+            $result['uncertain'] = cf_write_outcome_unknown($response);
             return $rollback('Creating ' . $record['fqdn'] . ' (' . $record['type'] . ') failed: ' . $response['error']);
         }
 
         $remoteId = (string)($response['data']['result']['id'] ?? '');
         if ($remoteId === '') {
+            $result['uncertain'] = true;
             return $rollback('Cloudflare accepted ' . $record['fqdn'] . ' without returning an identifier.');
         }
 
@@ -634,6 +644,7 @@ function cf_sync_domain(int $domainId, string $name, string $zoneName, array $re
         );
         $log[] = 'DELETE ' . (string)$row['sub'] . ' ' . (string)$row['type'] . ': ' . ($response['ok'] ? 'ok' : $response['error']);
         if (!$response['ok'] && (int)$response['status'] !== 404) {
+            $result['uncertain'] = cf_write_outcome_unknown($response);
             return $rollback('Removing the old record ' . (string)$row['value'] . ' failed: ' . $response['error']);
         }
         if ($response['ok']) {

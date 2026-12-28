@@ -657,7 +657,7 @@ function instant_publish(int $domainId, ?string $expectedRequestCode = null): ar
 
         $error = instant_short_error((string)($result['error'] ?? ''));
         $kind = instant_failure_kind($error);
-        $partial = ($result['ok'] ?? null) !== false || !empty($result['rows'])
+        $partial = ($result['ok'] ?? null) !== false || !empty($result['uncertain']) || !empty($result['rows'])
             || !empty($result['created']) || !empty($result['updated']) || !empty($result['deleted'])
             || !empty($result['changed']);
         // A name conflict is not permission to erase somebody else's remote DNS.

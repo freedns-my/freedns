@@ -71,7 +71,7 @@ function publish_record_edit(array $domain, array $before, array $desired, bool 
         $result = publish_sync_domain($id, (string)$domain['name'], (string)$domain['zone'], $payload, !empty($domain['proxied']));
         if (($result['ok'] ?? null) !== true) {
             log_action('record_publish_failed', 'domain', $id, mb_substr((string)($result['error'] ?? 'unknown'), 0, 200));
-            if (($result['ok'] ?? null) !== false || !empty($result['rows']) || !empty($result['created'])
+            if (($result['ok'] ?? null) !== false || !empty($result['uncertain']) || !empty($result['rows']) || !empty($result['created'])
                 || !empty($result['updated']) || !empty($result['deleted']) || !empty($result['changed'])) {
                 return $uncertain;
             }

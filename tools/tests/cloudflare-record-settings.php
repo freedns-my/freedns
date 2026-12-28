@@ -57,6 +57,10 @@ final class FixtureCloudflare {
             $result = ['id'=>$id] + $data;
             if ($ok) { self::$rows[$id] = $result; }
         }
+        if ($method === 'POST' && ($data['content'] ?? '') === 'lost-ack') {
+            $this->body = ''; // Fixture stored the row but connection returned an incomplete body.
+            return true;
+        }
         $this->body = json_encode(['success'=>$ok,'result'=>$result,'errors'=>$ok ? [] : [['message'=>'fixture refusal']]]);
         return true;
     }
@@ -100,6 +104,8 @@ demand(!$sync($records)['ok'] && !FixtureCloudflare::$writes, 'Unverifiable exis
 FixtureCloudflare::$noList = false; FixtureCloudflare::$noRead = false;
 $GLOBALS['mapped'] = []; FixtureCloudflare::$rows['r1']['ttl'] = 800;
 demand(!$sync($records)['ok'] && !FixtureCloudflare::$writes, 'Unmapped remote record settings must not be overwritten');
+$lost = $sync([['sub'=>'lost','type'=>'TXT','value'=>'lost-ack']]);
+demand(!$lost['ok'] && $lost['created'] === 0 && $lost['uncertain'], 'Lost first response treated as a definite refusal');
 $GLOBALS['FD_ZONES'][0]['provider'] = 'dnshe';
 demand($sync($records)['records'][2]['ttl'] === 60, 'Non-Cloudflare numeric floor changed');
 echo "Cloudflare payloads, DNS-only and proxied TTL, idempotency, readback, rollback, and legacy proxy passed (offline fixture).\n";

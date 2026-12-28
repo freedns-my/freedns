@@ -59,6 +59,8 @@ function publish_sync_domain(int $id, string $name, string $zone, array $rows, b
             break;
         case 'refused':
             return ['ok' => false, 'error' => 'API token not configured', 'rows' => []];
+        case 'no-ack':
+            return ['ok'=>false, 'uncertain'=>true, 'error'=>'Could not read provider acknowledgement', 'created'=>0];
         case 'conflict':
             return ['ok' => false, 'error' => 'the name is already registered', 'rows' => []];
         case 'partial':
@@ -262,7 +264,7 @@ check(awaitWorker($one)['ok'] && awaitWorker($two)['ok'], 'concurrent retries mu
 check(domain_by_id($pid)['status'] === 'active' && calls($pid) === 1, 'duplicate provider submission');
 check(!instant_publish($pid, $oldRow['request_code'])['ok'] && calls($pid) === 1, 'stale generation contacted provider');
 
-foreach (['refused', 'conflict', 'partial', 'mapping-failure', 'throw', 'change-state', 'update-record'] as $i => $mode) {
+foreach (['refused', 'conflict', 'no-ack', 'partial', 'mapping-failure', 'throw', 'change-state', 'update-record'] as $i => $mode) {
     $pending = seedDomain('case' . $i, $owner, 'pending');
     $pid = (int)$pending['id'];
     replace_records($pid, recordSet('p', 1));
@@ -359,7 +361,7 @@ $staleSet = $original;
 $staleSet[0]['id'] += 1;
 check(api_save_records($apiZone, $rr('1.1.1.1'), $staleSet)['error'] === 'changed' && calls($id) === $beforeCalls,
     'stale record position reached provider');
-foreach (['partial', 'throw', 'mapping-failure'] as $mode) {
+foreach (['partial', 'throw', 'no-ack', 'mapping-failure'] as $mode) {
     $GLOBALS['fake_reply'] = $mode;
     $r = api_save_records($apiZone, $rr('8.8.8.8'), $original);
     check($r['error'] === 'publish_uncertain' && domain_records($id) === $original, 'incorrect local commit: ' . $mode);
