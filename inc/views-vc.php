@@ -9,21 +9,19 @@ declare(strict_types=1);
  *   <!doctype>, no <head>, no echo, no redirect, no session start, no database write. The page scripts
  *   and inc/views.php stay in charge of the document, the headers and the page-specific content.
  *   The markup uses the class names of register.vc.ci (see _recon/vc_ci_report.md sections 2.6 and 4.6);
- *   assets/theme-vc-site.css owns the styling. No JavaScript, no external fonts, no images: icons are
- *   inline 24x24 SVG stroke paths, and <details> carries every disclosure.
+ *   assets/theme-vc-site.css and assets/registry-public.css style the public interface. Native forms
+ *   and <details> work without scripting; the name finder also supports the existing live check.
  *
  * FUNCTIONS
  *   vcs_announcement()                       collapsible site announcement bar (setting "announcement")
  *   vcs_site_header($siteTitle)              white sticky public header: logo, menu, language, theme, sign in
- *   vcs_hero($siteTitle, $domains, $zones)   home hero: eyebrow, two-line H1, lede, availability form,
- *                                            name counter, three checkmarks and four statistics
- *   vcs_features()                           "why freedns.my" - three feature cards
+ *   vcs_hero($siteTitle, $domains, $zones)   home hero: introduction, name finder, suffix navigation and live counts
+ *   vcs_features()                           three linked public tools: rules, DNS reference and WHOIS
  *   vcs_steps()                              "how it works" - three numbered steps
  *   vcs_dns_band()                           copy on the left, pseudo terminal with a dig example on the right
  *   vcs_faq($limit = 6)                      FAQ accordions, database rows first, six built-in answers as fallback
- *   vcs_cta()                                blue call-to-action band with the registration button
- *   vcs_landing($siteTitle)                  the whole home page body: hero + features + steps + dns band +
- *                                            suffix directory (vc_directory() when it exists) + FAQ + CTA
+ *   vcs_cta()                                account-aware console, sign-in or registration action
+ *   vcs_landing($siteTitle)                  home body: intro + suffix directory + tools + steps + DNS + partners + FAQ + CTA
  *   vcs_footer($siteTitle)                   four-column footer, contact line, three-interface switch, theme
  *                                            and language links
  *   vcs_auth_open($title, $subtitle, $kicker)  opening of the auth card layout (login/register/forgot/...)
@@ -641,110 +639,44 @@ function vcs_hero(string $siteTitle, ?int $domainCount, array $zones): string
  * 4. Feature cards                                                    *
  * ------------------------------------------------------------------ */
 
-/** "Why freedns.my": three cards - free names, a DNS panel of one's own, and cloud servers. */
+/** Public tools have ordinary destinations and remain available before sign-in. */
 function vcs_features(): string
 {
-    $zh = vcs_zh();
-
     $cards = [
-        [
-            'icon'  => 'shield',
-            'title' => $zh ? '免费，没有隐藏条件' : 'Free, with no catch',
-            'body'  => $zh
-                ? '没有付费版，没有试用倒计时，也不会在某个早晨弹出续费账单。按公开的规则使用，名字会一直属于你。'
-                : 'No paid tier, no trial countdown, no renewal bill one morning. Follow the documented rules and the name stays yours.',
-            'micro' => $zh ? '0 元 · 没有付费墙' : '$0 · no paywall',
-        ],
-        [
-            'icon'  => 'dns',
-            'title' => $zh ? '解析面板，自己说了算' : 'A DNS panel that is yours',
-            'body'  => $zh
-                ? 'A、AAAA、CNAME、TXT、MX、SRV、CAA 都在控制台维护，改了什么、什么时候发布，一眼就能看到，不必等客服回信。'
-                : 'A, AAAA, CNAME, TXT, MX, SRV and CAA are all edited in the console. You can see what changed and when it was published instead of waiting on a support queue.',
-            'micro' => $zh ? '多种记录类型 · 自己改' : 'record types, edited by you',
-        ],
-        [
-            'icon'  => 'dns',
-            'title' => $zh ? '云服务器与解析' : 'Cloud servers and DNS',
-            'body'  => $zh
-                ? '把 A 记录指向我们的云服务器，或你自己的 VPS、隧道和静态托管；解析记录随时自己改。'
-                : 'Point an A record at our cloud server, your own VPS, a tunnel or static hosting; the DNS panel is yours.',
-            'micro' => $zh ? '云服务器 · 自由解析' : 'cloud servers · your DNS',
-        ],
+        ['shield', 'public.tool_rules', 'public.rules_body', 'doc.php', 'doc.heading'],
+        ['dns', 'public.tool_dns', 'public.dns_body', 'doc.php#reference', 'public.docs'],
+        ['dns', 'public.tool_lookup', 'public.lookup_body', 'whois.php', 'whois.heading'],
     ];
-
-    $cardsHtml = '';
-    foreach ($cards as $card) {
-        $cardsHtml .= '<article class="feature">'
-            . '<div class="icon-tile">' . vcs_icon($card['icon']) . '</div>'
-            . '<h3>' . h($card['title']) . '</h3>'
-            . '<p>' . h($card['body']) . '</p>'
-            . '<div class="micro">' . h($card['micro']) . '</div>'
-            . '</article>';
+    $items = '';
+    foreach ($cards as [$icon, $title, $body, $destination, $label]) {
+        $items .= '<article class="feature"><div class="icon-tile" aria-hidden="true">' . vcs_icon($icon) . '</div>'
+            . '<h3>' . h(t($title)) . '</h3><p>' . h(t($body)) . '</p>'
+            . '<a class="micro" href="' . h(url($destination)) . '">' . h(t($label)) . '</a></article>';
     }
 
-    return '<section class="section" id="features"><div class="container">'
-        . '<div class="section-head">'
-        . '<span class="kicker">' . h($zh ? '为什么选择 freedns.my' : 'Why freedns.my') . '</span>'
-        . '<h2>' . h($zh ? '名字给你，管理它的工具也一起给你。' : 'The name is yours. So is the panel behind it.') . '</h2>'
-        . '<p>' . h($zh
-            ? '不少免费域名只给两条 NS 记录，剩下全靠自己。我们把控制台也做出来了：改解析、看状态、管域名，都在一个账号里。'
-            : 'Plenty of free registries hand you two name servers and wish you luck. We also give you the console: edit records, check status and look after your domains from one account.') . '</p>'
-        . '</div>'
-        . '<div class="features">' . $cardsHtml . '</div>'
-        . '</div></section>' . "\n";
+    return '<section class="section" id="features" aria-labelledby="registry-tools-title"><div class="container">'
+        . '<div class="section-head"><h2 id="registry-tools-title">' . h(t('public.tools_title')) . '</h2></div>'
+        . '<div class="features">' . $items . '</div></div></section>' . "\n";
 }
 
-/* ------------------------------------------------------------------ *
- * 5. How it works                                                     *
- * ------------------------------------------------------------------ */
-
-/** Three numbered steps: create an account, check a name and register it, let the records go live. */
+/** Explain account and DNS states without promising completion times or reserving a search result. */
 function vcs_steps(): string
 {
-    $zh = vcs_zh();
-
     $steps = [
-        [
-            'title' => $zh ? '创建账号' : 'Open an account',
-            'body'  => $zh
-                ? '一个能收信的邮箱就够。点一下验证邮件里的链接，账号就有了，全过程不花一分钱。'
-                : 'A mailbox that can receive mail is all it takes. Click the link in the verification mail and the account exists; nothing is charged at any point.',
-            'aside' => $zh ? '不到半分钟' : 'under half a minute',
-        ],
-        [
-            'title' => $zh ? '检查可用性并注册' : 'Check a name and register it',
-            'body'  => $zh
-                ? '挑后缀、填名字，系统会先告诉你它是否被占用。通过校验的名字提交后立即开通，解析记录马上就能发布。'
-                : 'Pick a suffix and a label; the check tells you whether the name is taken. Once it passes the checks the name is issued immediately and its records can go live right away.',
-            'aside' => $zh ? '状态随时可查' : 'status visible at any time',
-        ],
-        [
-            'title' => $zh ? '记录发布，即时生效' : 'Records go live',
-            'body'  => $zh
-                ? '在控制台添加 A、AAAA、CNAME、TXT 等记录，发布后按你设置的 TTL 生效；写错了随时再改。'
-                : 'Add A, AAAA, CNAME, TXT and other records in the console. Once published they resolve under the TTL you set, and a mistake can be changed again at any time.',
-            'aside' => $zh ? '按 TTL 生效' : 'within your TTL',
-        ],
+        ['public.step_signin', 'public.step_signin_body'],
+        ['public.step_pick', 'public.step_pick_body'],
+        ['public.step_publish', 'public.step_publish_body'],
     ];
-
-    $stepsHtml = '';
-    foreach ($steps as $index => $step) {
-        $stepsHtml .= '<div class="step">'
-            . '<span class="step-num">' . h(str_pad((string)($index + 1), 2, '0', STR_PAD_LEFT)) . '</span>'
-            . '<h3>' . h($step['title']) . '</h3>'
-            . '<p>' . h($step['body']) . '</p>'
-            . '<div class="aside">' . h($step['aside']) . '</div>'
-            . '</div>';
+    $items = '';
+    foreach ($steps as $index => [$title, $body]) {
+        $items .= '<li class="step"><span class="step-num" aria-hidden="true">'
+            . h(str_pad((string)($index + 1), 2, '0', STR_PAD_LEFT)) . '</span>'
+            . '<h3>' . h(t($title)) . '</h3><p>' . h(t($body)) . '</p></li>';
     }
 
-    return '<section class="section section--tight"><div class="container">'
-        . '<div class="section-head">'
-        . '<span class="kicker">' . h($zh ? '使用流程' : 'The flow') . '</span>'
-        . '<h2>' . h($zh ? '从一个想要的名字，到一条能访问的记录' : 'From a name you want to a record that answers') . '</h2>'
-        . '</div>'
-        . '<div class="steps">' . $stepsHtml . '</div>'
-        . '</div></section>' . "\n";
+    return '<section class="section section--tight" aria-labelledby="registry-steps-title"><div class="container">'
+        . '<div class="section-head"><h2 id="registry-steps-title">' . h(t('index.howto')) . '</h2></div>'
+        . '<ol class="steps registry-steps" role="list">' . $items . '</ol></div></section>' . "\n";
 }
 
 /* ------------------------------------------------------------------ *
@@ -1115,21 +1047,17 @@ function vcs_faq(int $limit = 6): string
  * 8. Call to action                                                   *
  * ------------------------------------------------------------------ */
 
-/** The blue closing band: one sentence and the registration button. */
+/** The closing action leads existing holders to their console, never back to registration. */
 function vcs_cta(): string
 {
-    $zh = vcs_zh();
+    $holder = current_user() !== null;
+    $registration = setting_bool('user_registration_open', true);
+    $path = $holder ? 'account/index.php' : ($registration ? 'account/register.php' : 'account/login.php');
+    $label = $holder ? 'public.console' : ($registration ? 'nav.register' : 'nav.signin');
 
-    return '<section class="cta-band"><div class="container"><div class="cta-inner">'
-        . '<div>'
-        . '<h2>' . h($zh ? '你的名字，可能还在等你。' : 'The name you want may still be free.') . '</h2>'
-        . '<p>' . h($zh
-            ? '注册一个账号只要一分钟，名字本身免费。如果它还在，就没什么可犹豫的了。'
-            : 'An account takes a minute and the name itself is free. If it is still available, there is nothing left to decide.') . '</p>'
-        . '</div>'
-        . '<a class="btn btn-primary" href="' . h(vcs_url('account/register.php')) . '">'
-        . vcs_t('免费注册', 'Create a free account') . vcs_icon('arrow')
-        . '</a>'
+    return '<section class="cta-band"><div class="container"><div class="cta-inner"><div>'
+        . '<h2>' . h(t('public.cta_title')) . '</h2><p>' . h(t('public.cta_body')) . '</p></div>'
+        . '<a class="btn btn-primary" href="' . h(url($path)) . '">' . h(t($label)) . vcs_icon('arrow') . '</a>'
         . '</div></div></section>' . "\n";
 }
 
@@ -1138,8 +1066,8 @@ function vcs_cta(): string
  * ------------------------------------------------------------------ */
 
 /**
- * Everything the home page body needs, in the register.vc.ci order: hero, features, steps, DNS band,
- * the suffix directory (the existing vc_directory() when it is loaded), the FAQ and the CTA.
+ * Compose the landing page: show the finder and explorable suffix directory first, then the guide,
+ * partner resources, FAQ and account action.
  *
  * Read live registry counts without treating an unavailable count as a confirmed zero.
  */
@@ -1170,7 +1098,7 @@ function vcs_landing(string $siteTitle): string
         }
     }
 
-    // Keep the PSL clarification directly above the "why freeDNS.my" block.
+    // Keep the PSL clarification ahead of the registry tools.
     $out .= vcs_psl_notice() . "\n";
     $out .= vcs_features() . "\n";
     $out .= vcs_steps() . "\n";

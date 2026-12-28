@@ -84,10 +84,23 @@ foreach (array_keys(fd_languages()) as $locale) {
     check($x->evaluate('count(//select/optgroup/option)') === 3.0, 'Only open suffixes are offered');
     check($x->evaluate('count(//select/optgroup/option[@value="closed.example"])') === 0.0, 'Closed suffix omitted');
     check($x->evaluate('count(//label[@for="vcs-name"]|//label[@for="vcs-zone"])') === 2.0, 'Both controls labelled');
+    $tools = nodes(vcs_features());
+    check($tools->evaluate('count(//article/a)') === 3.0, 'All three public tools are navigable');
+    check($tools->evaluate('string(//article[last()]/a/@href)') === url('whois.php'), 'Localized WHOIS tool');
+    $steps = nodes(vcs_steps());
+    check($steps->evaluate('count(//ol/li)') === 3.0 && $steps->evaluate('string(//ol/li[1]/h3)') === t('public.step_signin'),
+        'Getting started is an ordered, translated list');
+    $cta = nodes(vcs_cta());
+    check($cta->evaluate('string(//a/@href)') === url('account/register.php'), 'New visitors see account registration');
     $payload = json_decode($x->evaluate('string(//script[@id="vcs-check-data"])'), true, 512, JSON_THROW_ON_ERROR);
     check($payload['lang'] === $locale && $payload['i18n']['checking'] === t('public.checking'), 'Finder locale');
     check($x->evaluate('string(//dt[1])') === t('index.active_names'), 'Localized statistics');
 }
+$GLOBALS['FD_SETTINGS']['user_registration_open'] = '0';
+check(nodes(vcs_cta())->evaluate('string(//a/@href)') === url('account/login.php'), 'Closed registration offers sign-in');
+$GLOBALS['fixture_holder'] = true;
+check(nodes(vcs_cta())->evaluate('string(//a/@href)') === url('account/index.php'), 'Existing holders get the console');
+$GLOBALS['fixture_holder'] = false;
 lang_switch('en');
 $x = nodes(vcs_hero('FreeDNS', null, []));
 check($x->evaluate('count(//form)') === 0.0, 'No submit action when no suffix is open');
