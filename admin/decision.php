@@ -59,64 +59,21 @@ $changed      = 0;
 $skipped      = [];
 $failed       = [];
 
-// A name published through DNSHE cannot be deleted: DNSHE does not allow a registered free subdomain to
-// be removed. Suspend it instead - that takes its records away and keeps the name reserved.
-if ($newStatus === 'deleted') {
-    $blocked = [];
-    $kept    = [];
-    foreach ($ids as $id) {
-        $row = db_one('SELECT id, name, zone FROM domains WHERE id = ?', [$id]);
-        if ($row !== null && publish_provider((string)$row['zone']) === 'dnshe') {
-            $blocked[] = (string)$row['name'];
-            continue;
-        }
-        $kept[] = $id;
-    }
-    if ($blocked !== []) {
-        flash(
-            'DNSHE does not allow a registered subdomain to be deleted, so these names were not deleted: '
-            . implode(', ', $blocked) . '. Suspend them instead - the records are removed and the name stays '
-            . 'reserved.',
-            'error'
-        );
-    }
-    $ids = $kept;
-    if ($ids === []) {
-        redirect($back);
-    }
-}
-
-// A reviewer may only decide names inside the suffixes assigned to it; the rest is reported back.
-$outOfScope = [];
-if (!is_owner()) {
-    $kept = [];
-    foreach ($ids as $id) {
-        $row = db_one('SELECT id, name, zone FROM domains WHERE id = ?', [$id]);
-        if ($row === null) {
-            continue;
-        }
-        if (!admin_may_zone((string)$row['zone'])) {
-            $outOfScope[] = (string)$row['name'];
-            continue;
-        }
-        $kept[] = $id;
-    }
-    if ($outOfScope !== []) {
-        flash(
-            'Not your suffixes, so nothing was done for: ' . implode(', ', $outOfScope)
-            . '. Your account may only decide ' . implode(', ', admin_scope_zones()) . '.',
-            'error'
-        );
-    }
-    $ids = $kept;
-    if ($ids === []) {
-        redirect($back);
-    }
-}
-
+// Fetch only rows this reviewer can act on. Treat unknown and unassigned IDs
+// the same, and never ask a provider about a name outside that scope.
+[$scopeSql, $scopeParams] = admin_scope_sql('zone');
+$unmatched = false;
+$blocked = [];
 foreach ($ids as $id) {
-    $domain = domain_by_id($id);
+    $domain = db_one('SELECT * FROM domains WHERE id = ?' . $scopeSql, [$id, ...$scopeParams]);
     if ($domain === null) {
+        $unmatched = true;
+        continue;
+    }
+    // DNSHE does not support releasing a registered free name. Suspension
+    // keeps its allocation but removes the records.
+    if ($newStatus === 'deleted' && publish_provider((string)$domain['zone']) === 'dnshe') {
+        $blocked[] = (string)$domain['name'];
         continue;
     }
 
@@ -245,6 +202,17 @@ foreach ($ids as $id) {
     }
 
     $changed++;
+}
+
+if ($unmatched) {
+    flash('Some selections were not found or are outside your assigned suffixes.', 'info');
+}
+if ($blocked !== []) {
+    flash('DNSHE does not allow these names to be deleted: ' . implode(', ', $blocked)
+        . '. Suspend them instead to remove their records while keeping the names reserved.', 'error');
+    if ($changed === 0 && $failed === [] && $skipped === []) {
+        redirect($back);
+    }
 }
 
 if ($changed === 0) {
