@@ -49,6 +49,7 @@ if (!isset($titles[$view])) {
 
 /* ------------------------------------------------------------------ queries */
 
+$categoryId = $view === 'index' ? blog_category_id($_GET['category'] ?? null) : null;
 $filter = ['status' => 'published'];
 $result = ['posts' => [], 'total' => 0, 'pages' => 1, 'page' => 1];
 
@@ -80,11 +81,21 @@ if ($view === 'featured') {
         $result = blog_posts($page, $filter);
     }
 } else {
+    if ($categoryId !== null) {
+        $filter['category'] = $categoryId;
+    }
     $result = blog_posts($page, $filter);
 }
 
 $archive = $view === 'archive' && $monthRange === null ? blog_archive_index() : [];
-$cats    = blog_categories_all();
+$cats = $view === 'index' ? blog_categories_all() : [];
+$categoryLabel = '';
+foreach ($cats as $category) {
+    if ((int)$category['id'] === $categoryId) {
+        $categoryLabel = blog_text($category, 'name');
+        break;
+    }
+}
 
 $navFor = static function (string $v, string $label, string $current) use ($page): string {
     $cls = $v === $current ? ' aria-current="page"' : '';
@@ -141,7 +152,10 @@ page_header(t('public.blog'));
 <?php endif; ?>
 
 <?php elseif ($view !== 'search' || $q !== ''): ?>
-<h2><?= h($view === 'archive' ? ((string)$year . '-' . (string)$month) : ($titles[$view] ?? 'Blog')) ?></h2>
+<h2><?= h($view === 'archive' ? $year . '-' . $month : ($categoryLabel !== '' ? $categoryLabel : $titles[$view])) ?></h2>
+<?php if ($categoryId !== null): ?>
+<p><a class="registry-reset" href="<?= h(url('blog/')) ?>"><?= h(t('public.articles')) ?></a></p>
+<?php endif; ?>
 
 <?php if ($result['posts'] === []): ?>
 <p class="hint"><?= h($zh ? '这里还没有文章。' : 'No posts here yet.') ?></p>
@@ -168,10 +182,13 @@ page_header(t('public.blog'));
 <hr>
 <p class="small">
 <?php
-$mk = static function (int $p, string $label) use ($view, $q, $year, $month): string {
+$mk = static function (int $p, string $label) use ($view, $q, $year, $month, $categoryId): string {
     $args = ['view' => $view, 'page' => $p];
     if ($view === 'search' && $q !== '') {
         $args['q'] = $q;
+    }
+    if ($categoryId !== null) {
+        $args['category'] = $categoryId;
     }
     if ($view === 'archive' && $year !== '') {
         $args['y'] = $year;
@@ -182,13 +199,13 @@ $mk = static function (int $p, string $label) use ($view, $q, $year, $month): st
     return '<a href="' . h($url) . '">' . h($label) . '</a>';
 };
 if ((int)$result['page'] > 1) {
-    echo $mk((int)$result['page'] - 1, '← ' . ($zh ? '上一页' : 'previous'));
+    echo $mk((int)$result['page'] - 1, '← ' . t('public.previous'));
     echo ' &middot; ';
 }
 echo (int)$result['page'] . ' / ' . (int)$result['pages'];
 if ((int)$result['page'] < (int)$result['pages']) {
     echo ' &middot; ';
-    echo $mk((int)$result['page'] + 1, ($zh ? '下一页' : 'next') . ' →');
+    echo $mk((int)$result['page'] + 1, t('public.next') . ' →');
 }
 ?>
 </p>
@@ -201,7 +218,7 @@ if ((int)$result['page'] < (int)$result['pages']) {
 <h2><?= h($zh ? '分类' : 'Categories') ?></h2>
 <p class="small">
 <?php foreach ($cats as $i => $c): ?>
-  <?= $i > 0 ? ' &middot; ' : '' ?><a href="<?= h(url('blog/?view=index&category=' . (int)$c['id'])) ?>"><?= h(blog_text($c, 'name')) ?></a>
+  <?= $i > 0 ? ' &middot; ' : '' ?><a href="<?= h(url('blog/?view=index&category=' . (int)$c['id'])) ?>"<?= (int)$c['id'] === $categoryId ? ' aria-current="page"' : '' ?>><?= h(blog_text($c, 'name')) ?></a>
   <span class="hint">(<?= (int)$c['n'] ?>)</span>
 <?php endforeach; ?>
 </p>

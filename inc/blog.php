@@ -74,6 +74,18 @@ function blog_date(string $value): string
 
 /* ------------------------------------------------------------------- posts */
 
+/** Match the positive unsigned IDs used in public category links; never truncate user input. */
+function blog_category_id(mixed $value): ?int
+{
+    if (!is_string($value) || !preg_match('/^[1-9][0-9]{0,9}$/D', $value)) {
+        return null;
+    }
+    $id = filter_var($value, FILTER_VALIDATE_INT, [
+        'options' => ['min_range' => 1, 'max_range' => min(PHP_INT_MAX, 4294967295)],
+    ]);
+    return $id === false ? null : $id;
+}
+
 /** Inclusive DATETIME bounds; generated links use either 1 or 01 for January. */
 function blog_archive_bounds(string $year, string $month): ?array
 {
@@ -86,7 +98,7 @@ function blog_archive_bounds(string $year, string $month): ?array
 }
 
 /**
- * @param array{status?:string,category?:int,tag?:string,featured?:bool,q?:string} $filter
+ * @param array{status?:string,category?:int,tag?:string,featured?:bool,q?:string,published_between?:array} $filter
  * @return array{posts:array,total:int,pages:int,page:int}
  */
 function blog_posts(int $page = 1, array $filter = []): array

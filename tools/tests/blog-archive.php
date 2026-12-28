@@ -52,4 +52,13 @@ foreach ([$GLOBALS['archiveCount'], $GLOBALS['archiveRows']] as [$sql, $args]) {
     expect($args === ['published', ...$jan], 'Identical bound values for count and rows');
 }
 expect($page['page'] === 2 && str_contains($GLOBALS['archiveRows'][0], 'LIMIT 2 OFFSET 2'), 'Second archive page');
-echo "Archive bounds and matching count/page filters passed.\n";
+expect(blog_category_id('13') === 13 && blog_category_id('1') === 1, 'Positive category IDs');
+foreach ([null, [], '00', '01', '0', '-1', '+2', '2pages', '4294967296', '99999999999'] as $badCategory) {
+    expect(blog_category_id($badCategory) === null, 'Invalid category');
+}
+$page = blog_posts(2, ['status' => 'published', 'category' => blog_category_id('13')]);
+foreach ([$GLOBALS['archiveCount'], $GLOBALS['archiveRows']] as [$sql, $args]) {
+    expect(str_contains($sql, 'p.status = ? AND p.category_id = ?') && $args === ['published', 13],
+        'Category filter applies before both count and pagination');
+}
+echo "Archive and category filters passed.\n";
