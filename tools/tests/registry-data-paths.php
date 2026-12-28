@@ -482,12 +482,19 @@ db_query("ANALYZE TABLE domains")->fetchAll();
 $steps = static fn(): int => counter('Handler_read_next') + counter('Handler_read_rnd_next');
 $perfUser = ['email' => 'Person7@example.test'];
 $start = $steps();
-$legacyList = user_domains($perfUser);
+// Pin the pre-change query rather than calling today's user_domains():
+// the member UI now uses an indexed owner query too.
+$legacyList = db_all("SELECT d.*,
+        (SELECT COUNT(*) FROM records r WHERE r.domain_id = d.id) AS record_count,
+        (SELECT COUNT(*) FROM change_requests c WHERE c.domain_id = d.id AND c.status = 'pending') AS change_count
+    FROM domains d WHERE LOWER(d.registrant_email) = ?
+    ORDER BY FIELD(d.status, 'active','pending','suspended','rejected','deleted'), d.name",
+    [strtolower($perfUser['email'])]);
 $oldReads = $steps() - $start;
 $start = $steps();
 $compact = api_domains_of($perfUser, true);
 $newReads = $steps() - $start;
 check(count($compact) === 128 && array_column($legacyList, 'name') === array_column($compact, 'name')
     && $compact[0]['reserved'] === false, 'indexed lookup changed held-name results');
-printf("Large owner list: %d -> %d index/scan steps for %d names among 8,192 extra records.\n",
+printf("Historical and current API owner list: %d -> %d index/scan steps for %d names among 8,192 extra records.\n",
     $oldReads, $newReads, count($compact));
