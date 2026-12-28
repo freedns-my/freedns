@@ -44,6 +44,11 @@ or DNS provider configured. It checks cookie-free reading, six-language navigati
 logins and domain lists. It never reads or replaces the site's `inc/config.php` and does not start
 any deployment. Set `FD_TEST_PHP` to test a particular PHP CLI executable.
 
+For optional visual checks, run the same command with `FD_TEST_CHROMIUM=/path/to/chromium` in an
+environment with the Python Playwright package. This adds real link clicks, login, CSS and overflow
+checks at 320, 768 and 1440 pixels with JavaScript disabled. Browser requests are restricted to the
+temporary loopback server; the site itself does not depend on Playwright or a build step.
+
 The pull-request checks also run the plain-PHP public registry, portfolio, blog archive and admin rendering checks.
 Two additional tests each require **their own fresh local** `fd_test_*` database and the same database
 environment variables above:

@@ -77,3 +77,6 @@ composer.lock
 #  * upgrade-*.sql 与 schema.sql 要**保留** ✓ 它们是表结构，不含密钥 ✓
 #  * 如果你确实想版本化配置，用 SOPS / git-crypt 加密，而不是直接提交明文 ✗
 # ============================================================================
+
+# Local Python development-test cache
+__pycache__/

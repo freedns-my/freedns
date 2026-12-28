@@ -196,6 +196,9 @@ return [
                                 csrf = next(a['value'] for a in inputs if a.get('name') == 'csrf')
                                 _, _, body = get(session, route, {'csrf':csrf,'action':'redeem','code':''})
                                 check(labels[lang]['redeem.enter_first'] in body, f'{lang} validation did not stay localized')
+                    if os.environ.get('FD_TEST_CHROMIUM'):
+                        from browser_smoke import browser_smoke
+                        browser_smoke(origin, mount, password, labels, os.environ['FD_TEST_CHROMIUM'])
                     print(f'{mount or "/"}: anonymous pages, six-language chooser, member and admin sign-in passed')
                 finally:
                     server.terminate()

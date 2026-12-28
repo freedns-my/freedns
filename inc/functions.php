@@ -696,7 +696,7 @@ function lang_switch_pages(): array
         'account/transfers.php' => ['id'], 'account/api.php' => ['page'], 'account/ddns.php' => ['id'],
         'account/ads.php' => [], 'account/apps.php' => [], 'account/bonus.php' => [],
         'account/connections.php' => [], 'account/developer.php' => [], 'account/email.php' => [],
-        'account/forwarding.php' => [], 'account/market.php' => [], 'account/notify.php' => [],
+        'account/forwarding.php' => [], 'account/market.php' => ['id', 'page', 'enquiries'], 'account/notify.php' => [],
         'account/password.php' => [], 'account/servers.php' => [], 'account/server.php' => ['id'],
         'account/shop.php' => [], 'account/theme.php' => [], 'account/upgrade.php' => [],
     ];
