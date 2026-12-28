@@ -1458,6 +1458,12 @@ $over = [
     'member.export_csv' => '試算表 CSV',
     'member.export_json' => 'DNS 原始資料（JSON）',
     'member.export_help' => '包含你的網域、申請編號與記錄。請妥善保管下載檔案。JSON 保留 DNS 原始值，CSV 適合以試算表開啟。',
+    'member.unsaved_draft' => '這次未儲存的記錄草稿',
+    'member.open_current' => '檢視目前記錄',
+    'member.skip_workspace' => '跳至工作區',
+    'member.managed_off' => 'DNS 服務商目前無法使用，已儲存的記錄未被修改。',
+    'member.manual_records' => '此尾碼的記錄由註冊局手動管理。在這裡儲存不會自動發佈至 DNS 服務商。',
+    'member.saved_manual' => '註冊局已儲存記錄。這個尾碼不會自動發佈。',
 
     'account.my_domains'      => '我的網域',
     'account.no_domains'      => '還沒有用 %s 申請過網域。可以用「申請網域」提交一個，之後就會出現在這裡。',

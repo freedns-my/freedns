@@ -724,6 +724,12 @@ return [
     'member.export_csv' => 'CSV untuk hamparan',
     'member.export_json' => 'Data DNS (JSON)',
     'member.export_help' => 'Mengandungi domain, kod permohonan dan rekod anda. Simpan muat turun secara peribadi. Gunakan JSON untuk nilai DNS asal atau CSV untuk hamparan.',
+    'member.unsaved_draft' => 'Draf rekod belum disimpan',
+    'member.open_current' => 'Lihat rekod terkini',
+    'member.skip_workspace' => 'Langkau ke ruang kerja',
+    'member.managed_off' => 'Penyedia DNS tidak tersedia; rekod yang disimpan tidak diubah.',
+    'member.manual_records' => 'Rekod untuk akhiran ini diurus secara manual oleh pendaftar. Menyimpan di sini tidak menerbitkannya kepada penyedia DNS.',
+    'member.saved_manual' => 'Pendaftar telah menyimpan rekod. Akhiran ini tidak diterbitkan secara automatik.',
 
     'account.my_domains'      => 'Domain saya',
     'account.no_domains'      => 'Belum ada domain yang dimohon dengan %s. Mohon melalui 「Mohon domain」 dan ia akan '

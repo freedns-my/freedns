@@ -639,6 +639,12 @@ return [
     'member.export_csv' => '스프레드시트 CSV',
     'member.export_json' => 'DNS 데이터(JSON)',
     'member.export_help' => '도메인, 신청 코드, 레코드가 포함됩니다. 다운로드한 파일은 비공개로 보관하세요. 정확한 DNS 값은 JSON, 스프레드시트에는 CSV를 사용하세요.',
+    'member.unsaved_draft' => '저장되지 않은 레코드 초안',
+    'member.open_current' => '현재 레코드 보기',
+    'member.skip_workspace' => '작업 영역으로 건너뛰기',
+    'member.managed_off' => 'DNS 제공자를 사용할 수 없어 저장된 레코드는 변경되지 않았습니다.',
+    'member.manual_records' => '이 접미사의 레코드는 등록처에서 수동 관리합니다. 여기서 저장해도 DNS 제공자에 자동 게시되지 않습니다.',
+    'member.saved_manual' => '등록처에 레코드를 저장했습니다. 이 접미사는 자동 게시되지 않습니다.',
 
     'account.my_domains'      => '내 도메인',
     'account.no_domains'      => '%s로 신청한 도메인이 아직 없습니다. 「도메인 신청」으로 하나 신청하면 여기에 '

@@ -751,6 +751,12 @@ return [
     'member.export_csv' => '表計算用 CSV',
     'member.export_json' => 'DNS データ（JSON）',
     'member.export_help' => 'ドメイン、申請コード、レコードを含みます。ダウンロードしたファイルは共有しないでください。正確な DNS 値には JSON、表計算には CSV を使ってください。',
+    'member.unsaved_draft' => '保存されていないレコード案',
+    'member.open_current' => '最新のレコードを表示',
+    'member.skip_workspace' => 'ワークスペースへ移動',
+    'member.managed_off' => 'DNS プロバイダーを利用できません。保存済みのレコードは変更されていません。',
+    'member.manual_records' => 'このサフィックスはレジストリが手動管理しています。ここでの保存だけでは DNS プロバイダーに公開されません。',
+    'member.saved_manual' => 'レジストリにレコードを保存しました。このサフィックスは自動公開されません。',
 
     'account.my_domains'      => '私のドメイン',
     'account.no_domains'      => '%s で申請したドメインはまだありません。「ドメイン申請」から申請すると、ここに'

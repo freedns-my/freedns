@@ -34,6 +34,8 @@ $proposed      = null;
 $liveRecords   = domain_records($id);
 $pendingChange = pending_change_for_domain($id);
 $note          = '';
+$holdDraft = false;
+$revision = member_record_revision($domain,$liveRecords,$pendingChange);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verify();
@@ -103,173 +105,105 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect(url('account/manage.php?id=' . $id . '#delete-domain'));
     }
 
-if ($action === 'undelegate') {
-    /* Switch this name back to the registry's own DNS. The records the third party held are not copied;
-     * the holder fills them in again, which is exactly what the notice on the page says. */
-    if ($domain !== null) {
-        $clear = ns_clear($domain);
-        if (empty($clear['ok'])) {
-            $errors[] = (string)($clear['error'] ?? 'could not switch');
-        } else {
-            flash(ns_cleared_message((string)$domain['zone']), 'ok');
-            redirect(url('account/manage.php?id=' . (int)$domain['id']));
+    if ($action === 'undelegate') {
+        /* Switch this name back to the registry's own DNS. The records the third party held are not copied;
+         * the holder fills them in again, which is exactly what the notice on the page says. */
+        if ($domain !== null) {
+            $clear = ns_clear($domain);
+            if (empty($clear['ok'])) {
+                $errors[] = (string)($clear['error'] ?? 'could not switch');
+            } else {
+                flash(ns_cleared_message((string)$domain['zone']), 'ok');
+                redirect(url('account/manage.php?id=' . (int)$domain['id']));
+            }
         }
     }
-}
 
     if ($action === 'withdraw') {
+        $intent = post_scalar($_POST['withdraw_form'] ?? '');
         if ($pendingChange === null) {
             $errors[] = t('change.nothing_pending');
+        } elseif (!member_take_edit_intent($intent,(int)$user['id'],$id,$revision . ':withdraw')) {
+            $errors[] = t('instant.edit_changed');
         } else {
-            db_query('DELETE FROM change_requests WHERE id = ?', [(int)$pendingChange['id']]);
-            log_action(
-                'change_withdrawn',
-                'domain',
-                $id,
-                (string)$domain['name'] . ': ' . (string)$user['username'] . ' withdrew change request '
-                    . (int)$pendingChange['id']
-            );
-            flash(t('change.withdrawn'), 'ok');
-            redirect(url('account/manage.php?id=' . $id));
+            $withdrawn = member_locked_domain($user,$id,static function (array $fresh) use ($revision,$pendingChange,$id): array {
+                if (member_record_revision($fresh,domain_records($id),pending_change_for_domain($id)) !== $revision) {
+                    return ['error'=>t('instant.edit_changed')];
+                }
+                $n = db_query("DELETE FROM change_requests WHERE id=? AND domain_id=? AND status='pending'
+                    AND BINARY snapshot=?", [$pendingChange['id'],$id,$pendingChange['snapshot']])->rowCount();
+                if ($n !== 1) { return ['error'=>t('change.nothing_pending')]; }
+                log_action('change_withdrawn','domain',$id,'Holder withdrew change request ' . (int)$pendingChange['id']);
+                return ['ok'=>true];
+            });
+            if (empty($withdrawn['ok'])) { $errors[] = $withdrawn['error']; }
+            else {
+                flash(t('change.withdrawn'), 'ok');
+                redirect(url('account/manage.php?id=' . $id));
+            }
         }
     }
 
     if ($action === 'propose') {
-        $status     = (string)$domain['status'];
-        // Record review is gone: an approved (active) name is edited directly, exactly like a
-        // pending one. The queue below is kept only as a fallback for future use.
-        $directEdit = in_array($status, ['pending', 'active'], true);
-        $mayEdit    = in_array($status, ['pending', 'active'], true);
-
-        if (!setting_bool('self_service', true)) {
+        $status = (string)$domain['status'];
+        if (!member_take_edit_intent(post_scalar($_POST['edit_form'] ?? ''), (int)$user['id'], $id, $revision)) {
+            $errors[] = t('instant.edit_changed');
+            $holdDraft = true;
+        } elseif (!setting_bool('self_service', true)) {
             $errors[] = t('change.disabled');
-        } elseif (ns_domain_delegated((int)$domain['id'])) {
-            // The name uses its own name servers, so this registry must not touch its records.
+        } elseif (ns_domain_delegated($id)) {
             $errors[] = t('ns.read_only');
-        } elseif (transfer_domain_locked((int)$domain['id'])) {
-            // A transfer is running: the records stay untouched until it is done or expired.
+        } elseif (transfer_domain_locked($id)) {
             $errors[] = t('transfer.locked');
-        } elseif (!$mayEdit) {
+        } elseif (!in_array($status, ['pending','active'], true)) {
             $errors[] = t('change.not_editable', status_text($status));
         } else {
-            $collected = collect_records_from_post(
-                (string)$domain['name'],
-                (string)$domain['zone'],
-                max_records_per_domain((string)$domain['zone'])
-            );
+            $collected = collect_records_from_post((string)$domain['name'], (string)$domain['zone'],
+                max_records_per_domain((string)$domain['zone']));
             $candidate = $collected['records'];
-            foreach ($collected['errors'] as $error) {
-                $errors[] = $error;
-            }
-
-            if ($errors === [] && $directEdit) {
-                $pdo = db();
+            $errors = array_merge($errors, $collected['errors']);
+            if ($errors === []) {
+                $managed = $status === 'active' && publish_provider((string)$domain['zone']) !== '';
                 try {
-                    $pdo->beginTransaction();
-                    db_query('SELECT id FROM domains WHERE id = ? FOR UPDATE', [$id]);
-                    replace_records($id, $candidate);
-                    db_query(
-                        "INSERT INTO change_requests (domain_id, status, snapshot, applicant_note,
-                            admin_note, submitted_at, submitted_ip, decided_at, decided_by)
-                         VALUES (?, 'approved', ?, ?,
-                            'Saved by the authenticated domain holder',
-                            NOW(), ?, NOW(), 'applicant')",
-                        [
-                            $id,
-                            change_snapshot_encode($candidate),
-                            $note === '' ? null : limit_chars($note, 500),
-                            client_ip(),
-                        ]
-                    );
-                    $pdo->commit();
-                    $liveRecords = domain_records($id);
-
-                    /* Publish immediately: with record review gone there is no admin step left that
-                     * would push the change, so the console does what admin/decision.php used to do. */
-                    $publishAccepted = false;
-                    if ($status === 'active' && function_exists('publish_zone_ready')
-                        && publish_zone_ready((string)$domain['zone'])) {
-                        try {
-                            $pubResult = publish_sync_domain(
-                                $id,
-                                (string)$domain['name'],
-                                (string)$domain['zone'],
-                                publish_records_of($liveRecords),
-                                !empty($domain['proxied'])
-                            );
-                            $publishAccepted = !empty($pubResult['ok']);
-                            if (!$publishAccepted) {
-                                log_action('publish_failed', 'domain', $id,
-                                    (string)$domain['name'] . ': '
-                                    . substr((string)($pubResult['error'] ?? 'provider refused the update'), 0, 300));
+                    if ($managed) {
+                        // Same checked provider path as API/DDNS. A denied/uncertain replacement is never
+                        // presented to another client as locally active, and this form dispatches only once.
+                        $saved = !publish_zone_ready((string)$domain['zone'])
+                            ? ['ok' => false, 'error' => 'provider_unavailable', 'message' => t('member.managed_off')]
+                            : publish_record_edit($domain, $liveRecords, $candidate, false, $note);
+                    } else {
+                        // Pending registrations and explicitly manual suffixes have no provider to call.
+                        $saved = member_locked_domain($user,$id,static function (array $fresh) use ($id,$revision,$candidate,$note): array {
+                            $before = domain_records($id);
+                            $pending = pending_change_for_domain($id);
+                            if (member_record_revision($fresh,$before,$pending) !== $revision || !empty($fresh['delegated'])
+                                || zone_dns_frozen((string)$fresh['zone'],true) || transfer_domain_locked($id)) {
+                                return ['ok'=>false,'error'=>'changed','message'=>t('instant.edit_changed')];
                             }
-                        } catch (Throwable $e) {
-                            /* The records are saved; a publish failure must not undo that. The next
-                             * reconcile run picks it up again. */
-                            log_action('publish_failed', 'domain', $id,
-                                (string)$domain['name'] . ': ' . $e->getMessage());
-                        }
+                            replace_records($id,$candidate);
+                            if ($pending !== null) {
+                                db_query("DELETE FROM change_requests WHERE id=? AND domain_id=? AND status='pending'
+                                    AND BINARY snapshot=?",[$pending['id'],$id,$pending['snapshot']]);
+                            }
+                            db_query("INSERT INTO change_requests(domain_id,status,snapshot,applicant_note,admin_note,
+                                submitted_at,submitted_ip,decided_at,decided_by) VALUES(?,'approved',?,?,
+                                'Saved by the authenticated domain holder',NOW(),?,NOW(),'applicant')",
+                                [$id,change_snapshot_encode($candidate),$note === '' ? null : limit_chars($note,500),client_ip()]);
+                            return ['ok'=>true];
+                        });
                     }
-                    log_action(
-                        'records_updated',
-                        'domain',
-                        $id,
-                        (string)$domain['name'] . ': ' . (string)$user['username']
-                            . ' updated the ' . $status . ' domain records'
-                    );
-                    flash(t($publishAccepted ? 'member.saved_published' : ($status === 'pending' ? 'member.saved_pending' : 'member.saved_unconfirmed')),
-                        $publishAccepted ? 'ok' : 'info');
-                    redirect(url('account/manage.php?id=' . $id));
+                    if (empty($saved['ok'])) {
+                        $errors[] = (string)($saved['message'] ?? $saved['error'] ?? t('change.save_error'));
+                        $holdDraft = in_array($saved['error'] ?? '', ['changed','publish_uncertain'], true);
+                    } else {
+                        log_action('records_updated', 'domain', $id, (string)$domain['name'] . ': holder updated records');
+                        flash(t($managed ? 'member.saved_published' : ($status === 'pending' ? 'member.saved_pending' : 'member.saved_manual')),
+                            $managed ? 'ok' : 'info');
+                        redirect(url('account/manage.php?id=' . $id));
+                    }
                 } catch (Throwable $e) {
-                    if ($pdo->inTransaction()) {
-                        $pdo->rollBack();
-                    }
                     $errors[] = t('change.save_error');
-                }
-            }
-
-            if ($errors === [] && !$directEdit) {
-                $pdo = db();
-                try {
-                    $pdo->beginTransaction();
-                    db_query('SELECT id FROM domains WHERE id = ? FOR UPDATE', [$id]);
-                    if ($pendingChange !== null) {
-                        db_query('DELETE FROM change_requests WHERE id = ?', [(int)$pendingChange['id']]);
-                    }
-                    db_query(
-                        "INSERT INTO change_requests (domain_id, status, snapshot, applicant_note,
-                            submitted_at, submitted_ip)
-                         VALUES (?, 'pending', ?, ?, NOW(), ?)",
-                        [
-                            $id,
-                            change_snapshot_encode($candidate),
-                            $note === '' ? null : limit_chars($note, 500),
-                            client_ip(),
-                        ]
-                    );
-                    $changeId = (int)$pdo->lastInsertId();
-                    $pdo->commit();
-                } catch (Throwable $e) {
-                    if ($pdo->inTransaction()) {
-                        $pdo->rollBack();
-                    }
-                    $changeId = 0;
-                    $errors[] = t('change.save_error');
-                }
-
-                if ($errors === []) {
-                    $pendingChange = change_request_by_id($changeId);
-                    log_action(
-                        'change_submitted',
-                        'domain',
-                        $id,
-                        (string)$domain['name'] . ': change request ' . $changeId . ' from '
-                            . (string)$user['username']
-                    );
-                    if ($pendingChange !== null) {
-                        notify_admin_new_change($domain, $pendingChange, $candidate);
-                    }
-                    $notice = t('manage.submitted_title');
+                    $holdDraft = true;
                 }
             }
         }
@@ -332,6 +266,9 @@ if (!setting_bool('self_service', true)) {
 } elseif (!in_array($fdDomStatus, ['pending', 'active'], true)) {
     $editMessage = t('change.not_editable', status_text($fdDomStatus));
 }
+if ($holdDraft) {
+    $editMessage = t('instant.edit_changed');
+}
 page_header(t('account.manage_heading'));
 ?>
 <div class="fd-workspace fd-detail">
@@ -341,6 +278,12 @@ page_header(t('account.manage_heading'));
     </div>
     <span class="vc-pill <?= member_status_class($fdDomStatus) ?>"><?= h(status_text($fdDomStatus)) ?></span>
   </header>
+  <?php if ($holdDraft && $proposed !== null): ?>
+    <aside class="fd-work-panel"><h2><?= h(t('member.unsaved_draft')) ?></h2>
+      <pre class="wrap code-block"><?= h((string)json_encode($proposed,JSON_UNESCAPED_UNICODE|JSON_PRETTY_PRINT|JSON_INVALID_UTF8_SUBSTITUTE)) ?></pre>
+      <a class="btn btn-outline" href="<?= h($formUrl . '#records') ?>"><?= h(t('member.open_current')) ?></a>
+    </aside>
+  <?php endif; ?>
   <dl class="fd-domain-overview">
     <div><dt><?= h(t('status.records')) ?></dt><dd><?= count($liveRecords) ?></dd></div>
     <div><dt><?= h(t('list.col_registered')) ?></dt><dd><?= h(format_date((string)$domain['created_at'])) ?></dd></div>
@@ -365,6 +308,7 @@ page_header(t('account.manage_heading'));
       <form method="post" action="<?= h($formUrl) ?>">
         <?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
         <input type="hidden" name="action" value="withdraw">
+        <input type="hidden" name="withdraw_form" value="<?= h(member_edit_intent((int)$user['id'],$id,$revision . ':withdraw')) ?>">
         <button class="btn btn-outline" type="submit"><?= h(t('manage.withdraw_queued')) ?></button>
       </form>
     </div>
@@ -373,10 +317,11 @@ page_header(t('account.manage_heading'));
       <p class="msg info"><?= h($editMessage) ?> <a href="#snapshot"><?= h(t('manage.records_on_file')) ?></a></p>
       <?php if ($delegated && $nsReady): ?><a href="#nameservers"><?= h(t('ns.servers')) ?></a><?php endif; ?>
     <?php else: ?>
-    <p class="fd-work-hint"><?= h(t($fdDomStatus === 'pending' ? 'member.edit_pending' : 'member.edit_active')) ?></p>
+    <p class="fd-work-hint"><?= h(t($fdDomStatus === 'pending' ? 'member.edit_pending' : (publish_provider((string)$domain['zone']) === '' ? 'member.manual_records' : 'member.edit_active'))) ?></p>
     <form method="post" action="<?= h($formUrl . '#records') ?>">
       <?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
       <input type="hidden" name="action" value="propose">
+      <input type="hidden" name="edit_form" value="<?= h(member_edit_intent((int)$user['id'],$id,$revision)) ?>">
       <?php foreach ($editorRows as $i => $row): ?>
       <fieldset class="fd-record-card">
         <legend><span class="fd-work-index"><?= sprintf('%02d', $i + 1) ?></span>

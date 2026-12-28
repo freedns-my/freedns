@@ -788,7 +788,7 @@ function vc_app_open(string $siteTitle, string $title): string
     $name = $user !== null ? (string)($user['username'] ?? '') : '';
     $merchant = function_exists('fd_merchant_host') && fd_merchant_host();
 
-    $out = '<div class="vc-app">';
+    $out = '<div class="vc-app"><a class="fd-skip-workspace" href="#fd-member-main">' . h(t('member.skip_workspace')) . '</a>';
     $out .= '<input type="checkbox" id="vc-nav-state" class="vc-nav-state" aria-hidden="true">';
     $out .= '<aside class="vc-side">';
     $out .= '<a class="vc-logo" href="' . h(url('account/index.php')) . '">'
@@ -861,7 +861,7 @@ function vc_app_open(string $siteTitle, string $title): string
         . (function_exists('fd_preview_switcher_html') ? fd_preview_switcher_html() : '')
         . ($name !== '' ? '<span class="vc-avatar">' . h(mb_strtoupper(mb_substr($name, 0, 1))) . '</span>' : '')
         . '</span></div>';
-    $out .= '<div class="vc-body">';
+    $out .= '<div class="vc-body" id="fd-member-main" role="main" tabindex="-1">';
 
     return $out;
 }

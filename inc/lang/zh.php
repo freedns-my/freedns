@@ -1499,6 +1499,12 @@ return [
     'member.export_csv' => '表格 CSV',
     'member.export_json' => 'DNS 原始数据（JSON）',
     'member.export_help' => '包含你的域名、申请编号和记录。请妥善保管下载文件。JSON 保留 DNS 原始值，CSV 适合用表格软件查看。',
+    'member.unsaved_draft' => '本次未保存的记录草稿',
+    'member.open_current' => '查看当前记录',
+    'member.skip_workspace' => '跳到工作区',
+    'member.managed_off' => 'DNS 服务商当前不可用，已保存的记录未被修改。',
+    'member.manual_records' => '此后缀的记录由注册局手动管理。在这里保存不会自动发布到 DNS 服务商。',
+    'member.saved_manual' => '注册局已保存记录。此后缀不会自动发布。',
 
     'account.my_domains'      => '我的域名',
     'account.no_domains'      => '还没有用 %s 申请过域名。可以用「申请域名」提交一个，之后就会出现在这里。',

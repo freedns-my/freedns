@@ -1571,6 +1571,12 @@ return [
     'member.export_csv' => 'Spreadsheet CSV',
     'member.export_json' => 'DNS data (JSON)',
     'member.export_help' => 'Includes your domains, request codes and records. Keep the download private. Use JSON for exact DNS values, or CSV for a spreadsheet.',
+    'member.unsaved_draft' => 'Your unsaved record draft',
+    'member.open_current' => 'Read the latest records',
+    'member.skip_workspace' => 'Skip to workspace',
+    'member.managed_off' => 'This DNS provider is unavailable; the saved records have not been changed.',
+    'member.manual_records' => 'Records for this suffix are managed at the registry. Saving here does not publish them to a DNS provider.',
+    'member.saved_manual' => 'The registry saved the records. This suffix does not publish automatically.',
 
     'account.my_domains'      => 'My names',
     'account.no_domains'      => 'No name has been requested with %s yet. Use "Request a domain" to ask for one; it appears here afterwards.',
