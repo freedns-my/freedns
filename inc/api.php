@@ -157,11 +157,11 @@ function api_input(): array
 /** One name in the shape the API answers with (used by the list and by domain.create). */
 function api_domain_shape(array $domain): array
 {
-    $records = 0;
-    try {
-        $records = count(domain_records((int)($domain['id'] ?? 0)));
-    } catch (Throwable $e) {
-        $records = 0;
+    // user_domains() already counts the records in its list query. For an individual
+    // domain, count at the database rather than loading and sorting the record contents.
+    $records = (int)($domain['record_count'] ?? 0);
+    if (!isset($domain['record_count'])) {
+        $records = (int)db_value('SELECT COUNT(*) FROM records WHERE domain_id = ?', [(int)$domain['id']], 0);
     }
 
     return [
@@ -190,16 +190,20 @@ function api_domains_of(array $user): array
 function api_domain_of_user(array $user, string $name): ?array
 {
     $name = strtolower(trim($name));
-    if ($name === '') {
+    $email = strtolower((string)($user['email'] ?? ''));
+    if ($name === '' || $email === '' || !users_table_ready()) {
         return null;
     }
-    foreach (user_domains($user) as $domain) {
-        if (strtolower((string)$domain['name']) === $name) {
-            return $domain;
-        }
-    }
 
-    return null;
+    // Use the unique name index and the same owner predicate as the console. A
+    // matching database collation is not a substitute for the exact name check.
+    $domain = db_one(
+        'SELECT * FROM domains WHERE name = ? AND LOWER(registrant_email) = ? LIMIT 1',
+        [$name, $email]
+    );
+
+    return $domain !== null && strtolower((string)$domain['name']) === $name && user_owns_domain($user, $domain)
+        ? $domain : null;
 }
 
 /** The delegation state of one name: what the console and the API both report. */

@@ -53,25 +53,7 @@ $user = $auth['user'];
 
 /** One name, in the shape the platform promises. */
 $shape = static function (array $domain): array {
-    $records = 0;
-    try {
-        $records = count(domain_records((int)$domain['id']));
-    } catch (Throwable $e) {
-        $records = 0;
-    }
-
-    return [
-        'name'       => (string)$domain['name'],
-        'status'     => (string)$domain['status'],
-        'zone'       => (string)$domain['zone'],
-        'label'      => (string)($domain['label'] ?? ''),
-        'proxied'    => (int)($domain['proxied'] ?? 0) === 1,
-        'delegated'  => (int)($domain['delegated'] ?? 0) === 1,
-        'nameservers' => function_exists('ns_of_domain') ? ns_of_domain($domain) : [],
-        'reserved'   => (int)($domain['reserved'] ?? 0) === 1,
-        'records'    => $records,
-        'created_at' => (string)($domain['created_at'] ?? ''),
-    ];
+    return api_domain_shape($domain) + ['reserved' => (int)($domain['reserved'] ?? 0) === 1];
 };
 
 if ($write) {
