@@ -1,0 +1,324 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * CLI integration checks for the registry read/write path. Requires PHP + PDO
+ * MySQL and an EMPTY, disposable local database already initialized with schema.sql.
+ * No installation config, provider credentials or HTTP/DNS transport is loaded.
+ *
+ * FD_TEST_DB=fd_test_registry FD_TEST_HOST=127.0.0.1 FD_TEST_PORT=3306 \
+ * FD_TEST_DB_USER=test FD_TEST_DB_PASS=... php tools/tests/registry-data-paths.php
+ * FD_TEST_PHP optionally selects the php executable used for concurrent workers.
+ */
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+$dbName = (string)getenv('FD_TEST_DB');
+if (!preg_match('/^fd_(test|astra)_[a-z0-9_]+$/D', $dbName)
+    || getenv('FD_TEST_HOST') !== '127.0.0.1' || !(int)getenv('FD_TEST_PORT')) {
+    fwrite(STDERR, "Set FD_TEST_* to a disposable local fd_test_* database initialized with schema.sql.\n");
+    exit(2);
+}
+define('FD_INC', dirname(__DIR__, 2) . '/inc');
+$GLOBALS['FD_CONFIG'] = ['db' => ['host' => '127.0.0.1', 'port' => (int)getenv('FD_TEST_PORT'),
+    'name' => $dbName, 'user' => (string)getenv('FD_TEST_DB_USER'), 'pass' => (string)getenv('FD_TEST_DB_PASS')]];
+foreach (['functions', 'db', 'auth', 'users', 'merchant', 'ns', 'cloudflare', 'renewal', 'instant', 'api'] as $lib) {
+    require FD_INC . '/' . $lib . '.php';
+}
+$_SERVER['REMOTE_ADDR'] = '192.0.2.123';
+$GLOBALS['FD_ADMIN'] = null; // CLI, no PHP session or real administrator.
+
+function check(bool $value, string $message): void
+{
+    if (!$value) {
+        throw new RuntimeException($message);
+    }
+}
+
+/** A provider double: exactly one fake adapter call is recorded per attempted external write. */
+function publish_records_of(array $records): array
+{
+    return cf_records_of($records);
+}
+
+function publish_sync_domain(int $id, string $name, string $zone, array $rows, bool $proxied): array
+{
+    check(!db()->inTransaction(), 'network call inside database transaction');
+    db_query('INSERT INTO fd_test_provider_calls (domain_id) VALUES (?)', [$id]);
+    switch ($GLOBALS['fake_reply'] ?? 'ok') {
+        case 'slow':
+            // This simulates the provider taking a moment to acknowledge the write.
+            usleep(300000);
+            break;
+        case 'refused':
+            return ['ok' => false, 'error' => 'API token not configured', 'rows' => []];
+        case 'conflict':
+            return ['ok' => false, 'error' => 'the name is already registered', 'rows' => []];
+        case 'partial':
+            return ['ok' => false, 'error' => 'creating second record failed', 'created' => 1, 'rows' => []];
+        case 'throw':
+            throw new RuntimeException('fixture: response was lost');
+        case 'change-state':
+            db_query("UPDATE domains SET status = 'suspended' WHERE id = ?", [$id]);
+            break;
+        case 'update-record':
+            $rows[0]['value'] = '192.0.2.222';
+            replace_records($id, $rows);
+            break;
+    }
+    return ['ok' => true, 'rows' => [['sub' => '', 'type' => 'A', 'value' => '192.0.2.1',
+        'remote_id' => 'test-' . $id, 'fqdn' => $name, 'proxied' => 0]]];
+}
+
+function publish_store_mapping(int $id, array $rows): void
+{
+    cf_store_mapping($id, $rows);
+    if (($GLOBALS['fake_reply'] ?? '') === 'mapping-failure') {
+        throw new RuntimeException('fixture: could not finish mapping');
+    }
+}
+
+function seedUser(string $name): array
+{
+    $email = $name . '@example.test';
+    db_query("INSERT INTO users (username,username_lower,email,email_lower,password_hash,status,is_merchant,created_at)
+        VALUES (?,?,?,?,?,'active',1,NOW())", [$name, $name, $email, $email, 'test/no-login']);
+    return db_one('SELECT * FROM users WHERE id = ?', [(int)db()->lastInsertId()]);
+}
+
+function seedDomain(string $label, array $user, string $status = 'active'): array
+{
+    $code = generate_request_code();
+    db_query('INSERT INTO domains (name,label,zone,status,request_code,registrant_name,registrant_email,created_at,updated_at)
+        VALUES (?,?,?,?,?,?,?,NOW(),NOW())',
+        [$label . '.example.test', $label, 'example.test', $status, $code, $user['username'], $user['email']]);
+    return domain_by_id((int)db()->lastInsertId());
+}
+
+function recordSet(string $group, int $count): array
+{
+    $out = [];
+    for ($i = 0; $i < $count; ++$i) {
+        $out[] = ['sub' => sprintf('%s%03d', $group, $i), 'type' => 'A', 'value' => '192.0.2.' . ($i + 1),
+            'ttl' => $i === 0 ? 1 : 600, 'proxied' => (int)($i === 0)];
+    }
+    return $out;
+}
+
+function counter(string $status): int
+{
+    $queries = ['Com_select' => "SHOW SESSION STATUS LIKE 'Com_select'", 'Com_insert' => "SHOW SESSION STATUS LIKE 'Com_insert'"];
+    return (int)db_one($queries[$status])['Value'];
+}
+
+function calls(int $id): int
+{
+    return (int)db_value('SELECT COUNT(*) FROM fd_test_provider_calls WHERE domain_id = ?', [$id]);
+}
+
+function launch(array $args): array
+{
+    $process = proc_open(array_merge([getenv('FD_TEST_PHP') ?: 'php', __FILE__], $args),
+        [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+    check(is_resource($process), 'worker failed to start');
+    fclose($pipes[0]);
+    return [$process, $pipes[1], $pipes[2]];
+}
+
+function awaitWorker(array $worker)
+{
+    [$process, $stdout, $stderr] = $worker;
+    $result = stream_get_contents($stdout);
+    $errors = stream_get_contents($stderr);
+    fclose($stdout);
+    fclose($stderr);
+    check(proc_close($process) === 0, 'worker failed: ' . $errors);
+    return json_decode($result, true, 512, JSON_THROW_ON_ERROR);
+}
+
+if (($argv[1] ?? '') === 'worker-publish') {
+    $GLOBALS['fake_reply'] = 'slow';
+    echo json_encode(instant_publish((int)$argv[2], $argv[3]), JSON_THROW_ON_ERROR);
+    exit;
+}
+if (($argv[1] ?? '') === 'worker-replace') {
+    replace_records((int)$argv[2], recordSet($argv[3], 40));
+    echo 'true';
+    exit;
+}
+
+check((int)db_value('SELECT COUNT(*) FROM domains') === 0
+    && (int)db_value('SELECT COUNT(*) FROM users') === 0, 'refusing a nonempty database');
+db_query('CREATE TABLE fd_test_provider_calls (domain_id INT NOT NULL) ENGINE=InnoDB');
+$owner = seedUser('fixture-owner');
+$other = seedUser('fixture-other');
+for ($i = 0; $i < 64; ++$i) {
+    $d = seedDomain(sprintf('d%02d', $i), $owner);
+    replace_records((int)$d['id'], recordSet('r', $i % 4));
+}
+$stranger = seedDomain('other', $other);
+users_table_ready();
+
+// Compare against the former query path, using actual session counters rather than timing assertions.
+$start = counter('Com_select');
+$old = [];
+foreach (user_domains($owner) as $row) {
+    $old[$row['name']] = count(domain_records((int)$row['id']));
+}
+$before = counter('Com_select') - $start;
+$start = counter('Com_select');
+$list = api_domains_of($owner);
+$after = counter('Com_select') - $start;
+check(array_column($list, 'records', 'name') === $old && count($list) === 64, 'wrong counts/order, incl zero');
+check($before === 65 && $after === 1, 'domain listing did not use one query');
+check(api_domain_of_user($owner, strtoupper($d['name']))['id'] === $d['id'], 'owned mixed-case lookup');
+check(api_domain_of_user($owner, $stranger['name']) === null && api_domain_of_user($owner, '') === null, 'unowned lookup');
+check(api_domain_shape($d)['records'] === 3, 'single-row fallback count');
+$plan = db_one('EXPLAIN SELECT * FROM domains WHERE name = ? AND LOWER(registrant_email) = ? LIMIT 1',
+    [$d['name'], $owner['email']]);
+check($plan['key'] === 'uniq_domain_name', 'single-name lookup missed unique index');
+printf("List: %d -> %d SELECTs (64 domains, zero-to-three records); detail index: %s.\n", $before, $after, $plan['key']);
+
+// Old schema and caller-owned rollback. Old schema did not have proxied/empty-since columns.
+$id = (int)$d['id'];
+$set = recordSet('s', 96);
+$pdo = db();
+$pdo->beginTransaction();
+db_query('DELETE FROM records WHERE domain_id = ?', [$id]);
+$start = counter('Com_insert');
+foreach ($set as $i => $row) {
+    db_query('INSERT INTO records (domain_id,sub,type,value,ttl,position,created_at,updated_at)
+        VALUES (?,?,?,?,?,?,NOW(),NOW())', [$id, $row['sub'], $row['type'], $row['value'], $row['ttl'], $i + 1]);
+}
+$oldWrites = counter('Com_insert') - $start;
+$pdo->rollBack();
+$start = counter('Com_insert');
+replace_records($id, $set);
+$batchWrites = counter('Com_insert') - $start;
+check($oldWrites === 96 && $batchWrites === 3, '96 records should take 3 INSERTs');
+$saved = domain_records($id);
+check(count($saved) === 96 && (int)$saved[0]['ttl'] === 1 && (int)$saved[95]['position'] === 96, 'record order/Auto TTL');
+$bad = $set;
+$bad[90] = $bad[0];
+try {
+    replace_records($id, $bad);
+    throw new RuntimeException('late duplicate erroneously accepted');
+} catch (PDOException $expected) {
+    check((int)$expected->errorInfo[1] === 1062, 'unexpected failure');
+}
+check(domain_records($id) === $saved && !db()->inTransaction(), 'partial delete/insert survived');
+db()->beginTransaction();
+replace_records($id, []);
+check(db()->inTransaction() && domain_records($id) === [], 'nested ownership lost');
+db()->rollBack();
+check(domain_records($id) === $saved, 'outer rollback did not restore exact original rows');
+printf("Replace: %d -> %d INSERTs for %d records. Late batch failure restores original row IDs.\n", $oldWrites, $batchWrites, count($saved));
+
+// The race requires two different database sessions (never fork a PHP process with a live PDO).
+db()->beginTransaction();
+db_one('SELECT id FROM domains WHERE id = ? FOR UPDATE', [$id]);
+$writer1 = launch(['worker-replace', (string)$id, 'x']);
+$writer2 = launch(['worker-replace', (string)$id, 'y']);
+db()->commit();
+check(awaitWorker($writer1) === true && awaitWorker($writer2) === true, 'concurrent replacement failed');
+$final = domain_records($id);
+check(count($final) === 40 && count(array_unique(array_map(static fn($r) => $r['sub'][0], $final))) === 1,
+    'concurrent replacements mixed record sets');
+
+// Two holders observed the same reusable row; only the first one still owns that observation.
+$oldRow = seedDomain('reused', $owner, 'deleted');
+$validated = ['name' => $oldRow['name'], 'zone' => $oldRow['zone'], 'label' => $oldRow['label'],
+    'reuse' => $oldRow, 'records' => recordSet('a', 1)];
+$first = instant_reserve($owner, $validated);
+check($first['ok'] && $first['request_code'] !== $oldRow['request_code'], 'could not reclaim on base schema: ' . $first['error']);
+$late = instant_reserve($other, $validated);
+check(!$late['ok'] && domain_by_id((int)$oldRow['id'])['request_code'] === $first['request_code'], 'stale reservation replaced');
+check(api_read_reservation($other, $first['domain_id'], $first['request_code']) === null, 'wrong account can read reservation');
+$errors = [];
+instant_validate_new(['zone' => $oldRow['zone'], 'label' => $oldRow['label']], $other, [$oldRow['zone'] => []], $errors,
+    [['sub' => '', 'type' => 'A', 'value' => '192.0.2.12']]);
+check($errors !== [] && strpos(implode(' ', $errors), $first['request_code']) === false, 'duplicate reveals holder code');
+check(strlen(instant_lock_name('fd:new:' . str_repeat('a', 65) . '@example.test')) <= 64, 'long advisory key');
+
+// Both retries start before acknowledgement; only one is allowed to contact the fake provider.
+$pending = seedDomain('parallel', $owner, 'pending');
+$pid = (int)$pending['id'];
+$one = launch(['worker-publish', (string)$pid, $pending['request_code']]);
+$two = launch(['worker-publish', (string)$pid, $pending['request_code']]);
+check(awaitWorker($one)['ok'] && awaitWorker($two)['ok'], 'concurrent retries must converge');
+check(domain_by_id($pid)['status'] === 'active' && calls($pid) === 1, 'duplicate provider submission');
+check(!instant_publish($pid, $oldRow['request_code'])['ok'] && calls($pid) === 1, 'stale generation contacted provider');
+
+foreach (['refused', 'conflict', 'partial', 'mapping-failure', 'throw', 'change-state', 'update-record'] as $i => $mode) {
+    $pending = seedDomain('case' . $i, $owner, 'pending');
+    $pid = (int)$pending['id'];
+    replace_records($pid, recordSet('p', 1));
+    $GLOBALS['fake_reply'] = $mode;
+    $out = instant_publish($pid, $pending['request_code']);
+    $current = domain_by_id($pid);
+    check(!$out['ok'] && calls($pid) === 1, 'unexpected success: ' . $mode);
+    if ($mode === 'conflict') {
+        check($out['kind'] === 'conflict' && $current === null, 'unpublished local reservation was not discarded');
+    } elseif ($mode === 'refused') {
+        check($out['kind'] === 'temporary' && !instant_needs_reconciliation($current), 'known refusal is not retryable');
+        $GLOBALS['fake_reply'] = 'ok';
+        check(instant_publish($pid, $pending['request_code'])['ok'] && calls($pid) === 2, 'configuration repair retry');
+    } elseif ($mode === 'change-state') {
+        check($out['kind'] === 'reconcile' && $current['status'] === 'suspended', 'state change overwritten');
+    } else {
+        check($out['kind'] === 'reconcile' && instant_needs_reconciliation($current), 'uncertain outcome lost: ' . $mode);
+        check(!instant_publish($pid, $pending['request_code'])['ok'] && calls($pid) === 1, 'ambiguous change repeated');
+        check(!(int)db_value('SELECT COUNT(*) FROM dns_records WHERE domain_id = ?', [$pid]), 'partial mapping committed');
+    }
+}
+echo "Concurrent, stale, partial, mapping-failure and operator-review cases passed (fake provider only).\n";
+
+// Exercise the optional columns in a second schema configuration, after the old one.
+$ordinary = seedUser('fixture-regular');
+db_query('UPDATE users SET is_merchant = 0 WHERE id = ?', [$ordinary['id']]);
+$ordinary['is_merchant'] = 0;
+$ordinary['policy_permanent'] = 0;
+$new = ['name' => 'renewable.example.test', 'label' => 'renewable', 'zone' => 'example.test', 'reuse' => null,
+    'records' => [['sub' => '', 'type' => 'A', 'value' => '192.0.2.8']]];
+if (!renewal_columns_ready()) {
+    $refused = instant_reserve($ordinary, $new);
+    check(!$refused['ok'] && !db_value('SELECT 1 FROM domains WHERE name = ?', [$new['name']], 0),
+        'missing expiry storage must not grant a permanent name');
+}
+$columns = ['domains' => ['records_empty_since' => 'DATETIME NULL', 'expires_at' => 'DATETIME NULL',
+    'renewed_at' => 'DATETIME NULL', 'renew_count' => 'INT NOT NULL DEFAULT 0',
+    'renewal_notices' => "VARCHAR(64) NOT NULL DEFAULT ''", 'ddns_token' => 'VARCHAR(64) NULL',
+    'ddns_updated_at' => 'DATETIME NULL'], 'records' => ['proxied' => 'TINYINT NOT NULL DEFAULT 0']];
+foreach ($columns as $table => $definitions) {
+    foreach ($definitions as $column => $definition) {
+        if (db_one("SHOW COLUMNS FROM $table LIKE '$column'") === null) {
+            db_query("ALTER TABLE $table ADD COLUMN $column $definition");
+        }
+    }
+}
+unset($GLOBALS['FD_REC_PROXIED'], $GLOBALS['FD_REC_EMPTY_COL'], $GLOBALS['FD_RENEWAL_COLS']);
+$registered = instant_reserve($ordinary, $new);
+check($registered['ok'] && domain_by_id($registered['domain_id'])['expires_at'] !== null,
+    'renewable registration did not get an expiry');
+$reservation = seedDomain('clean-reuse', $owner, 'deleted');
+db_query("UPDATE domains SET delegated=1, nameservers='ns.example.test', glue='192.0.2.1', ddns_token='fixture',
+    ddns_updated_at=NOW(), ref_code='old-ref', provider_email='prior@example.test' WHERE id=?", [$reservation['id']]);
+$reuse = instant_reserve($other, ['name' => $reservation['name'], 'zone' => $reservation['zone'],
+    'label' => $reservation['label'], 'reuse' => $reservation, 'records' => recordSet('f', 1)]);
+check($reuse['ok'], 'could not reuse migrated domain');
+$row = domain_by_id($reuse['domain_id']);
+foreach (['ddns_token', 'ddns_updated_at', 'nameservers', 'glue', 'ref_code', 'provider_email'] as $field) {
+    check($row[$field] === null, "old $field survived reassignment");
+}
+check(!(int)$row['delegated'] && (int)domain_records($reuse['domain_id'])[0]['proxied'] === 1, 'delegation/proxy');
+replace_records($reuse['domain_id'], []);
+$emptySince = domain_by_id($reuse['domain_id'])['records_empty_since'];
+check($emptySince !== null, 'no empty-since marker');
+db()->beginTransaction();
+replace_records($reuse['domain_id'], recordSet('z', 1));
+check(domain_by_id($reuse['domain_id'])['records_empty_since'] === null, 'nonempty marker not cleared');
+db()->rollBack();
+check(domain_by_id($reuse['domain_id'])['records_empty_since'] === $emptySince && domain_records($reuse['domain_id']) === [],
+    'rolled-back nonempty write changed marker');
+echo "Base + extended schema: expiry policy, recycling cleanup, proxy/TTL, empty marker and rollback passed.\n";
