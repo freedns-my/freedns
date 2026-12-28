@@ -237,8 +237,8 @@ function vcs_language_links(bool $withSeparators = true): string
         $links = (string)preg_replace('/\s*&middot;\s*/', '', $links);
     }
 
-    $all = '<a href="' . h(vcs_url('language.php')) . '">'
-        . vcs_t('更多语言', 'All languages') . '</a>';
+    $all = '<a href="' . h(lang_chooser_url()) . '">'
+        . h(t('langpicker.all')) . '</a>';
 
     return $links === ''
         ? $all

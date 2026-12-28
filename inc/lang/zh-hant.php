@@ -117,8 +117,7 @@ $over = [
     'request.done_status'    => '狀態：',
     'request.done_submitted' => '提交時間：',
     'request.done_records'   => '本次申請記錄的記錄 &mdash; 網域將正好解析為以下內容：',
-    'request.done_review'    => '管理員會人工審核。做出決定後狀態會變為 <code>ACTIVE</code>（已生效）或 '
-        . '<code>REJECTED</code>（已拒絕），上面的記錄也會寫入 <code>%s</code> zone。',
+    'request.done_review' => '你的記錄已儲存並立即發布。',
     'request.done_mail'      => '如果郵件能送達，我們還會給 %s 發送通知。',
     'request.done_manage'    => '通過後，你可以用這個申請編號和電子郵件到 %s 頁面修改記錄、新增子網域和 '
         . '<code>TXT</code> 記錄。',
@@ -1215,8 +1214,7 @@ $over = [
     'index.manage_link'    => '管理記錄',
     'index.psl_link'       => 'Public Suffix List（公共後綴列表）',
     'request.heading'        => '申請網域',
-    'request.intro'          => '請填寫下面的表單來申請網域。帶 <strong>*</strong> 的為必填項。申請由人工審核，'
-        . '請先閱讀 %s。',
+    'request.intro' => '網域會在控制台立即核發。請先登入，選擇後綴、輸入名稱，然後送出。',
     'request.closed'         => '申請表單暫時關閉。',
     'request.no_zone'        => '還沒有設定任何後綴，管理員需要先在 <em>管理後台 → Zones</em> 裡新增一個，'
         . '之後才能接受申請。',
@@ -1284,7 +1282,7 @@ $over = [
     'manage.note_label'     => '備註（選填）',
     'manage.submit'         => '儲存記錄',
     'manage.can_2'          => '修改已生效網域的記錄（立即生效）；',
-    'manage.queued_notice'  => '你在 %s 送出過一次變更。下面的表單以它為起點；再次儲存會覆蓋它。',
+    'manage.queued_notice' => '以下記錄在網域發布期間已儲存，現在已生效。',
     'manage.pending_notice' => '這個網域還沒生效，所以尚未對外發布。這裡的修改會立即儲存。',
     'status.change_title'   => '記錄變更',
     'status.change_text'    => '你在 %s 送出過一次記錄變更。',    'val.dup_race'         => '域名 %s 在你提交的同時剛被別人申請了，請換一個名字。',
@@ -1306,6 +1304,16 @@ $over = [
     'val.register_daily_full' => '今天的新帳戶名額已經用完（每天 %s 個），請明天再試試。',
     'val.srv_need_purpose' => '請選擇這台伺服器的用途。',
     'val.srv_pending' => '伺服器還在準備中，請稍後再試。',
+
+    /* Language chooser and registry operations. */
+    'langpicker.all' => '所有語言',
+    'langpicker.back' => '回到原頁面',
+    'langpicker.title' => '選擇語言',
+    'langpicker.intro' => '選擇閱讀此頁時使用的語言。尚未翻譯的內容會顯示為英文；繁體中文缺少的譯文可能以簡體中文顯示。',
+    'langpicker.current' => '目前語言',
+    'langpicker.bookmark' => '將這個語言的網址加入書籤，下次就能用同一種語言開啟。此選擇不會變更帳號設定。',
+    'langpicker.help' => '本站譯文由志工維護。',
+    'langpicker.contribute' => '參與翻譯',
 ];
 
 return array_merge($base, $over);

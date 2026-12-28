@@ -114,8 +114,7 @@ return [
     'index.psl_link'       => 'Public Suffix List (senarai akhiran awam)',
 
     /* ============ Kelompok 2: borang permohonan ============ */
-    'request.intro'          => 'Mohon domain melalui borang di bawah. <strong>*</strong> bermaksud wajib. Permohonan '
-        . 'disemak oleh manusia, jadi sila baca %s terlebih dahulu.',
+    'request.intro' => 'Nama domain dikeluarkan serta-merta melalui konsol. Log masuk, pilih akhiran dan label, kemudian hantar.',
     'request.closed'         => 'Borang permohonan ditutup buat sementara.',
     'request.no_zone'        => 'Belum ada akhiran dikonfigurasikan. Pentadbir perlu menambahnya di '
         . '<em>Pentadbir → Zones</em> sebelum permohonan boleh diterima.',
@@ -165,9 +164,7 @@ return [
     'request.done_status'    => 'Status:',
     'request.done_submitted' => 'Masa hantar:',
     'request.done_records'   => 'Rekod bagi permohonan ini &mdash; domain akan diselesaikan seperti berikut:',
-    'request.done_review'    => 'Pentadbir akan menyemak secara manual. Setelah diputuskan, status menjadi '
-        . '<code>ACTIVE</code> (aktif) atau <code>REJECTED</code> (ditolak), dan rekod di atas akan diterbitkan dalam '
-        . 'zon <code>%s</code>.',
+    'request.done_review' => 'Rekod anda telah disimpan dan diterbitkan serta-merta.',
     'request.done_mail'      => 'Jika e-mel boleh sampai, kami juga memberitahu %s.',
     'request.done_manage'    => 'Selepas diluluskan, gunakan nombor permohonan dan alamat e-mel ini untuk mengubah '
         . 'rekod, menambah subdomain dan rekod <code>TXT</code> pada halaman %s.',
@@ -1463,7 +1460,7 @@ return [
     'manage.note_label'     => 'Nota (pilihan)',
     'manage.submit'         => 'Simpan rekod',
     'manage.can_2'          => 'ubah rekod domain aktif (serta-merta);',
-    'manage.queued_notice'  => 'Anda menghantar perubahan pada %s. Borang di bawah bermula daripadanya.',
+    'manage.queued_notice' => 'Rekod di bawah disimpan semasa nama domain sedang diterbitkan dan kini telah aktif.',
     'manage.pending_notice' => 'Domain ini belum aktif, jadi tiada yang diterbitkan. Perubahan disimpan serta-merta.',
     'status.change_title'   => 'Perubahan rekod',
     'status.change_text'    => 'Perubahan rekod dihantar pada %s.',    'val.dup_race'         => 'Domain %s telah diambil orang lain sejurus sebelum permintaan anda. Sila cuba nama lain.',
@@ -1485,4 +1482,61 @@ return [
     'val.register_daily_full' => 'Kuota akaun baharu hari ini telah habis (%s sehari). Sila cuba lagi esok.',
     'val.srv_need_purpose' => 'Pilih kegunaan pelayan ini.',
     'val.srv_pending' => 'Pelayan masih disediakan; cuba lagi sebentar.',
+
+    /* Language chooser and registry operations. */
+    'langpicker.all' => 'Semua bahasa',
+    'langpicker.back' => 'Kembali ke halaman asal',
+    'langpicker.title' => 'Pilih bahasa',
+    'langpicker.intro' => 'Pilih bahasa untuk halaman ini. Teks yang belum diterjemahkan dipaparkan dalam bahasa Inggeris. Untuk bahasa Cina Tradisional, sebahagian teks mungkin dipaparkan dalam bahasa Cina Ringkas.',
+    'langpicker.current' => 'Bahasa semasa',
+    'langpicker.bookmark' => 'Tandakan alamat halaman dalam bahasa pilihan anda untuk lawatan seterusnya. Pilihan ini tidak mengubah tetapan akaun.',
+    'langpicker.help' => 'Terjemahan diselenggara oleh sukarelawan.',
+    'langpicker.contribute' => 'Bantu menterjemah',
+    'val.ns_provider_manual' => 'Akhiran ini tidak membenarkan pelayan nama tersuai.',
+    'val.ns_inside' => '“%s” berada di bawah nama domain itu sendiri dan tidak boleh digunakan kerana rekod glue tidak disokong. Gunakan pelayan nama luaran, contohnya Cloudflare.',
+    'account.login_required' => 'Sila log masuk ke konsol dahulu.',
+    'account.logout' => 'Log keluar',
+    'ns.not_ours_title' => 'Nama domain ini menggunakan pelayan nama luaran',
+    'ns.not_ours_body' => 'Pelayan nama luaran (%s) menjawab pertanyaan DNS. Urus rekod A / AAAA / CNAME / TXT melalui penyedia DNS tersebut, bukan di sini.',
+    'ns.not_ours_where' => 'Untuk mengubah rekod di sini, tukar kembali kepada DNS pendaftar. Mengekalkan perwakilan tidak menjejaskan resolusi sedia ada.',
+    'ns.switch_to_ours' => 'Tukar kembali kepada DNS pendaftar',
+    'ns.switch_warning' => 'Selepas ditukar, pendaftar ini akan menjawab pertanyaan DNS semula. Rekod pihak ketiga tidak disalin dan perlu dimasukkan semula secara manual.',
+    'ns.switch_confirm' => 'Tukar kembali kepada DNS pendaftar? Selepas itu anda perlu memasukkan rekod semula di sini.',
+    'ns.switched_back' => 'Nama domain ini kembali menggunakan DNS pendaftar. Senarai rekod masih kosong; sila tambah rekod di sini.',
+    'account.renewed_ok' => 'Pembaharuan berjaya. Tarikh luput baharu: %s',
+    'account.renewed_permanent' => 'Nama domain ini kekal dan tidak memerlukan pembaharuan manual.',
+    'account.renewed_failed' => 'Pembaharuan tidak dapat diselesaikan. Sila cuba lagi nanti.',
+    'val.email_verify_first' => 'Sahkan alamat e-mel anda dahulu. Buka mesej pengesahan yang dihantar semasa pendaftaran dan klik pautannya sebelum mendaftarkan nama domain.',
+    'whois.source_freedns' => 'Sumber: pendaftar FreeDns',
+    'whois.source_dnshe' => 'Sumber: WHOIS DNSHE',
+    'whois.source_rdap' => 'Sumber: RDAP awam',
+    'whois.source_whois43' => 'Sumber: WHOIS awam (port 43)',
+    'whois.dnshe_note' => 'Jawapan ini diperoleh daripada perkhidmatan WHOIS DNSHE. Ia juga meliputi nama yang didaftarkan di DNSHE tetapi tidak di FreeDns.',
+    'whois.dnshe_not_found' => 'DNSHE tidak menemukan pendaftaran bagi %s.',
+    'whois.not_registered_both' => 'Tiada padanan: %1$s tidak didaftarkan di FreeDns mahupun di DNSHE di bawah %2$s. Permohonan yang masih menunggu atau ditolak tidak dipaparkan.',
+    'val.limit_user_daily' => 'Akaun ini telah mencapai had domain hariannya (%s nama hari ini). Cuba lagi esok.',
+    'val.limit_user_hourly' => 'Akaun ini telah mencapai had domain setiap jam (%s nama dalam sejam yang lalu). Cuba lagi nanti.',
+    'api.docs_create' => 'Daftarkan nama domain baharu. Peraturan dan had konsol terpakai; akaun pedagang kekal tanpa had.
+
+  POST %s?action=domain.create&name=newhost.kz.ci&ip=1.2.3.4
+  POST %s?action=domain.create  (badan JSON)
+       {"name":"newhost.kz.ci","records":[{"type":"A","value":"1.2.3.4"}]}
+
+Set rekod wajib mengandungi A, AAAA atau CNAME di pangkal domain. TXT tidak wajib. Nama anak boleh ditambah selepas domain aktif. Untuk beberapa rekod gunakan records=[{name,type,value,ttl?}], atau gunakan ip / ipv6 / cname / txt. Respons mengandungi domain dan rekod yang dicipta. Jika penerbitan gagal buat sementara waktu, domain akan kekal menunggu. Cuba lagi melalui POST action=domain.retry&name=... atau retry=1 pada domain.create.',
+    'api.docs_nameservers' => 'Perwakilan pelayan nama (NS tersuai) mengikut peraturan konsol. Semak keadaan semasa:
+
+  GET  %s?action=domain.nameservers&domain=myname.xyz.ci
+
+Tetapkan 2 hingga 4 pelayan nama luaran. Pelayan tidak boleh berada di bawah domain itu sendiri kerana rekod glue tidak disokong. Rekod A/AAAA/CNAME/TXT pendaftar akan ditarik balik dan perkhidmatan DNS anda akan menjawab pertanyaan.
+
+  POST %s?action=domain.nameservers&domain=myname.xyz.ci&nameservers=ns1.example.com,ns2.example.com
+  POST %s?action=domain.nameservers  (badan JSON)
+       {"domain":"myname.xyz.ci","nameservers":["ns1.example.com","ns2.example.com"]}
+
+Kembali kepada DNS pendaftar (rekod perlu dimasukkan semula):
+
+  POST %s?action=domain.nameservers&domain=myname.xyz.ci&clear=1
+  POST %s?action=domain.nameservers  {"domain":"myname.xyz.ci","nameservers":[]}
+
+Nama mesti aktif, akhirannya mesti membenarkan pelayan nama tersuai dan penyedia mesti menyokong rekod NS. Semasa diwakilkan, perubahan melalui record.add/update/delete tidak dibenarkan. Respons action=domains menyertakan nameservers.',
 ];

@@ -825,26 +825,14 @@ function vc_app_open(string $siteTitle, string $title): string
     /* The console language menu: one link per language, the current one in bold. The public footer's
      * "English · 简体中文" line is inline text and looks broken inside a menu, so the list is built here. */
     $fdLangMenu = '';
-    if (function_exists('fd_languages') && function_exists('lang_url')) {
-        $fdScript = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '/account/index.php'));
-        $fdBasePath = rtrim((string)(parse_url(app_base_url(), PHP_URL_PATH) ?? ''), '/');
-        if ($fdBasePath !== '' && str_starts_with($fdScript, $fdBasePath)) {
-            $fdScript = substr($fdScript, strlen($fdBasePath));
-        }
-        $fdPath = ltrim($fdScript, '/');
-        foreach (array_keys(fd_languages()) as $fdCode) {
-            if ($fdCode !== 'en' && str_starts_with($fdPath, $fdCode . '/')) {
-                $fdPath = substr($fdPath, strlen($fdCode) + 1);
-                break;
-            }
-        }
-        $fdQuery = (string)($_SERVER['QUERY_STRING'] ?? '');
-        $fdSuffix = $fdQuery !== '' ? '?' . $fdQuery : '';
-        foreach (fd_languages() as $fdCode => $fdNames) {
+    [$fdPage, $fdFilters] = lang_destination();
+    foreach (fd_languages() as $fdCode => $fdNames) {
+        $fdHref = lang_destination_url($fdCode, $fdPage, $fdFilters);
+        if ($fdHref !== '') {
             $fdLabel = h((string)$fdNames[0]);
             $fdLangMenu .= $fdCode === lang()
-                ? '<strong>' . $fdLabel . '</strong>'
-                : '<a href="' . h(lang_url($fdCode, $fdPath) . $fdSuffix) . '">' . $fdLabel . '</a>';
+                ? '<strong lang="' . h($fdCode) . '">' . $fdLabel . '</strong>'
+                : '<a href="' . h($fdHref) . '" lang="' . h($fdCode) . '" hreflang="' . h($fdCode) . '">' . $fdLabel . '</a>';
         }
     }
 
@@ -1314,34 +1302,18 @@ function page_header(string $title): void
         $fdDesc = function_exists('mb_substr') ? mb_substr($fdDesc, 0, 300) : substr($fdDesc, 0, 300);
         echo '<meta name="description" content="' . h($fdDesc) . "\">\n";
 
-        /*
-         * hreflang: tell a search engine that the same page exists in the other languages, so it shows the right
-         * one to the right reader instead of treating them as duplicates. A language is only listed when it can
-         * actually be shown (English lives in the root, the others in a directory), and x-default points at
-         * English - the address that always works.
-         */
-        if (function_exists('fd_languages') && function_exists('lang')) {
-            $fdRoot  = defined('FD_ROOT') ? FD_ROOT : dirname(__DIR__);
-            $fdPath  = '/' . ltrim((string)parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH), '/');
-            $fdStrip = rtrim((string)(parse_url(function_exists('app_base_url') ? app_base_url() : '', PHP_URL_PATH) ?? ''), '/');
-            if ($fdStrip !== '' && str_starts_with($fdPath, $fdStrip . '/')) {
-                $fdPath = substr($fdPath, strlen($fdStrip));
-            }
+        // Only advertise equivalent pages, never a nonexistent wrapper or a chooser return URL.
+        [$fdPage, $fdFilters] = lang_destination();
+        if ($fdPage === lang_request_page()) {
             foreach (array_keys(fd_languages()) as $fdCode) {
-                if ($fdCode !== 'en' && str_starts_with($fdPath, '/' . $fdCode . '/')) {
-                    $fdPath = substr($fdPath, strlen($fdCode) + 1);
-                    break;
+                $fdHref = lang_destination_url($fdCode, $fdPage, $fdFilters);
+                if ($fdHref !== '') {
+                    echo '<link rel="alternate" hreflang="' . h($fdCode) . '" href="' . h($fdHref) . "\">\n";
+                    if ($fdCode === 'en') {
+                        echo '<link rel="alternate" hreflang="x-default" href="' . h($fdHref) . "\">\n";
+                    }
                 }
             }
-            $fdBase = function_exists('app_base_url') ? rtrim(app_base_url(), '/') : '';
-            foreach (fd_languages() as $fdCode => $fdNames) {
-                if ($fdCode !== 'en' && !is_dir($fdRoot . '/' . $fdCode)) {
-                    continue;
-                }
-                echo '<link rel="alternate" hreflang="' . h($fdCode) . '" href="'
-                    . h($fdBase . ($fdCode === 'en' ? '' : '/' . $fdCode) . $fdPath) . "\">\n";
-            }
-            echo '<link rel="alternate" hreflang="x-default" href="' . h($fdBase . $fdPath) . "\">\n";
         }
     }
     $fdDocTitle = $title;

@@ -1354,4 +1354,14 @@ return [
     'whois.not_registered_both' => '未找到：%s 未在 FreeDns 注册，DNSHE 也未查询到 %s 下的注册记录。待审核与被拒绝的申请不会被显示。',
     'val.limit_user_daily' => '这个账户今天已达到每日域名上限（今天最多 %s 个），请明天再试。',
     'val.limit_user_hourly' => '这个账户已达到每小时域名上限（最近一小时最多 %s 个），请稍后再试。',
+
+    /* Language chooser and registry operations. */
+    'langpicker.all' => '所有语言',
+    'langpicker.back' => '返回原页面',
+    'langpicker.title' => '选择语言',
+    'langpicker.intro' => '选择阅读此页时使用的语言。尚未翻译的内容会显示为英文；繁体中文缺少的译文可能以简体中文显示。',
+    'langpicker.current' => '当前语言',
+    'langpicker.bookmark' => '收藏对应语言的网址，下次即可用同一种语言打开。此选择不会修改账户设置。',
+    'langpicker.help' => '本站译文由志愿者维护。',
+    'langpicker.contribute' => '参与翻译',
 ];

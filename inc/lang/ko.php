@@ -104,8 +104,7 @@ return [
     'index.psl_link'       => 'Public Suffix List(공용 접미사 목록)',
 
     /* ============ 제2차: 신청 양식 ============ */
-    'request.intro'          => '아래 양식으로 도메인을 신청합니다. <strong>*</strong>는 필수입니다. 사람이 직접 '
-        . '심사하므로 먼저 %s을(를) 읽어 주세요.',
+    'request.intro' => '콘솔에서 도메인을 즉시 발급받을 수 있습니다. 로그인한 뒤 접미사를 선택하고 이름을 입력하여 제출하세요.',
     'request.closed'         => '신청 양식이 잠시 닫혀 있습니다.',
     'request.no_zone'        => '설정된 접미사가 없습니다. 관리자가 <em>관리자 → Zones</em>에서 먼저 추가해야 '
         . '신청을 받을 수 있습니다.',
@@ -150,8 +149,7 @@ return [
     'request.done_status'    => '상태:',
     'request.done_submitted' => '제출 시각:',
     'request.done_records'   => '이번 신청의 레코드 &mdash; 도메인은 다음과 같이 해석됩니다:',
-    'request.done_review'    => '관리자가 사람이 직접 심사합니다. 결정되면 상태가 <code>ACTIVE</code>(활성) 또는 '
-        . '<code>REJECTED</code>(거부)가 되고, 위 레코드가 <code>%s</code> zone에 게시됩니다.',
+    'request.done_review' => '레코드를 저장하고 즉시 게시했습니다.',
     'request.done_mail'      => '메일이 도달할 수 있다면 %s에도 알립니다.',
     'request.done_manage'    => '승인 후에는 이 신청 번호와 메일 주소로 %s 페이지에서 레코드 수정, 서브도메인 및 '
         . '<code>TXT</code> 레코드 추가를 할 수 있습니다.',
@@ -1428,7 +1426,7 @@ return [
     'manage.note_label'     => '메모(선택)',
     'manage.submit'         => '레코드 저장',
     'manage.can_2'          => '활성 도메인의 레코드 변경(즉시 적용);',
-    'manage.queued_notice'  => '%s에 변경을 제출했습니다. 아래 양식은 그 내용에서 시작합니다.',
+    'manage.queued_notice' => '도메인을 게시하는 동안 저장한 아래 레코드가 이제 적용되었습니다.',
     'manage.pending_notice' => '아직 활성화되지 않은 도메인이라 게시되지 않습니다. 변경은 즉시 저장됩니다.',
     'status.change_title'   => '레코드 변경',
     'status.change_text'    => '%s에 레코드 변경을 제출했습니다.',    'val.dup_race'         => '도메인 %s 은(는) 제출 직전에 다른 사용자가 신청했습니다. 다른 이름을 사용해 주세요.',
@@ -1450,4 +1448,61 @@ return [
     'val.register_daily_full' => '오늘의 신규 계정 한도를 모두 사용했습니다(하루 %s개). 내일 다시 시도해 주세요.',
     'val.srv_need_purpose' => '서버 용도를 선택해 주세요.',
     'val.srv_pending' => '서버가 아직 준비 중입니다. 잠시 후 다시 시도해 주세요.',
+
+    /* Language chooser and registry operations. */
+    'langpicker.all' => '모든 언어',
+    'langpicker.back' => '원래 페이지로 돌아가기',
+    'langpicker.title' => '표시 언어 선택',
+    'langpicker.intro' => '이 페이지를 볼 언어를 선택하세요. 번역되지 않은 내용은 영어로 표시되며, 중국어 번체에서는 일부가 간체로 표시될 수 있습니다.',
+    'langpicker.current' => '현재 언어',
+    'langpicker.bookmark' => '이 언어의 주소를 북마크하면 다음에도 같은 언어로 열 수 있습니다. 계정 설정은 바뀌지 않습니다.',
+    'langpicker.help' => '번역은 자원봉사자들이 관리합니다.',
+    'langpicker.contribute' => '번역에 참여하기',
+    'val.ns_provider_manual' => '이 접미사는 사용자 지정 네임서버를 허용하지 않습니다.',
+    'val.ns_inside' => '“%s”은(는) 이 도메인 아래에 있으며 글루 레코드를 지원하지 않아 사용할 수 없습니다. Cloudflare 등의 외부 네임서버를 사용하세요.',
+    'account.login_required' => '먼저 콘솔에 로그인하세요.',
+    'account.logout' => '로그아웃',
+    'ns.not_ours_title' => '이 도메인은 외부 네임서버를 사용합니다',
+    'ns.not_ours_body' => '외부 네임서버(%s)가 응답합니다. A / AAAA / CNAME / TXT 레코드는 여기가 아니라 해당 DNS 서비스에서 관리하세요.',
+    'ns.not_ours_where' => '여기서 레코드를 변경하려면 먼저 레지스트리 DNS로 전환하세요. 위임을 유지해도 현재 이름 확인에는 영향이 없습니다.',
+    'ns.switch_to_ours' => '레지스트리 DNS로 전환',
+    'ns.switch_warning' => '전환 후에는 이 레지스트리가 다시 응답합니다. 외부 서비스의 레코드는 복사되지 않으므로 직접 다시 입력해야 합니다.',
+    'ns.switch_confirm' => '레지스트리 DNS로 전환할까요? 전환 후에는 여기서 레코드를 직접 다시 입력해야 합니다.',
+    'ns.switched_back' => '레지스트리 DNS로 전환했습니다. 레코드가 비어 있으니 여기서 추가하세요.',
+    'account.renewed_ok' => '갱신했습니다. 새 만료일: %s',
+    'account.renewed_permanent' => '이 도메인은 영구 도메인이므로 직접 갱신할 필요가 없습니다.',
+    'account.renewed_failed' => '갱신하지 못했습니다. 나중에 다시 시도하세요.',
+    'val.email_verify_first' => '먼저 이메일 주소를 확인하세요. 가입 시 받은 확인 메일의 링크를 연 후 도메인을 등록하세요.',
+    'whois.source_freedns' => '출처: FreeDns 레지스트리',
+    'whois.source_dnshe' => '출처: DNSHE WHOIS',
+    'whois.source_rdap' => '출처: 공개 RDAP',
+    'whois.source_whois43' => '출처: 공개 WHOIS(포트 43)',
+    'whois.dnshe_note' => 'DNSHE의 WHOIS 응답입니다. FreeDns에는 없지만 DNSHE에 등록된 도메인도 포함됩니다.',
+    'whois.dnshe_not_found' => 'DNSHE에서 %s 등록 정보를 찾을 수 없습니다.',
+    'whois.not_registered_both' => '일치하는 결과가 없습니다. %1$s은(는) FreeDns나 %2$s에 대한 DNSHE 등록부에 등록되어 있지 않습니다. 대기 중이거나 거절된 요청은 표시하지 않습니다.',
+    'val.limit_user_daily' => '이 계정이 오늘의 도메인 등록 한도(%s개)에 도달했습니다. 내일 다시 시도하세요.',
+    'val.limit_user_hourly' => '이 계정이 지난 한 시간의 도메인 등록 한도(%s개)에 도달했습니다. 나중에 다시 시도하세요.',
+    'api.docs_create' => '새 도메인을 등록합니다. 콘솔과 같은 규칙과 한도가 적용되며 판매자 계정의 무제한 허용량은 유지됩니다.
+
+  POST %s?action=domain.create&name=newhost.kz.ci&ip=1.2.3.4
+  POST %s?action=domain.create  (JSON 본문)
+       {"name":"newhost.kz.ci","records":[{"type":"A","value":"1.2.3.4"}]}
+
+도메인 루트의 A, AAAA 또는 CNAME 레코드가 하나 이상 필요합니다. TXT는 선택 사항이며 하위 이름은 활성화 후 추가할 수 있습니다. 여러 레코드는 records=[{name,type,value,ttl?}], 단일 값은 ip / ipv6 / cname / txt로 전달합니다. 응답에는 생성한 도메인과 레코드가 포함됩니다. 일시적으로 게시에 실패하면 대기 상태가 되며, POST action=domain.retry&name=... 또는 domain.create의 retry=1로 다시 게시할 수 있습니다.',
+    'api.docs_nameservers' => '네임서버 위임에는 콘솔과 같은 규칙이 적용됩니다. 현재 상태 확인:
+
+  GET  %s?action=domain.nameservers&domain=myname.xyz.ci
+
+외부 네임서버 2~4개를 지정합니다. 글루 레코드는 지원하지 않으므로 이 도메인 아래의 네임서버는 사용할 수 없습니다. 레지스트리의 A/AAAA/CNAME/TXT 레코드는 제거되고 외부 DNS 서비스가 응답합니다.
+
+  POST %s?action=domain.nameservers&domain=myname.xyz.ci&nameservers=ns1.example.com,ns2.example.com
+  POST %s?action=domain.nameservers  (JSON 본문)
+       {"domain":"myname.xyz.ci","nameservers":["ns1.example.com","ns2.example.com"]}
+
+레지스트리 DNS로 복귀(레코드는 다시 입력해야 합니다):
+
+  POST %s?action=domain.nameservers&domain=myname.xyz.ci&clear=1
+  POST %s?action=domain.nameservers  {"domain":"myname.xyz.ci","nameservers":[]}
+
+도메인이 활성 상태이고 접미사는 사용자 지정 네임서버를 허용하며 제공업체는 NS 레코드를 지원해야 합니다. 위임 중에는 record.add/update/delete를 사용할 수 없습니다. action=domains 응답에는 nameservers가 포함됩니다.',
 ];

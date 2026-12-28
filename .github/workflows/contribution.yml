@@ -1,0 +1,52 @@
+name: Contribution checks
+
+on:
+  pull_request:
+
+# Fork contributions can run application tests but cannot write to the repository or deploy it.
+permissions:
+  contents: read
+
+jobs:
+  php:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      matrix:
+        php: ['8.1', '8.4']
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_RANDOM_ROOT_PASSWORD: 'yes'
+          MARIADB_DATABASE: freedns_test_web
+          MARIADB_USER: fixture
+          MARIADB_PASSWORD: ci-local-fixture
+        ports:
+          - 127.0.0.1:3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=3s --health-timeout=3s --health-retries=25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_mysql, mbstring, curl
+          coverage: none
+      - name: Check PHP syntax
+        run: git ls-files -z '*.php' | xargs -0 -n 1 -P 2 php -l > /dev/null
+      - name: Check translations and language routing
+        run: php tools/tests/i18n.php
+      - name: Test the registration site on loopback
+        env:
+          FD_TEST_HOST: 127.0.0.1
+          FD_TEST_PORT: '3306'
+          FD_TEST_DB: freedns_test_web
+          FD_TEST_DB_USER: fixture
+          FD_TEST_DB_PASS: ci-local-fixture
+        run: |
+          php -r '$db = new PDO("mysql:host=127.0.0.1;dbname=freedns_test_web", getenv("FD_TEST_DB_USER"), getenv("FD_TEST_DB_PASS")); $db->exec(file_get_contents("schema.sql"));'
+          python3 tools/tests/http-smoke.py

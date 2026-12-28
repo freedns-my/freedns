@@ -1426,4 +1426,14 @@ return [
     'whois.not_registered_both' => 'No match: %s is not registered in FreeDns or in DNSHE under %s. Pending and rejected requests are never shown.',
     'val.limit_user_daily' => 'This account has reached its daily domain limit (%s names today). Try again tomorrow.',
     'val.limit_user_hourly' => 'This account has reached its hourly domain limit (%s names in the last hour). Try again later.',
+
+    /* Language chooser and registry operations. */
+    'langpicker.all' => 'All languages',
+    'langpicker.back' => 'Return to the page',
+    'langpicker.title' => 'Choose a language',
+    'langpicker.intro' => 'Choose the language for this page. Untranslated text falls back to English; Traditional Chinese may show Simplified Chinese.',
+    'langpicker.current' => 'Current language',
+    'langpicker.bookmark' => 'Bookmark the localized address to return in this language. This does not change your account settings.',
+    'langpicker.help' => 'Translations are maintained by volunteers.',
+    'langpicker.contribute' => 'Help translate',
 ];

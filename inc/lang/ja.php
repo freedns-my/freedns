@@ -100,8 +100,7 @@ return [
     'index.docs_link'      => '登録ポリシーとドキュメント',
     'index.manage_link'    => 'レコード管理',
     'index.psl_link'       => 'Public Suffix List（公共サフィックスリスト）',
-    'request.intro'          => '下のフォームでドメインを申請してください。<strong>*</strong> は必須です。'
-        . '申請は人手で審査されます。先に %s をお読みください。',
+    'request.intro' => 'ドメインはコンソールからすぐに取得できます。サインインし、サフィックスと名前を選んで送信してください。',
     'request.closed'         => '申請フォームは現在閉じています。',
     'request.no_zone'        => 'サフィックスがまだ設定されていません。管理者が <em>管理画面 → Zones</em> で'
         . '追加するまで申請を受け付けられません。',
@@ -149,8 +148,7 @@ return [
     'request.done_status'    => '状態：',
     'request.done_submitted' => '送信時刻：',
     'request.done_records'   => '今回申請したレコード &mdash; ドメインは次のとおり解決されます：',
-    'request.done_review'    => '管理者が人手で審査します。決定すると状態が <code>ACTIVE</code>（有効）または '
-        . '<code>REJECTED</code>（却下）になり、上記のレコードが <code>%s</code> zone に登録されます。',
+    'request.done_review' => 'レコードは保存され、すぐに公開されました。',
     'request.done_mail'      => 'メールが届く場合は %s にも通知します。',
     'request.done_manage'    => '承認後は、この申請番号とメールアドレスで %s ページからレコードの変更、'
         . 'サブドメインや <code>TXT</code> レコードの追加ができます。',
@@ -1424,7 +1422,7 @@ return [
     'manage.note_label'     => 'メモ（任意）',
     'manage.submit'         => 'レコードを保存',
     'manage.can_2'          => '有効なドメインのレコードを変更する（すぐ反映）；',
-    'manage.queued_notice'  => '%s に変更を送信しています。下のフォームはそれを起点にしています。',
+    'manage.queued_notice' => '以下のレコードはドメインの公開中に保存され、現在は有効です。',
     'manage.pending_notice' => 'このドメインはまだ有効ではないため公開されません。変更はすぐ保存されます。',
     'status.change_title'   => 'レコード変更',
     'status.change_text'    => '%s にレコード変更を送信しました。',    'val.dup_race'         => 'ドメイン %s は送信の直前に他の人に取得されました。別の名前をお試しください。',
@@ -1446,4 +1444,61 @@ return [
     'val.register_daily_full' => '本日の新規アカウント上限に達しました（1 日あたり %s 件）。明日またお試しください。',
     'val.srv_need_purpose' => 'サーバーの用途を選択してください。',
     'val.srv_pending' => 'サーバーはまだ準備中です。少し待ってからもう一度お試しください。',
+
+    /* Language chooser and registry operations. */
+    'langpicker.all' => 'すべての言語',
+    'langpicker.back' => '元のページに戻る',
+    'langpicker.title' => '表示言語を選択',
+    'langpicker.intro' => 'このページを表示する言語を選んでください。未翻訳の箇所は英語で表示されます。繁体字中国語では簡体字で表示される場合があります。',
+    'langpicker.current' => '現在の言語',
+    'langpicker.bookmark' => 'この言語のアドレスをブックマークすると、次回も同じ言語で開けます。アカウント設定は変更されません。',
+    'langpicker.help' => '翻訳はボランティアが行っています。',
+    'langpicker.contribute' => '翻訳に協力する',
+    'val.ns_provider_manual' => 'このサフィックスではカスタムネームサーバーを利用できません。',
+    'val.ns_inside' => '「%s」はこのドメインの配下にあり、グルーレコードには対応していないため使用できません。Cloudflare などの外部ネームサーバーを使用してください。',
+    'account.login_required' => '先にコンソールにサインインしてください。',
+    'account.logout' => 'サインアウト',
+    'ns.not_ours_title' => 'このドメインは外部ネームサーバーを使用しています',
+    'ns.not_ours_body' => '外部ネームサーバー（%s）が応答しています。A / AAAA / CNAME / TXT レコードはここではなく、その DNS サービスで管理してください。',
+    'ns.not_ours_where' => 'ここでレコードを編集するには、レジストリの DNS に戻してください。委任したままでも現在の名前解決には影響しません。',
+    'ns.switch_to_ours' => 'レジストリの DNS に戻す',
+    'ns.switch_warning' => '切り替えると、このレジストリが再び応答します。外部サービスのレコードはコピーされないため、手動で登録し直してください。',
+    'ns.switch_confirm' => 'レジストリの DNS に戻しますか？ 切り替え後はレコードをここで登録し直す必要があります。',
+    'ns.switched_back' => 'レジストリの DNS に戻しました。レコードは空です。ここで追加してください。',
+    'account.renewed_ok' => '更新しました。新しい有効期限：%s',
+    'account.renewed_permanent' => 'このドメインは無期限です。手動で更新する必要はありません。',
+    'account.renewed_failed' => '更新できませんでした。しばらくしてから再度お試しください。',
+    'val.email_verify_first' => 'メールアドレスの確認が必要です。アカウント登録時に届いた確認メールのリンクを開いてから、ドメインを登録してください。',
+    'whois.source_freedns' => '情報源：FreeDns レジストリ',
+    'whois.source_dnshe' => '情報源：DNSHE の WHOIS',
+    'whois.source_rdap' => '情報源：公開 RDAP',
+    'whois.source_whois43' => '情報源：公開 WHOIS（ポート 43）',
+    'whois.dnshe_note' => 'これは DNSHE の WHOIS からの回答です。FreeDns にはなく DNSHE にのみ登録されているドメインも含まれます。',
+    'whois.dnshe_not_found' => 'DNSHE に %s の登録は見つかりませんでした。',
+    'whois.not_registered_both' => '該当なし：%1$s は FreeDns にも %2$s を管轄する DNSHE にも登録されていません。保留中または却下された申請は表示されません。',
+    'val.limit_user_daily' => 'このアカウントは本日のドメイン登録上限（%s 件）に達しました。明日お試しください。',
+    'val.limit_user_hourly' => 'このアカウントは直近 1 時間のドメイン登録上限（%s 件）に達しました。しばらくしてからお試しください。',
+    'api.docs_create' => '新しいドメインを登録します。制限はコンソールと同じです（販売者アカウントは無制限）。
+
+  POST %s?action=domain.create&name=newhost.kz.ci&ip=1.2.3.4
+  POST %s?action=domain.create  (JSON 本文)
+       {"name":"newhost.kz.ci","records":[{"type":"A","value":"1.2.3.4"}]}
+
+ゾーン頂点の A、AAAA、CNAME のいずれかが必須です。TXT は任意です。サブドメインは有効化後に追加できます。複数レコードは records=[{name,type,value,ttl?}]、単一の値は ip / ipv6 / cname / txt で指定します。応答にはドメインとレコードが含まれます。一時的な公開失敗では保留になるため、POST action=domain.retry&name=... または domain.create の retry=1 で再試行してください。',
+    'api.docs_nameservers' => 'ネームサーバー委任の条件はコンソールと同じです。現在の状態を確認：
+
+  GET  %s?action=domain.nameservers&domain=myname.xyz.ci
+
+外部ネームサーバーを 2〜4 台指定します。グルーは非対応のため、このドメイン配下のサーバーは使えません。レジストリの A/AAAA/CNAME/TXT は削除され、外部サービスが応答するようになります。
+
+  POST %s?action=domain.nameservers&domain=myname.xyz.ci&nameservers=ns1.example.com,ns2.example.com
+  POST %s?action=domain.nameservers  (JSON 本文)
+       {"domain":"myname.xyz.ci","nameservers":["ns1.example.com","ns2.example.com"]}
+
+レジストリ DNS に戻す（レコードは再入力が必要）：
+
+  POST %s?action=domain.nameservers&domain=myname.xyz.ci&clear=1
+  POST %s?action=domain.nameservers  {"domain":"myname.xyz.ci","nameservers":[]}
+
+有効なドメインで、サフィックスが委任を許可し、プロバイダーが NS に対応している必要があります。委任中は record.add/update/delete を実行できません。action=domains の結果には nameservers が含まれます。',
 ];

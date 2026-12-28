@@ -584,19 +584,11 @@ function set_setting(string $key, string $value): void
 /* ------------------------------------------------------------------ *
  * Languages                                                           *
  *                                                                     *
- * The public site exists in English (site root) and Chinese (/zh/).   *
- * A page under /zh/ sets $FD_FORCE_LANG before including the page     *
- * from the site root; the back office always runs in English.         *
+ * English is served at the installation root; other locales have thin *
+ * wrappers that select a catalogue. No cookie or redirect is needed. *
  * ------------------------------------------------------------------ */
 
-/**
- * The languages the site knows about.
- *
- * English and Simplified Chinese are complete; the other four are being translated, which is why the array also
- * says roughly how far along each one is. Nothing here decides what a page shows - a missing entry already falls
- * back to English inside t() - it only decides what the switcher offers and whether a page tells its reader that
- * it is not finished yet.
- */
+/** Native and English names in menu order. */
 function fd_languages(): array
 {
     return [
@@ -646,14 +638,9 @@ function lang_switch(string $lang): string
 function lang_incomplete(): bool
 {
     $current = lang();
-    if ($current === 'en') {
-        return false;
-    }
-    if ($current === 'zh') {
-        return false;       // Simplified Chinese is complete
-    }
+    static $incomplete = [];
 
-    return count(lang_catalogue_for($current)) < count(lang_catalogue_for('en'));
+    return $incomplete[$current] ??= (bool)array_diff_key(lang_catalogue_for('en'), lang_catalogue_for($current));
 }
 
 /** The language to show in a switcher: its own name, or its English name. */
@@ -667,96 +654,138 @@ function lang_label(string $code, bool $native = true): string
     return $native ? $names[0] : $names[1];
 }
 
-/**
- * The footer's language line: English - 简体中文 - 其它語言.
- *
- * Listing all six languages grew into a long line, so only the two complete ones stay in it, the language in use
- * is marked, and everything else - however many languages the list holds, this function does not care - is
- * reached through one link to language.php, which shows them together with how far each translation has got.
- *
- * The addresses are built the same way as in lang_switcher_html(): the current path loses any language prefix,
- * and the chosen one takes its place, query string and all.
- */
-function lang_line_html(): string
+/** The current entry point relative to the installation, without its language wrapper. */
+function lang_request_page(): string
 {
-    $current = lang();
-    $uri     = (string)($_SERVER['REQUEST_URI'] ?? '/');
-
-    $path = '/' . ltrim((string)parse_url($uri, PHP_URL_PATH), '/');
-    foreach (array_keys(fd_languages()) as $code) {
-        if ($code !== 'en' && str_starts_with($path, '/' . $code . '/')) {
-            $path = substr($path, strlen($code) + 1);
-            break;
-        }
+    $path = (string)($_SERVER['SCRIPT_NAME'] ?? '/index.php');
+    $mount = rtrim((string)parse_url(app_base_url(), PHP_URL_PATH), '/');
+    if ($mount !== '' && str_starts_with($path, $mount . '/')) {
+        $path = substr($path, strlen($mount));
     }
-    if (basename($path) === 'language.php') {
-        $path = '/index.php';           // the chooser itself: changing language lands on the home page
-    }
-    $query = (string)parse_url($uri, PHP_URL_QUERY);
-    $tail  = $query === '' ? '' : '?' . $query;
-
-    $parts = [];
-    foreach (['en', 'zh'] as $code) {
-        $name    = lang_label($code);
-        $parts[] = $code === $current
-            ? '<strong>' . h($name) . '</strong>'
-            : '<a href="' . h(($code === 'en' ? '' : '/' . $code) . $path . $tail) . '" hreflang="' . h($code)
-              . '">' . h($name) . '</a>';
+    $path = ltrim($path, '/');
+    $parts = explode('/', $path, 2);
+    if (isset($parts[1]) && isset(fd_languages()[$parts[0]])) {
+        $path = $parts[1];
     }
 
-    // The language in use, when it is one of the others: a reader of /ja/ should see where he is.
-    if (!in_array($current, ['en', 'zh'], true)) {
-        $parts[] = '<strong>' . h(lang_label($current)) . '</strong>';
-    }
-    $parts[] = '<a href="' . h('/language.php' . $tail) . '">'
-        . h(function_exists('is_zh') && is_zh() ? '其它語言' : 'Other languages') . '</a>';
-
-    return implode(' &middot; ', $parts);
+    return $path === '' ? 'index.php' : $path;
 }
 
 /**
- * The language switcher: one link per language.
- *
- * A language is only offered when it can actually be shown - English lives in the site root, the others in a
- * directory named after the code. The moment such a directory exists the language joins the menu, and until then
- * nobody is sent to an address that does not exist yet.
- *
- * The current address decides the rest: any language prefix on it is stripped and the chosen one takes its place,
- * query string and all.
+ * Only ordinary reading destinations may cross the language chooser. In particular,
+ * account callbacks, verification codes, one-use links and exports are not return addresses.
+ * Values are allowlisted per page below; no Referer, arbitrary URL or query is forwarded.
  */
-function lang_switcher_html(): string
+function lang_switch_pages(): array
 {
-    $current = lang();
-    $root    = defined('FD_ROOT') ? FD_ROOT : dirname(__DIR__);
-    $uri     = (string)($_SERVER['REQUEST_URI'] ?? '/');
+    return [
+        'index.php' => [], 'about.php' => [], 'abuse.php' => [], 'advertise.php' => [],
+        'api.php' => [], 'changelog.php' => [], 'chat.php' => [], 'ddns.php' => [],
+        'developers.php' => [], 'doc.php' => [], 'domains.php' => ['q', 'zone', 'letter', 'page'],
+        'experimental.php' => [], 'faq.php' => [], 'health.php' => [], 'jobs.php' => [],
+        'language.php' => [], 'legal.php' => [], 'manage.php' => [], 'market-giveaway.php' => [],
+        'market.php' => [], 'names.php' => [], 'partners.php' => [], 'prs.php' => [],
+        'request.php' => [], 'reviews.php' => [], 'sitemap.php' => [], 'status.php' => [],
+        'whois.php' => ['domain'], 'blog/index.php' => ['q', 'page', 'view', 'y', 'm'],
+        'blog/post.php' => ['slug'], 'account/index.php' => [], 'account/login.php' => [],
+        'account/forgot.php' => [], 'account/register.php' => [], 'account/domains.php' => ['q', 'status', 'page'],
+        'account/manage.php' => ['id'], 'account/nameservers.php' => ['id', 'domain', 'zone'],
+        'account/new-domain.php' => ['zone', 'label', 'name', 'done'], 'account/profile.php' => [], 'account/security.php' => [],
+        'account/messages.php' => [], 'account/redeem.php' => [], 'account/shared.php' => [],
+        'account/transfers.php' => [], 'account/api.php' => [], 'account/ddns.php' => [],
+        'account/ads.php' => [], 'account/apps.php' => [], 'account/bonus.php' => [],
+        'account/connections.php' => [], 'account/developer.php' => [], 'account/email.php' => [],
+        'account/forwarding.php' => [], 'account/market.php' => [], 'account/notify.php' => [],
+        'account/password.php' => [], 'account/servers.php' => [], 'account/server.php' => ['id'],
+        'account/shop.php' => [], 'account/theme.php' => [], 'account/upgrade.php' => [],
+    ];
+}
 
-    $path = '/' . ltrim((string)parse_url($uri, PHP_URL_PATH), '/');
-    foreach (array_keys(fd_languages()) as $code) {
-        if ($code !== 'en' && str_starts_with($path, '/' . $code . '/')) {
-            $path = substr($path, strlen($code) + 1);
-            break;
+/** [page, display-only GET parameters] for matching links and the full chooser. */
+function lang_destination(): array
+{
+    $pages = lang_switch_pages();
+    $page = lang_request_page();
+    if ($page === 'language.php') {
+        $from = $_GET['from'] ?? null;
+        $page = is_string($from) && isset($pages[$from]) && $from !== 'language.php' ? $from : 'index.php';
+    } elseif (!isset($pages[$page])) {
+        $page = str_starts_with($page, 'account/') ? 'account/index.php' : 'index.php';
+    }
+
+    $filters = [];
+    foreach ($pages[$page] as $name) {
+        $value = $_GET[$name] ?? null;
+        if (is_string($value) && $value !== '' && strlen($value) <= 255) {
+            $filters[$name] = $value;
         }
     }
-    $query = (string)parse_url($uri, PHP_URL_QUERY);
 
+    return [$page, $filters];
+}
+
+/** Empty rather than a broken link when this page does not have that locale's wrapper. */
+function lang_destination_url(string $code, string $page, array $filters = []): string
+{
+    if (!isset(fd_languages()[$code], lang_switch_pages()[$page])) {
+        return '';
+    }
+    $relative = ($code === 'en' ? '' : $code . '/') . $page;
+    if (!is_file(FD_ROOT . '/' . $relative)) {
+        return '';
+    }
+
+    return lang_url($code, $page) . ($filters ? '?' . http_build_query($filters, '', '&', PHP_QUERY_RFC3986) : '');
+}
+
+function lang_chooser_url(): string
+{
+    [$page, $filters] = lang_destination();
+
+    return url('language.php') . '?' . http_build_query(['from' => $page] + $filters, '', '&', PHP_QUERY_RFC3986);
+}
+
+/** A short footer menu (or all alternative languages for a larger menu). */
+function lang_links_html(bool $compact): string
+{
+    [$page, $filters] = lang_destination();
+    $codes = $compact ? array_unique(['en', 'zh', lang()]) : array_keys(fd_languages());
     $links = [];
-    foreach (fd_languages() as $code => $names) {
-        if ($code === $current) {
+    foreach ($codes as $code) {
+        $label = h(lang_label($code));
+        if ($code === lang()) {
+            if ($compact) {
+                $links[] = '<strong lang="' . h($code) . '">' . $label . '</strong>';
+            }
             continue;
         }
-        if ($code !== 'en' && !is_dir($root . '/' . $code)) {
-            continue;                       // no directory yet: that language cannot be shown
+        $href = lang_destination_url($code, $page, $filters);
+        if ($href !== '') {
+            $links[] = '<a href="' . h($href) . '" hreflang="' . h($code) . '" lang="' . h($code) . '">' . $label . '</a>';
         }
-        $href = ($code === 'en' ? '' : '/' . $code) . $path . ($query === '' ? '' : '?' . $query);
-        $links[] = '<a href="' . h($href) . '" hreflang="' . h($code) . '" title="'
-            . h(lang_label($code, false)) . '">' . h(lang_label($code)) . '</a>';
+    }
+    if ($compact) {
+        $links[] = '<a href="' . h(lang_chooser_url()) . '">' . h(t('langpicker.all')) . '</a>';
     }
 
-    return $links === [] ? '' : implode(' &middot; ', $links);
+    return implode(' &middot; ', $links);
+}
+
+function lang_line_html(): string
+{
+    return lang_links_html(true);
+}
+
+function lang_switcher_html(): string
+{
+    return lang_links_html(false);
 }
 
 function lang_catalogue_for(string $lang): array
 {
+    if (!isset(fd_languages()[$lang])) {
+        return [];
+    }
     if (!isset($GLOBALS['FD_LANG_CAT'][$lang])) {
         $file = FD_INC . '/lang/' . $lang . '.php';
         $data = is_file($file) ? require $file : [];
@@ -826,29 +855,10 @@ function lang_url(string $lang, string $path = ''): string
  */
 function other_lang_url(): string
 {
-    $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '/index.php'));
+    [$page, $filters] = lang_destination();
+    $other = is_zh() ? 'en' : 'zh';
 
-    // Drop the installation directory (the site may live in a subdirectory).
-    $basePath = rtrim((string)(parse_url(app_base_url(), PHP_URL_PATH) ?? ''), '/');
-    if ($basePath !== '' && str_starts_with($script, $basePath)) {
-        $script = substr($script, strlen($basePath));
-    }
-
-    $path = ltrim($script, '/');
-    if (str_starts_with($path, 'zh/')) {
-        $path = substr($path, 3);
-    } elseif ($path === 'zh') {
-        $path = '';
-    }
-
-    $url = lang_url(is_zh() ? 'en' : 'zh', $path);
-
-    $query = (string)($_SERVER['QUERY_STRING'] ?? '');
-    if ($query !== '') {
-        $url .= '?' . $query;
-    }
-
-    return $url;
+    return lang_destination_url($other, $page, $filters) ?: lang_url($other, 'index.php');
 }
 
 /** An administrator editable text in the current language, falling back to the English value. */
@@ -1194,7 +1204,16 @@ function detected_base_url(): string
 
     $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '/index.php'));
     $dir    = rtrim(str_replace('\\', '/', dirname($script)), '/');
-    if (basename($dir) === 'admin') {
+    // SCRIPT_NAME includes the wrapper (/ja/account/login.php), not just the installation
+    // directory. Match the served file relative to the application root to avoid a double prefix.
+    $file = realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? ''));
+    $root = realpath(FD_ROOT);
+    if ($file !== false && $root !== false && str_starts_with($file, $root . DIRECTORY_SEPARATOR)) {
+        $suffix = str_replace('\\', '/', substr($file, strlen($root)));
+        if (str_ends_with($script, $suffix)) {
+            $dir = substr($script, 0, -strlen($suffix));
+        }
+    } elseif (basename($dir) === 'admin') {
         $dir = rtrim(str_replace('\\', '/', dirname($dir)), '/');
     }
 

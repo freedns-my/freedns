@@ -12,8 +12,8 @@ and are actually enforced in review.
 * **No images in the interface.** It is plain text and monospace on purpose.
 * **English in the code, the user's language in the interface.** Every comment and every commit message
   is English. Anything a visitor reads goes through `t()` with a key that exists in *all six*
-  catalogues (`inc/lang/en.php`, `zh.php`, `zh-hant.php`, `ja.php`, `ko.php`, `ms.php`) - the counts must
-  stay equal, or the language switcher starts advertising languages as "in progress".
+  catalogues (`inc/lang/en.php`, `zh.php`, `zh-hant.php`, `ja.php`, `ko.php`, `ms.php`) - keep the effective keys and format
+  arguments in sync. Positional placeholders such as `%2$s` may reorder words without changing their types.
 * **The back office is English only.** That is deliberate; do not translate it.
 
 ## Before you open a pull request
@@ -26,8 +26,23 @@ find . -name '*.php' -exec php -l {} \; 2>&1 | grep -v 'No syntax errors' | head
 python3 _tools/php_sanity.py .            # if you have the tools folder
 
 # 3) the language check (no missing keys, no placeholder drift)
-python3 _tools/check_lang.py
+php tools/tests/i18n.php
 ```
+
+To exercise the actual site, initialize a **new, disposable local database** (name starting with
+`freedns_test_`) with `schema.sql`. Grant a local test-only account access to that database. Then run:
+
+```bash
+FD_TEST_HOST=127.0.0.1 FD_TEST_PORT=3306 FD_TEST_DB=freedns_test_web \
+FD_TEST_DB_USER=your_test_user FD_TEST_DB_PASS=your_test_password python3 tools/tests/http-smoke.py
+```
+
+This requires Python 3, Git, PHP CLI with PDO MySQL, and MariaDB/MySQL. The test refuses a populated
+registry and **leaves its sample rows in the disposable database**. Use another fresh database for
+each run. It serves a temporary copy of the tracked source at two loopback mount paths, with no mail
+or DNS provider configured. It checks cookie-free reading, six-language navigation, ordinary form
+logins and domain lists. It never reads or replaces the site's `inc/config.php` and does not start
+any deployment. Set `FD_TEST_PHP` to test a particular PHP CLI executable.
 
 A blank 500 with an empty error log is almost always a syntax error or a doubled function name; the
 sweep above catches both before a user does.
@@ -69,7 +84,10 @@ rewriting git history takes hours and still leaves the value in every clone and 
 
 If you add a string to the interface, add the key to **all six** catalogues in the same pull request -
 English and Chinese at minimum, and if you cannot translate the other four, put the English sentence
-there so the counts stay equal and the "in progress" notice does not appear for the whole site.
+there temporarily so the fallback is explicit. A matching key count does not prove translation quality.
+For a new public reading page, add its language wrappers and the entry in `lang_switch_pages()`. Only
+allowlist display parameters that are needed to render the same page; never carry credentials, POST
+actions or arbitrary return URLs into language links.
 
 ## Changing something that talks to a provider
 
