@@ -23,7 +23,7 @@
 body.theme-vc .af-shell { grid-template-columns: minmax(19rem, .9fr) minmax(0, 1.1fr); min-height: 100vh; min-height: 100svh; }
 body.theme-vc .af-shell .auth-panel-inner { max-width: 30rem; }
 body.theme-vc .af-shell .auth-panel { padding: clamp(1.5rem,5vw,4.5rem); min-width: 0; }
-body.theme-vc .af-shell .auth-card h1 { font-size: clamp(1.65rem, 3vw, 2.4rem); line-height: 1.15; letter-spacing: -.035em; text-wrap: balance; }
+body.theme-vc .af-shell .auth-card h1 { font-size: clamp(1.65rem, 3vw, 2.4rem); line-height: 1.15; letter-spacing: -.035em; text-wrap: balance; overflow-wrap: anywhere; hyphens: auto; }
 body.theme-vc .af-shell .auth-visual { padding: clamp(1.75rem,4.2vw,4.25rem); background: #132238; }
 body.theme-vc .af-shell .auth-visual::before { inset: 0; background: linear-gradient(90deg,rgba(194,214,246,.055) 1px,transparent 1px),linear-gradient(0deg,rgba(194,214,246,.055) 1px,transparent 1px); background-size: 3rem 3rem; animation: none; }
 body.theme-vc .af-shell .auth-visual::after { display: none; }
