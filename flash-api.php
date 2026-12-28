@@ -33,6 +33,9 @@ if ($flashWanted !== '' && array_key_exists($flashWanted, fd_languages())) {
 
 $zh     = is_zh();
 $screen = (string)($_GET['screen'] ?? 'home');
+// The request form needs a real session before the first protocol line is
+// printed. With output buffering off, a later csrf_token() cannot set a cookie.
+$flashRequestToken = $screen === 'request' ? csrf_token() : '';
 
 /** The six screens the Flash shell can show. Kept short on purpose: see flash/README.md. */
 function flash_nav(bool $zh): array
@@ -85,7 +88,7 @@ switch ($screen) {
         // submit a request in the visitor's place.
         $flashSubmit = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
             && (string)($_POST['action'] ?? '') === 'submit';
-        if ($flashSubmit && !hash_equals(csrf_token(), (string)($_POST['csrf'] ?? ''))) {
+        if ($flashSubmit && !hash_equals($flashRequestToken, (string)($_POST['csrf'] ?? ''))) {
             echo 'RESULT:err|' . ($zh ? '页面已过期，请刷新后重试。' : 'The page expired, reload it and try again.') . "\n";
             $flashSubmit = false;
         }
@@ -132,14 +135,14 @@ switch ($screen) {
 
             $name = ($label === '' || $zoneName === '') ? '' : $label . '.' . $zoneName;
 
-            // One record, described the way request.php describes four: the same collector, so the
-            // trimming, the per-type validation and the error wording all match.
-            $_POST['sub']   = [''];
-            $_POST['type']  = [$typeIn];
-            $_POST['value'] = [$valueIn];
-            $collected = [];
+            // The Flash form sends a single scalar row; do not feed its field
+            // names to the four-row HTML editor or accept unrelated posted rows.
             try {
-                $collected = collect_records_from_post($name, $zoneName, 4, record_types_for_ui($zoneName, null));
+                $types = record_types_for_ui($zoneName, null);
+                $collected = $types === []
+                    ? ['records' => [], 'errors' => [t('val.zone_choose')]]
+                    : validate_record_set([['sub' => '', 'type' => $typeIn,
+                        'value' => normalize_record_value($typeIn, $valueIn)]], $name, $zoneName, 1, $types, true);
             } catch (Throwable $e) {
                 $collected = ['records' => [], 'errors' => [$zh ? '记录格式不正确。' : 'The record is not valid.']];
             }
@@ -154,15 +157,19 @@ switch ($screen) {
                     $pdo = db();
                     $pdo->beginTransaction();
 
-                    $existing = db_one('SELECT id FROM domains WHERE name = ?', [$name]);
+                    $existing = db_one('SELECT * FROM domains WHERE name = ? FOR UPDATE', [$name]);
                     if ($existing !== null) {
                         $domainId = (int)$existing['id'];
-                        if (function_exists('drop_pending_changes')) {
-                            drop_pending_changes($domainId);
+                        // The Flash form is a manual application, not a way to
+                        // replace an active reservation. Only the same unused
+                        // tombstones as the native registration form are eligible.
+                        if (!domain_recyclable($existing)) {
+                            throw new DomainException(t('instant.name_unavailable', $name));
                         }
+                        domain_reset_recycled_holder($existing, $code);
                         db_query(
                             "UPDATE domains SET name = ?, label = ?, zone = ?, language = ?, reserved = 0,
-                                proxied = 0, status = 'pending', request_code = ?, registrant_email = ?,
+                                proxied = 0, status = 'pending', request_code = ?, registrant_name = '', registrant_email = ?,
                                 created_ip = ?, created_at = NOW(), updated_at = NOW()
                              WHERE id = ?",
                             [$name, $label, $zoneName, lang(), $code, $emailIn, client_ip(), $domainId]
@@ -170,8 +177,8 @@ switch ($screen) {
                     } else {
                         db_query(
                             "INSERT INTO domains (name, label, zone, language, reserved, proxied, status,
-                                request_code, registrant_email, created_ip, created_at, updated_at)
-                             VALUES (?, ?, ?, ?, 0, 0, 'pending', ?, ?, ?, NOW(), NOW())",
+                                request_code, registrant_name, registrant_email, created_ip, created_at, updated_at)
+                             VALUES (?, ?, ?, ?, 0, 0, 'pending', ?, '', ?, ?, NOW(), NOW())",
                             [$name, $label, $zoneName, lang(), $code, $emailIn, client_ip()]
                         );
                         $domainId = (int)$pdo->lastInsertId();
@@ -195,7 +202,8 @@ switch ($screen) {
                     if (db()->inTransaction()) {
                         db()->rollBack();
                     }
-                    echo 'RESULT:err|' . ($zh ? '保存失败，请稍后再试。' : 'Could not save, please try again later.') . "\n";
+                    $message = $e instanceof DomainException ? $e->getMessage() : t('val.save_error');
+                    echo 'RESULT:err|' . $message . "\n";
                 }
             } else {
                 echo 'RESULT:err|' . implode(' / ', array_slice($errors, 0, 3)) . "\n";
@@ -229,14 +237,7 @@ switch ($screen) {
         }
         echo 'TYPES:' . implode(',', $types) . "\n";
 
-        // The registry's own token, taken out of csrf_field()'s hidden input.
-        $token = '';
-        if (function_exists('csrf_field')) {
-            if (preg_match('/value="([^"]+)"/', csrf_field(), $m) === 1) {
-                $token = (string)$m[1];
-            }
-        }
-        echo 'CSRF:' . $token . "\n";
+        echo 'CSRF:' . $flashRequestToken . "\n";
         break;
 
     case 'status':
