@@ -63,6 +63,11 @@ body.theme-vc .registry-finder .searchbar {
 body.theme-vc .registry-fields, body.theme-vc .registry-search-grid {
     display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: end; gap: 8px;
 }
+body.theme-vc .registry-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
+@media (min-width: 741px) and (max-width: 1024px) {
+    /* The finder is a narrow column on tablets; keep the whole suffix readable. */
+    body.theme-vc .registry-fields { grid-template-columns: minmax(0, 1fr); }
+}
 body.theme-vc .registry-finder label, body.theme-vc .registry-filter label, body.theme-vc .registry-search-grid label {
     display: block; margin: 0 0 6px; color: var(--ink); font-size: .83rem; font-weight: 650;
 }
@@ -110,6 +115,8 @@ body.theme-vc .registry-filter input { max-width: 15rem; }
 body.theme-vc .registry-filter .btn, body.theme-vc .registry-search-grid .btn { min-height: 46px; }
 body.theme-vc .registry-reset { display: inline-block; padding-block: 8px; text-decoration: underline; }
 body.theme-vc .vc-directory .vc-dir-card { border-radius: 12px; padding: 18px; }
+body.theme-vc .vc-directory .vc-dir-meta, body.theme-vc .vc-directory .vc-dir-desc { color: var(--slate-600); }
+body.theme-vc .vc-directory .vc-dir-provider { color: var(--ink); }
 body.theme-vc .vc-directory .vc-dir-head { justify-content: flex-start; }
 body.theme-vc .vc-directory .vc-dir-head h3 {
     margin: 0 auto 0 0; font: 650 1.15rem/1.4 var(--font-mono); overflow-wrap: anywhere;

@@ -926,6 +926,12 @@ function registry_active_counts(): ?array
     return $counts;
 }
 
+/** Certain suffixes deliberately use a separate registration service, not the local finder. */
+function registry_offsite_registration(string $name): ?string
+{
+    return strtolower($name) === 'vc.ci' ? 'https://yunamo.com/' : null;
+}
+
 /** The homepage directory is searchable with an ordinary GET, including without JavaScript. */
 function vc_directory(): string
 {
@@ -980,8 +986,9 @@ function vc_directory(): string
             . ($perPerson > 0 ? '<span>' . h(zerexa_root_is_once($name)
                 ? t('public.once') : t('public.limit', $perPerson)) . '</span>' : '')
             . '</div>';
-        if ($name === 'vc.ci') {
-            $cards .= '<a class="vc-dir-link" href="https://yunamo.com/" target="_blank" rel="noopener noreferrer">'
+        $offsite = registry_offsite_registration($name);
+        if ($offsite !== null) {
+            $cards .= '<a class="vc-dir-link" href="' . h($offsite) . '" target="_blank" rel="noopener noreferrer">'
                 . h(t('public.yunamo')) . ' ↗</a>';
         } elseif ($open) {
             $cards .= '<a class="vc-dir-link" href="' . h(url('account/new-domain.php?zone=' . rawurlencode($name)))

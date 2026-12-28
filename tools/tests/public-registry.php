@@ -81,7 +81,7 @@ foreach (array_keys(fd_languages()) as $locale) {
     $x = nodes(vcs_hero('FreeDNS', 20, $GLOBALS['FD_ZONES']));
     check($x->evaluate('count(//h1)') === 1.0, 'One hero heading: ' . $locale);
     check($x->evaluate('string(//form/@action)') === url('account/new-domain.php'), 'Localized no-script GET action');
-    check($x->evaluate('count(//select/optgroup/option)') === 3.0, 'Only open suffixes are offered');
+    check($x->evaluate('count(//select/optgroup/option)') === 1.0, 'Only open, locally available and visible suffixes are offered to guests');
     check($x->evaluate('count(//select/optgroup/option[@value="closed.example"])') === 0.0, 'Closed suffix omitted');
     check($x->evaluate('count(//label[@for="vcs-name"]|//label[@for="vcs-zone"])') === 2.0, 'Both controls labelled');
     $tools = nodes(vcs_features());
@@ -99,6 +99,10 @@ foreach (array_keys(fd_languages()) as $locale) {
 $GLOBALS['FD_SETTINGS']['user_registration_open'] = '0';
 check(nodes(vcs_cta())->evaluate('string(//a/@href)') === url('account/login.php'), 'Closed registration offers sign-in');
 $GLOBALS['fixture_holder'] = true;
+$holderOptions = nodes(vcs_hero('FreeDNS', 20, $GLOBALS['FD_ZONES']));
+check($holderOptions->evaluate('count(//option[@value="partner.example"])') === 1.0
+    && $holderOptions->evaluate('count(//option[@value="vc.ci"])') === 0.0,
+    'Signed-in holders see supported partner suffixes; offsite registration still uses the directory');
 check(nodes(vcs_cta())->evaluate('string(//a/@href)') === url('account/index.php'), 'Existing holders get the console');
 $GLOBALS['fixture_holder'] = false;
 lang_switch('en');

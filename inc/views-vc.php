@@ -544,7 +544,7 @@ function vcs_hero(string $siteTitle, ?int $domainCount, array $zones): string
             continue;
         }
         $name = trim(is_array($zone) ? (string)($zone['name'] ?? '') : (string)$zone);
-        if ($name === '') {
+        if ($name === '' || zone_hidden_from_home($name) || registry_offsite_registration($name) !== null) {
             continue;
         }
         $zoneNames[] = $name;
@@ -579,9 +579,9 @@ function vcs_hero(string $siteTitle, ?int $domainCount, array $zones): string
         }
     }
     $zoneSelect = '<select class="zone-select" id="vcs-zone" name="zone">' . $zoneOptions . '</select>';
-    $example = 'yourname.' . ($firstOpen !== '' ? $firstOpen : vcs_zone_example());
+    $example = 'yourname.' . $firstOpen;
     $exampleHtml = '<span class="mono" data-example-prefix="yourname.">' . h($example) . '</span>';
-    $lede = sprintf(h(t('public.lede')), $exampleHtml);
+    $lede = $firstOpen !== '' ? sprintf(h(t('public.lede')), $exampleHtml) : h(t('public.dir_hint'));
 
     /* The availability panel under the search box: the JSON payload drives assets/vc-check.js. */
     $checkI18n = [
