@@ -131,9 +131,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-// This page only needs a count. Do not fetch every domain and count its records and changes.
-$domainCount = (int)db_value('SELECT COUNT(*) FROM domains WHERE LOWER(registrant_email) = ?',
-    [strtolower((string)$user['email'])], 0);
+$domainCount = user_held_domain_count($user);
 $unverified = trim((string)($user['verify_token'] ?? '')) !== '';
 $canPassword = user_has_password($user);
 $submitted = $_SERVER['REQUEST_METHOD'] === 'POST' ? (string)($_POST['action'] ?? '') : '';

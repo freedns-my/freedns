@@ -139,14 +139,19 @@ $prior = last_change_token();
 expect_test(user_reset_send_now($owner), 'Prepared reset before address update');
 $withSharing = db_one("SHOW TABLES LIKE 'domain_access'") !== null;
 if ($withSharing) {
-    // Three grants: one follows its holder, one is already historical, and one is on another holder's name.
-    foreach ([['current', $owner['email']], ['historical', $owner['email']], ['other', 'holder@example.invalid']] as [$label, $email]) {
+    // Case variants should follow the same holder; an accent or a different grantor is not that identity.
+    $accent = 'fírst@example.invalid';
+    foreach ([['current', strtoupper($owner['email']), $owner['email']], ['historical', $owner['email'], 'changed@example.invalid'],
+        ['other', 'holder@example.invalid', $owner['email']], ['accent-holder', $accent, $owner['email']],
+        ['accent-issuer', $owner['email'], $accent]] as [$label, $email, $grantor]) {
         db_query("INSERT INTO domains (name, label, zone, request_code, registrant_name, registrant_email, created_at, updated_at)
             VALUES (?, ?, 'example.invalid', ?, 'Test holder', ?, NOW(), NOW())", [$label . '.example.invalid', $label, $label, $email]);
         $domain = (int)db()->lastInsertId();
         db_query('INSERT INTO domain_access (domain_id, user_id, invited_by, created_at) VALUES (?, ?, ?, NOW())',
-            [$domain, $id, $label === 'historical' ? 'changed@example.invalid' : $owner['email']]);
+            [$domain, $id, $grantor]);
     }
+    expect_test(user_held_domain_count($owner) === 3 && count(user_domains($owner)) === 3,
+        'Profile and Classic holder lists use the same indexed, exact address comparison');
 }
 expect_test(user_email_change($id, 'changed@example.invalid')['ok'], 'Address change saves with optional historical tables absent');
 if ($withSharing) {
@@ -155,6 +160,9 @@ if ($withSharing) {
     expect_test($get('current')['invited_by'] === 'changed@example.invalid', 'Holder-issued share persists across this holder’s address change');
     expect_test($get('historical') === null, 'A historical grant does not become current just because an address was reused');
     expect_test($get('other')['invited_by'] === $owner['email'], 'Another holder’s name and grant provenance are untouched');
+    expect_test($get('accent-holder')['invited_by'] === $owner['email'] && (string)db_value("SELECT registrant_email FROM domains WHERE label='accent-holder'") === $accent,
+        'An accent-distinct holder’s name and invitation are never rewritten');
+    expect_test($get('accent-issuer')['invited_by'] === $accent, 'Only the actual grantor identity follows the address change');
 }
 $owner = user_by_login('ExampleUser');
 expect_test($owner['email'] === 'changed@example.invalid' && $owner['reset_token'] === null

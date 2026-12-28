@@ -862,11 +862,12 @@ function user_email_change(int $userId, string $newEmail): array
             $present['domains']['registrant_email'])) {
             // Only the current holder's invitations travel with their identity. A historical
             // invitation already bearing the new address must not become current by coincidence.
-            db_query('DELETE a FROM domain_access a JOIN domains d ON d.id = a.domain_id
-                WHERE d.registrant_email = ? AND a.invited_by = ?', [$oldEmail, $newEmail]);
+            $holder = strtolower($oldEmail);
+            $where = user_domain_holder_match(true) . ' AND BINARY LOWER(a.invited_by) = BINARY ?';
+            db_query('DELETE a FROM domain_access a JOIN domains d ON d.id = a.domain_id WHERE ' . $where,
+                [$holder, $holder, strtolower($newEmail)]);
             $updated = db_query('UPDATE domain_access a JOIN domains d ON d.id = a.domain_id
-                SET a.invited_by = ? WHERE d.registrant_email = ? AND a.invited_by = ?',
-                [$newEmail, $oldEmail, $oldEmail]);
+                SET a.invited_by = ? WHERE ' . $where, [$newEmail, $holder, $holder, $holder]);
             if ($updated->rowCount() > 0) {
                 $moved['domain_access.invited_by'] = $updated->rowCount();
             }
@@ -875,10 +876,13 @@ function user_email_change(int $userId, string $newEmail): array
             if (!isset($present[$table][$column])) {
                 continue;
             }
-            $stmt = db_query(
-                'UPDATE `' . $table . '` SET `' . $column . '` = ? WHERE LOWER(`' . $column . '`) = ?',
-                [$newEmail, strtolower($oldEmail)]
-            );
+            $params = [$column === 'email_lower' ? strtolower($newEmail) : $newEmail, strtolower($oldEmail)];
+            $where = 'BINARY LOWER(`' . $column . '`) = BINARY ?';
+            if ($table === 'domains') {
+                $where = user_domain_holder_match();
+                $params[] = strtolower($oldEmail);
+            }
+            $stmt = db_query('UPDATE `' . $table . '` SET `' . $column . '` = ? WHERE ' . $where, $params);
             $n = $stmt->rowCount();
             if ($n > 0) {
                 $moved[$table . '.' . $column] = $n;
@@ -903,9 +907,24 @@ function user_email_change(int $userId, string $newEmail): array
     return ['ok' => true, 'error' => '', 'moved' => $moved];
 }
 
+/** Use the holder index to find candidates, then distinguish addresses the database collation regards as alike. */
+function user_domain_holder_match(bool $aliased = false): string
+{
+    $column = $aliased ? 'd.registrant_email' : 'registrant_email';
+    return $column . ' = CONVERT(? USING utf8mb4) COLLATE utf8mb4_unicode_ci AND BINARY LOWER(' . $column . ') = BINARY ?';
+}
+
+/** A profile needs a count, not the domain rows or their records and queued changes. */
+function user_held_domain_count(array $user): int
+{
+    $email = strtolower(trim((string)($user['email'] ?? '')));
+    return $email === '' ? 0 : (int)db_value('SELECT COUNT(*) FROM domains WHERE ' . user_domain_holder_match(), [$email, $email], 0);
+}
+
 function user_domains(array $user): array
 {
-    if (!users_table_ready()) {
+    $email = strtolower(trim((string)($user['email'] ?? '')));
+    if ($email === '' || !users_table_ready()) {
         return [];
     }
 
@@ -915,10 +934,10 @@ function user_domains(array $user): array
                 (SELECT COUNT(*) FROM change_requests c WHERE c.domain_id = d.id AND c.status = \'pending\')
                     AS change_count
          FROM domains d
-         WHERE LOWER(d.registrant_email) = ?
+         WHERE ' . user_domain_holder_match(true) . '
          ORDER BY FIELD(d.status, \'active\', \'pending\', \'suspended\', \'rejected\', \'deleted\'),
                   d.name ASC',
-        [strtolower((string)$user['email'])]
+        [$email, $email]
     );
 }
 
