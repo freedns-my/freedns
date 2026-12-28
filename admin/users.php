@@ -367,7 +367,7 @@ page_header('User accounts');
 
 <?php if ($edit !== null): ?>
 <nav class="adw-crumb" aria-label="Account navigation"><a href="users.php">All accounts</a></nav>
-<section class="adw-panel"><div class="adw-heading"><h2><?= h((string)$edit['username']) ?></h2>
+<section class="adw-panel"><div class="adw-heading"><h2><?= admin_literal((string)$edit['username']) ?></h2>
   <span class="adw-meta">#<?= (int)$edit['id'] ?> · <?= adw_status_badge((string)$edit['status']) ?></span></div>
 <form method="post" action="users.php">
 <?= csrf_field() ?>
@@ -609,7 +609,7 @@ console, but only after setting a password - otherwise the account could no long
 <?php foreach ($users as $user): $id = (int)$user['id']; ?>
 <tr><td data-label="<?= adw_column('Select') ?>"><label class="adw-check"><input type="checkbox" name="ids[]" value="<?= $id ?>">
     <span class="adw-sr"><?= h((is_zh() ? '选择 ' : 'Select ') . (string)$user['username']) ?></span></label></td>
-  <td data-label="<?= adw_column('Account') ?>"><a href="users.php?edit=<?= $id ?>"><strong><?= h((string)$user['username']) ?></strong></a>
+  <td data-label="<?= adw_column('Account') ?>"><a href="users.php?edit=<?= $id ?>"><strong><?= admin_literal((string)$user['username']) ?></strong></a>
     <span class="adw-meta">#<?= $id ?> · <?= h((string)$user['email']) ?></span></td>
   <td data-label="<?= adw_column('Status') ?>"><?= adw_status_badge((string)$user['status']) ?>
     <?php if (trim((string)($user['verify_token'] ?? '')) !== ''): ?><span class="adw-meta">Unconfirmed address</span><?php endif; ?></td>

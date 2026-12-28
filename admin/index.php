@@ -17,7 +17,7 @@ $pending = db_all(
     "SELECT d.id, d.name, d.zone, d.request_code, d.registrant_name, d.registrant_email,
             d.created_at, d.admin_note, d.justification,
             (SELECT COUNT(*) FROM records r WHERE r.domain_id = d.id) AS record_count
-     FROM domains d WHERE d.status = 'pending'" . $scope[0] . ' ORDER BY d.created_at ASC, d.id ASC LIMIT 8',
+     FROM domains d WHERE d.status = 'pending'" . $scope[0] . ' ORDER BY d.created_at ASC, d.id ASC LIMIT 4',
     $scope[1]
 );
 $pendingChanges = (int)db_value(
@@ -57,6 +57,14 @@ page_header('Dashboard');
     <div class="adw-heading"><h2 id="adw-publishing">Publishing attention</h2>
       <a href="domains.php?status=pending">View pending names</a></div>
     <p class="adw-note">New names publish automatically. Pending names need a corrected record or a publishing retry, not routine approval.</p>
+    <div class="adw-review-links">
+      <a href="changes.php?status=pending">
+        <span><strong>Review record changes</strong><span class="adw-secondary">Submitted updates awaiting a decision</span></span>
+        <span class="adw-status"><?= number_format($pendingChanges) ?></span>
+      </a>
+    </div>
+    <?php if ($pending): ?><div class="adw-queue-label"><strong>Oldest pending names</strong>
+      <span><?= h(is_zh() ? sprintf('显示 %d / %d', count($pending), $counts['pending'] ?? 0) : sprintf('Showing %d of %d', count($pending), $counts['pending'] ?? 0)) ?></span></div><?php endif; ?>
     <?php if ($pending === []): ?>
     <div class="adw-empty"><strong>No pending names</strong><p>There are no names waiting for a publishing retry in your scope.</p></div>
     <?php else: ?>
@@ -65,14 +73,14 @@ page_header('Dashboard');
       <li>
         <div class="adw-item-main"><a href="edit.php?id=<?= $id ?>"><strong><?= h((string)$domain['name']) ?></strong></a>
           <span class="adw-meta"><code><?= h((string)$domain['request_code']) ?></code> · <?= h(format_date((string)$domain['created_at'])) ?></span>
-          <?php if (!empty($domain['admin_note'])): ?><span class="adw-meta"><?= h(shorten((string)$domain['admin_note'], 180)) ?></span><?php endif; ?>
+          <?php if (!empty($domain['admin_note'])): ?><span class="adw-meta"><?= admin_literal(shorten((string)$domain['admin_note'], 180)) ?></span><?php endif; ?>
           <details class="adw-row-tools"><summary>Details and decision</summary>
-            <p class="adw-note"><?= h((string)$domain['registrant_name']) ?> · <?= h((string)$domain['registrant_email']) ?><br>
+            <p class="adw-note"><?= admin_literal((string)$domain['registrant_name']) ?> · <?= h((string)$domain['registrant_email']) ?><br>
               <?= h((string)$domain['zone']) ?> · <span>Records</span>: <?= (int)$domain['record_count'] ?>
-              <?php if (!empty($domain['justification'])): ?><br><?= h(shorten((string)$domain['justification'], 120)) ?><?php endif; ?></p>
+              <?php if (!empty($domain['justification'])): ?><br><?= admin_literal(shorten((string)$domain['justification'], 120)) ?><?php endif; ?></p>
             <p class="adw-note">The decision takes effect immediately. Open the domain to edit records or add a note first.</p>
             <form class="adw-actions" method="post" action="decision.php">
-              <?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="back" value="/admin/index.php">
+              <?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="back" value="<?= h(adw_return_path('index.php')) ?>">
               <button class="adw-btn" type="submit" name="action" value="approve">Approve and publish</button>
               <button class="adw-btn" type="submit" name="action" value="reject">Reject</button>
             </form>
@@ -81,11 +89,9 @@ page_header('Dashboard');
       </li>
     <?php endforeach; ?></ul>
     <?php endif; ?>
-    <?php if ($pendingChanges > 0): ?>
-    <div class="adw-bulk"><a href="changes.php?status=pending">Review record changes</a> <span class="adw-status"><?= number_format($pendingChanges) ?></span></div>
-    <?php endif; ?>
   </section>
 
+  <aside class="adw-aside">
   <section class="adw-panel" aria-labelledby="adw-zones">
     <div class="adw-heading"><h2 id="adw-zones">Suffix coverage</h2><?php if ($owner): ?><a href="zones.php">Manage zones</a><?php endif; ?></div>
     <?php if ($zones === []): ?>
@@ -96,32 +102,32 @@ page_header('Dashboard');
       <li><div class="adw-item-main"><a href="domains.php?zone=<?= h(rawurlencode($name)) ?>"><strong><?= h($name) ?></strong></a>
         <span class="adw-meta"><span>Active names</span>: <?= number_format($zoneCounts[$name] ?? 0) ?> ·
         <?= (int)$zone['allow_subdomains'] === 1 ? 'Sub-names enabled' : 'Sub-names disabled' ?></span>
-        <?php if ($owner): ?><div class="adw-zone-links"><a href="zones.php?edit=<?= (int)$zone['id'] ?>">Edit zone</a> · <a href="export.php?zone=<?= h(rawurlencode($name)) ?>">Export</a></div><?php endif; ?></div>
+        <?php if ($owner): ?><div class="adw-zone-links"><a href="zones.php?edit=<?= (int)$zone['id'] ?>#zone-editor">Edit zone</a> · <a href="export.php?zone=<?= h(rawurlencode($name)) ?>">Export</a></div><?php endif; ?></div>
         <span class="adw-status <?= (int)$zone['is_open'] === 1 ? 'adw-status-active' : '' ?>"><?= (int)$zone['is_open'] === 1 ? 'Requests open' : 'Requests closed' ?></span>
       </li>
     <?php endforeach; ?></ul>
     <?php if ($followHome): ?><p class="adw-note">Active-name counts follow the public homepage display setting.</p><?php endif; ?>
     <?php endif; ?>
   </section>
-</div>
 
 <?php if ($owner): ?>
 <section class="adw-panel" aria-labelledby="adw-audit"><div class="adw-heading"><h2 id="adw-audit">Recent activity</h2><a href="logs.php">Full audit log</a></div>
 <?php if ($recent === []): ?><div class="adw-empty">No audit entries yet.</div><?php else: ?>
-<table class="adw-table"><thead><tr><th scope="col">When</th><th scope="col">Administrator</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Detail</th></tr></thead><tbody>
-<?php foreach ($recent as $entry): ?><tr>
-  <td data-label="<?= adw_column('When') ?>"><?= h((string)$entry['created_at']) ?></td>
-  <td data-label="<?= adw_column('Administrator') ?>"><?= h((string)$entry['admin_username']) ?></td>
-  <td data-label="<?= adw_column('Action') ?>"><code><?= h((string)$entry['action']) ?></code></td>
-  <td data-label="<?= adw_column('Target') ?>"><?= h(trim((string)$entry['target_type'] . ' ' . (string)($entry['target_id'] ?? ''))) ?></td>
-  <td data-label="<?= adw_column('Detail') ?>"><?= h(shorten((string)$entry['detail'], 100)) ?></td>
-</tr><?php endforeach; ?></tbody></table><?php endif; ?>
+<ol class="adw-activity">
+<?php foreach ($recent as $entry): ?><li><div><strong><code><?= h((string)$entry['action']) ?></code></strong>
+  <span class="adw-secondary"><?= admin_literal((string)$entry['admin_username']) ?> · <?= h((string)$entry['created_at']) ?></span></div>
+  <span class="adw-meta"><?= h(trim((string)$entry['target_type'] . ' ' . (string)($entry['target_id'] ?? ''))) ?></span>
+  <?php if (trim((string)($entry['detail'] ?? '')) !== ''): ?><details class="adw-row-tools"><summary>Detail</summary>
+    <p><?= admin_literal(shorten((string)$entry['detail'], 200)) ?></p></details><?php endif; ?></li>
+<?php endforeach; ?></ol><?php endif; ?>
 </section>
 <?php $limit = user_register_daily_limit(); ?>
 <p class="adw-note"><strong>Account registrations today</strong>: <?= number_format(user_registrations_today()) ?>
   <?php if ($limit > 0): ?> / <?= number_format($limit) ?><?php else: ?><span>(no daily limit)</span><?php endif; ?>
 </p>
 <?php endif; ?>
+  </aside>
+</div>
 
 <details class="adw-panel"><summary>What to check before approving</summary>
   <ul><li>Check the applicant controls the public address and the requested name is appropriate.</li>

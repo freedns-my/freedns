@@ -112,9 +112,11 @@ if ($ready) {
     foreach (db_all('SELECT status, COUNT(*) AS n FROM hold_events GROUP BY status') as $row) {
         $counts[(string)$row['status']] = (int)$row['n'];
     }
-    $rows = $status === 'all'
-        ? db_all('SELECT * FROM hold_events ORDER BY id DESC LIMIT 100')
-        : db_all('SELECT * FROM hold_events WHERE status = ? ORDER BY id DESC LIMIT 100', [$status]);
+    $pager = paginate($status === 'all' ? array_sum($counts) : $counts[$status], 40, max(1, (int)($_GET['page'] ?? 1)));
+    $rows = db_all('SELECT id, code, created_at, reason, path, ip, status FROM hold_events'
+        . ($status === 'all' ? '' : ' WHERE status = ?') . ' ORDER BY id DESC LIMIT '
+        . (int)$pager['per_page'] . ' OFFSET ' . (int)$pager['offset'], $status === 'all' ? [] : [$status]);
+
 }
 
 $mode = setting_bool('hold_mode', false);
@@ -148,12 +150,11 @@ when the site is healthy again.</div>
 </form></section>
 
 <?php if ($code !== '' && $single === null): ?>
-<div class="msg error">No record with the code <code><?= h($code) ?></code>. It may have been cleaned up; the
-list below holds the latest 100 visits.</div>
+<div class="msg error"><span>No record matched this reference code.</span> <code><?= h($code) ?></code></div>
 <?php endif; ?>
 
 <?php if ($single !== null): ?>
-<h2><?= h((string)$single['code']) ?></h2>
+<section class="adw-panel adw-settings"><h2><?= h((string)$single['code']) ?></h2>
 <table>
   <tr><th>When</th><td><?= h((string)$single['created_at']) ?></td></tr>
   <tr><th>Reason</th><td><?= h((string)$single['reason']) ?></td></tr>
@@ -165,7 +166,7 @@ list below holds the latest 100 visits.</div>
       ? '<a href="users.php?edit=' . (int)$single['user_id'] . '">account #' . (int)$single['user_id'] . '</a>'
       : '<span class="small">not signed in</span>' ?></td></tr>
   <tr><th>Status</th><td><?= h((string)$single['status']) ?>
-      <?= trim((string)($single['note'] ?? '')) === '' ? '' : ' &middot; ' . h((string)$single['note']) ?>
+      <?= trim((string)($single['note'] ?? '')) === '' ? '' : ' &middot; ' . admin_literal((string)$single['note']) ?>
       <?= trim((string)($single['handled_by'] ?? '')) === '' ? '' : ' &middot; ' . h((string)$single['handled_by'])
           . ' ' . h((string)($single['handled_at'] ?? '')) ?></td></tr>
 </table>
@@ -176,35 +177,32 @@ list below holds the latest 100 visits.</div>
 <label for="note">Note (what you found, or what you answered)</label>
 <input type="text" id="note" name="note" maxlength="255" value="<?= h((string)($single['note'] ?? '')) ?>">
 <p>
-  <input type="submit" name="action" value="done">
-  <input type="submit" name="action" value="open">
+  <button type="submit" name="action" value="done">Mark resolved</button>
+  <button type="submit" name="action" value="open">Reopen visit</button>
   <span class="hint">Closing marks this visit as resolved. Reopening sends it back to the queue.</span>
 </p>
-</form>
+</form></section>
 <?php endif; ?>
 
 <section class="adw-panel"><h2>Recent visits</h2>
 <?= adw_status_tabs(['all' => array_sum($counts)] + $counts, $status) ?>
 <?php if ($rows === []): ?>
-<p>Nothing recorded yet.</p>
+<div class="adw-empty">Nothing recorded yet.</div>
 <?php else: ?>
-<table>
-  <tr><th>Code</th><th>When</th><th>Reason</th><th>Page</th><th>Address</th><th>Status</th><th></th></tr>
+<table class="adw-table"><thead><tr><th scope="col">Code</th><th scope="col">When</th><th scope="col">Reason</th><th scope="col">Page</th><th scope="col">Address</th><th scope="col">Status</th></tr></thead><tbody>
   <?php foreach ($rows as $row): ?>
   <tr>
-    <td><code><?= h((string)$row['code']) ?></code></td>
-    <td class="small"><?= h((string)$row['created_at']) ?></td>
-    <td><?= h((string)$row['reason']) ?></td>
-    <td class="small"><code><?= h(shorten((string)($row['path'] ?? ''), 40)) ?></code></td>
-    <td class="small"><?= h((string)($row['ip'] ?? '')) ?></td>
-    <td><?= (string)$row['status'] === 'open'
-        ? '<span class="err">open</span>' : h((string)$row['status']) ?></td>
-    <td class="actions"><a href="holds.php?code=<?= h(urlencode((string)$row['code'])) ?>">open</a></td>
+    <td data-label="<?= adw_column('Code') ?>"><a href="holds.php?code=<?= h(rawurlencode((string)$row['code'])) ?>"><code><?= h((string)$row['code']) ?></code></a></td>
+    <td data-label="<?= adw_column('When') ?>"><?= h((string)$row['created_at']) ?></td>
+    <td data-label="<?= adw_column('Reason') ?>"><?= h((string)$row['reason']) ?></td>
+    <td data-label="<?= adw_column('Page') ?>"><code><?= h((string)($row['path'] ?? '')) ?></code></td>
+    <td data-label="<?= adw_column('Address') ?>"><?= h((string)($row['ip'] ?? '')) ?></td>
+    <td data-label="<?= adw_column('Status') ?>"><?= adw_status_badge((string)$row['status']) ?></td>
   </tr>
   <?php endforeach; ?>
-</table>
+</tbody></table>
 <?php endif; ?>
-
+<?= adw_pager($pager, ['status' => $status]) ?>
 </section>
 <details class="adw-panel adw-settings"><summary>Holding page settings</summary>
 <form method="post" action="holds.php">

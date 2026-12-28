@@ -10,6 +10,7 @@ declare(strict_types=1);
  */
 
 require dirname(__DIR__) . '/inc/bootstrap.php';
+require_once FD_ROOT . '/inc/admin-workspace.php';
 
 $admin = require_admin();
 require_owner('Transfer tickets');
@@ -95,20 +96,39 @@ $swept  = transfer_sweep();
 $id     = (int)($_GET['id'] ?? 0);
 $ticket = $id > 0 ? transfer_by_id($id) : null;
 
-$rows = db_all(
-    "SELECT r.*, d.name, d.zone FROM transfer_requests r JOIN domains d ON d.id = r.domain_id
-     ORDER BY (r.status IN ('open', 'approved')) DESC, r.id DESC LIMIT 200"
-);
+if ($id > 0 && $ticket === null) {
+    http_response_code(404);
+    page_header('Transfer tickets');
+    echo '<p class="adw-empty">No transfer ticket has that number.</p><p><a href="tickets.php">All tickets</a></p>';
+    page_footer();
+    exit;
+}
+
+if ($ticket === null) {
+    $states = ['open', 'approved', 'accepted', 'rejected', 'expired', 'cancelled'];
+    $status = (string)($_GET['status'] ?? 'all');
+    if (!in_array($status, $states, true)) {
+        $status = 'all';
+    }
+    $counts = array_fill_keys($states, 0);
+    $join = ' FROM transfer_requests r JOIN domains d ON d.id = r.domain_id';
+    foreach (db_all('SELECT r.status, COUNT(*) AS n' . $join . ' GROUP BY r.status') as $row) {
+        $counts[(string)$row['status']] = (int)$row['n'];
+    }
+    $counts = ['all' => array_sum($counts)] + $counts;
+    $pager = paginate($counts[$status], 40, max(1, (int)($_GET['page'] ?? 1)));
+    $where = $status === 'all' ? '' : ' WHERE r.status = ?';
+    $rows = db_all(
+        'SELECT r.id, r.requester_email, r.recipient_name, r.recipient_email, r.status, r.created_at, d.name, d.zone'
+        . $join . $where . " ORDER BY (r.status IN ('open', 'approved')) DESC, r.id DESC LIMIT "
+        . (int)$pager['per_page'] . ' OFFSET ' . (int)$pager['offset'],
+        $status === 'all' ? [] : [$status]
+    );
+}
 
 page_header('Transfer tickets');
 ?>
-<p>
-A holder can ask for a name to be transferred. Approving pastes the transfer code you obtained in the
-<strong>DNSHE panel</strong>: the registry relays it to the recipient by mail and the clock runs for
-72 hours. The ownership moves when the recipient confirms in the console (with the account whose e-mail the
-ticket names) or when you mark it completed here. While a ticket is open or approved, the records of that
-name cannot be changed.
-</p>
+<p class="adw-intro">Review holder transfers. Open and approved requests lock record changes for the name.</p>
 <?php if ($swept > 0): ?>
 <div class="msg info"><?= (int)$swept ?> ticket(s) passed their 72 hours and were closed as expired.</div>
 <?php endif; ?>
@@ -120,39 +140,41 @@ $domain   = db_one('SELECT * FROM domains WHERE id = ?', [(int)$ticket['domain_i
 $thread   = transfer_messages((int)$ticket['id']);
 $left     = transfer_seconds_left($ticket);
 ?>
-<h2>Ticket #<?= (int)$ticket['id'] ?>:
+<p class="adw-crumb"><a href="tickets.php">All tickets</a></p>
+<section class="adw-panel"><h2>Ticket #<?= (int)$ticket['id'] ?>:
     <code><?= h((string)($domain['name'] ?? '?')) ?></code></h2>
 <table>
   <tr><th>Status</th><td><?= h(transfer_status_text((string)$ticket['status'])) ?>
       <?php if ($left > 0): ?>&middot; <?= (int)ceil($left / 3600) ?> hour(s) left<?php endif; ?></td></tr>
   <tr><th>Holder</th><td><?= h((string)$ticket['requester_email']) ?></td></tr>
-  <tr><th>Recipient</th><td><?= h((string)$ticket['recipient_name']) ?>
+  <tr><th>Recipient</th><td><?= admin_literal((string)$ticket['recipient_name']) ?>
       &lt;<?= h((string)$ticket['recipient_email']) ?>&gt;</td></tr>
   <?php if (trim((string)($ticket['transfer_code'] ?? '')) !== ''): ?>
   <tr><th>Transfer code (from DNSHE)</th><td><code><?= h((string)$ticket['transfer_code']) ?></code></td></tr>
   <?php endif; ?>
   <?php if (trim((string)($ticket['decided_by'] ?? '')) !== ''): ?>
-  <tr><th>Decided by</th><td><?= h((string)$ticket['decided_by']) ?></td></tr>
+  <tr><th>Decided by</th><td><?= admin_literal((string)$ticket['decided_by']) ?></td></tr>
   <?php endif; ?>
   <tr><th>Opened</th><td><?= h((string)$ticket['created_at']) ?></td></tr>
   <?php if (trim((string)($ticket['reason'] ?? '')) !== ''): ?>
-  <tr><th>Reason</th><td><?= nl2br(h((string)$ticket['reason'])) ?></td></tr>
+  <tr><th>Reason</th><td><?= admin_literal((string)$ticket['reason'], true) ?></td></tr>
   <?php endif; ?>
 </table>
 
-<h3>Conversation</h3>
+</section><section class="adw-panel"><h2>Conversation</h2>
 <?php foreach ($thread as $message): ?>
 <div class="msg <?= (string)$message['author'] === 'staff' ? 'info' : '' ?>">
   <strong><?= (string)$message['author'] === 'staff' ? 'Registry' : 'Applicant' ?></strong>
   <span class="small"><?= h((string)$message['created_at']) ?>
     <?= (int)$message['mailed'] === 1 ? '&middot; mailed' : '' ?></span>
-  <div><?= nl2br(h((string)$message['body'])) ?></div>
+  <div><?= admin_literal((string)$message['body'], true) ?></div>
 </div>
 <?php endforeach; ?>
 <?php if ($thread === []): ?><p>Nothing written yet.</p><?php endif; ?>
 
+</section>
 <?php if ((string)$ticket['status'] === 'open'): ?>
-<h3>Approve</h3>
+<section class="adw-panel adw-settings"><h2>Approve</h2>
 <p class="hint">
 Open the name in the <strong>DNSHE panel</strong>, start the transfer there and copy the code; paste it
 here. The recipient receives it by mail together with the 72 hour deadline.
@@ -162,15 +184,15 @@ here. The recipient receives it by mail together with the 72 hour deadline.
 <input type="hidden" name="action" value="approve">
 <input type="hidden" name="id" value="<?= (int)$ticket['id'] ?>">
 <label for="transfer_code">Transfer code from DNSHE</label>
-<input type="text" id="transfer_code" name="transfer_code" maxlength="190" value="" autocomplete="off">
+<input type="text" id="transfer_code" name="transfer_code" maxlength="190" required value="" autocomplete="off">
 <label for="note">Note for the recipient (optional, also stored in the ticket)</label>
 <textarea id="note" name="note" rows="3"></textarea>
 <p><input type="submit" value="Approve and mail the code"></p>
-</form>
+</form></section>
 <?php endif; ?>
 
 <?php if (in_array((string)$ticket['status'], ['open', 'approved'], true)): ?>
-<h3>Answer</h3>
+<section class="adw-panel adw-settings"><h2>Answer</h2>
 <form method="post" action="tickets.php">
 <?= csrf_field() ?>
 <input type="hidden" name="action" value="reply">
@@ -178,11 +200,11 @@ here. The recipient receives it by mail together with the 72 hour deadline.
 <label for="reply">Message to the holder (mailed)</label>
 <textarea id="reply" name="note" rows="4"></textarea>
 <p><input type="submit" value="Send the reply"></p>
-</form>
+</form></section>
 <?php endif; ?>
 
 <?php if ((string)$ticket['status'] === 'approved'): ?>
-<h3>Close it</h3>
+<details class="adw-panel"><summary>Close the transfer ticket</summary>
 <form method="post" action="tickets.php" class="inline">
   <?= csrf_field() ?>
   <input type="hidden" name="action" value="complete">
@@ -194,11 +216,11 @@ here. The recipient receives it by mail together with the 72 hour deadline.
   <input type="hidden" name="action" value="expire">
   <input type="hidden" name="id" value="<?= (int)$ticket['id'] ?>">
   <input type="submit" value="Close as expired">
-</form>
+</form></details>
 <?php endif; ?>
 
 <?php if ((string)$ticket['status'] === 'open'): ?>
-<h3>Reject</h3>
+<details class="adw-panel adw-settings"><summary>Reject the transfer</summary>
 <form method="post" action="tickets.php">
 <?= csrf_field() ?>
 <input type="hidden" name="action" value="reject">
@@ -206,32 +228,32 @@ here. The recipient receives it by mail together with the 72 hour deadline.
 <label for="reject_note">Reason (mailed to the holder)</label>
 <textarea id="reject_note" name="note" rows="3"></textarea>
 <p><input type="submit" value="Reject the transfer"></p>
-</form>
+</form></details>
 <?php endif; ?>
 
 <p><a href="tickets.php">All tickets</a> &middot; <a href="index.php">Dashboard</a></p>
 
 <?php else: ?>
 
-<h2>Tickets</h2>
-<?php if ($rows === []): ?>
-<p>No transfer request yet.</p>
+<?= adw_status_tabs($counts, $status) ?>
+<section class="adw-panel" aria-labelledby="ticket-directory"><div class="adw-heading">
+  <h2 id="ticket-directory">Tickets</h2><span class="adw-note"><span>Matching tickets</span>: <?= number_format($counts[$status]) ?></span></div>
+<?php if ($rows === []): ?><div class="adw-empty">No matching transfer tickets.</div>
 <?php else: ?>
-<table>
-  <tr><th>#</th><th>Name</th><th>Holder</th><th>Recipient</th><th>Status</th><th>Opened</th><th></th></tr>
-  <?php foreach ($rows as $row): ?>
+<table class="adw-table"><thead><tr><th scope="col">Domain</th><th scope="col">Holder</th><th scope="col">Recipient</th><th scope="col">Status</th><th scope="col">Opened</th></tr></thead><tbody>
+<?php foreach ($rows as $row): ?>
   <tr>
-    <td><?= (int)$row['id'] ?></td>
-    <td><code><?= h((string)$row['name']) ?></code><br><span class="small"><?= h((string)$row['zone']) ?></span></td>
-    <td><?= h((string)$row['requester_email']) ?></td>
-    <td><?= h((string)$row['recipient_name']) ?><br><span class="small"><?= h((string)$row['recipient_email']) ?></span></td>
-    <td><?= h(transfer_status_text((string)$row['status'])) ?></td>
-    <td><?= h((string)$row['created_at']) ?></td>
-    <td class="actions"><a href="tickets.php?id=<?= (int)$row['id'] ?>">open</a></td>
+    <td data-label="<?= adw_column('Domain') ?>"><div><a href="tickets.php?id=<?= (int)$row['id'] ?>"><code><?= h((string)$row['name']) ?></code></a>
+       <span class="adw-secondary">#<?= (int)$row['id'] ?> · <?= h((string)$row['zone']) ?></span></div></td>
+    <td data-label="<?= adw_column('Holder') ?>"><?= h((string)$row['requester_email']) ?></td>
+    <td data-label="<?= adw_column('Recipient') ?>"><div><?= admin_literal((string)$row['recipient_name']) ?><span class="adw-secondary"><?= h((string)$row['recipient_email']) ?></span></div></td>
+    <td data-label="<?= adw_column('Status') ?>"><?= h(transfer_status_text((string)$row['status'])) ?></td>
+    <td data-label="<?= adw_column('Opened') ?>"><?= h((string)$row['created_at']) ?></td>
   </tr>
-  <?php endforeach; ?>
-</table>
-<?php endif; ?>
+<?php endforeach; ?>
+</tbody></table><?php endif; ?>
+<?= adw_pager($pager, ['status' => $status]) ?>
+</section>
 <?php endif; ?>
 <?php
 page_footer();

@@ -128,7 +128,7 @@ page_header($L('Unverified users', '未验证邮箱的用户'));
     <td data-label="<?= adw_column('Select') ?>"><?php if ($eligible): ?><label class="adw-check">
       <input type="checkbox" name="ids[]" value="<?= $id ?>"><span class="adw-sr"><?= h(($zh ? '选择 ' : 'Select ') . (string)$row['username']) ?></span>
       </label><?php else: ?>—<?php endif; ?></td>
-    <td data-label="<?= adw_column('Account') ?>"><a href="users.php?edit=<?= $id ?>"><?= h((string)$row['username']) ?></a>
+    <td data-label="<?= adw_column('Account') ?>"><a href="users.php?edit=<?= $id ?>"><?= admin_literal((string)$row['username']) ?></a>
       <span class="adw-meta">#<?= $id ?> · <?= h((string)$row['email']) ?></span></td>
     <td data-label="<?= adw_column('Status') ?>"><?= adw_status_badge((string)$row['status']) ?></td>
     <td data-label="<?= adw_column('Registered') ?>"><?= h((string)$row['created_at']) ?></td>

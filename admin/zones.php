@@ -6,10 +6,19 @@ declare(strict_types=1);
  */
 
 require dirname(__DIR__) . '/inc/bootstrap.php';
+require_once FD_ROOT . '/inc/admin-workspace.php';
 
 $admin  = require_admin();
 require_owner('The suffix list');
 $errors = [];
+// Older stock installs have the full zone editor but not these two optional controls.
+// Detect actual columns; never guess that an unavailable flag means "off".
+$zones = zone_list();
+$zoneColumns = $zones ? array_keys($zones[0]) : array_column(db_all('SHOW COLUMNS FROM zones'), 'Field');
+$zoneOptions = [];
+foreach (['third_party', 'dns_frozen'] as $option) {
+    $zoneOptions[$option] = in_array($option, $zoneColumns, true);
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verify();
@@ -24,8 +33,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $description   = trim((string)($_POST['description'] ?? ''));
         $descriptionZh = trim((string)($_POST['description_zh'] ?? ''));
         $cfZoneId      = trim((string)($_POST['cf_zone_id'] ?? ''));
-        $thirdParty    = isset($_POST['third_party']) ? 1 : 0;
-        $dnsFrozen     = isset($_POST['dns_frozen']) ? 1 : 0;
         $maxPerEmail   = (int)($_POST['max_domains_per_email'] ?? 0);
         $sortOrder     = (int)($_POST['sort_order'] ?? 0);
 
@@ -52,22 +59,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if ($errors === []) {
-            $params = [
-                $name,
-                $title === '' ? null : $title,
-                $titleZh === '' ? null : $titleZh,
-                $description === '' ? null : $description,
-                $descriptionZh === '' ? null : $descriptionZh,
-                $cfZoneId === '' ? null : $cfZoneId,
-                $thirdParty,
-                $dnsFrozen,
-                isset($_POST['is_open']) ? 1 : 0,
-                isset($_POST['allow_subdomains']) ? 1 : 0,
-                $maxPerEmail,
-                $sortOrder,
+            $fields = [
+                'name' => $name, 'title' => $title === '' ? null : $title,
+                'title_zh' => $titleZh === '' ? null : $titleZh,
+                'description' => $description === '' ? null : $description,
+                'description_zh' => $descriptionZh === '' ? null : $descriptionZh,
+                'cf_zone_id' => $cfZoneId === '' ? null : $cfZoneId,
+                'is_open' => isset($_POST['is_open']) ? 1 : 0,
+                'allow_subdomains' => isset($_POST['allow_subdomains']) ? 1 : 0,
+                'max_domains_per_email' => $maxPerEmail,
+                'sort_order' => $sortOrder,
             ];
-
+            foreach ($zoneOptions as $column => $available) {
+                // A marker distinguishes an unchecked control from one this form never offered.
+                if (!isset($_POST['offered_' . $column]) && !isset($_POST[$column])) {
+                    continue;
+                }
+                if (!$available) {
+                    $errors[] = 'The requested optional setting is unavailable. Reload the zone editor.';
+                    break;
+                }
+                $fields[$column] = isset($_POST[$column]) ? 1 : 0;
+            }
+            $params = array_values($fields);
+            // Only source-defined identifiers from the allowlist above enter these SQL fragments.
+            $columns = array_keys($fields);
             $existing = $id > 0 ? db_one('SELECT * FROM zones WHERE id = ?', [$id]) : null;
+            if ($id > 0 && $existing === null) {
+                $errors[] = 'That zone does not exist.';
+            }
             $oldName  = $existing === null ? '' : (string)$existing['name'];
             $renamed  = $id > 0 && $oldName !== '' && strcasecmp($oldName, $name) !== 0;
 
@@ -87,13 +107,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if ($errors === []) {
                 $pdo = db();
+                $savedId = $id;
                 $pdo->beginTransaction();
                 try {
                     if ($id > 0) {
                         db_query(
-                            'UPDATE zones SET name = ?, title = ?, title_zh = ?, description = ?,
-                                description_zh = ?, cf_zone_id = ?, third_party = ?, dns_frozen = ?, is_open = ?, allow_subdomains = ?,
-                                max_domains_per_email = ?, sort_order = ?, updated_at = NOW() WHERE id = ?',
+                            'UPDATE zones SET ' . implode(' = ?, ', $columns)
+                                . ' = ?, updated_at = NOW() WHERE id = ?',
                             array_merge($params, [$id])
                         );
                         if ($renamed) {
@@ -105,11 +125,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         }
                     } else {
                         db_query(
-                            'INSERT INTO zones (name, title, title_zh, description, description_zh, cf_zone_id, third_party, dns_frozen,
-                                is_open, allow_subdomains, max_domains_per_email, sort_order, created_at, updated_at)
-                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())',
+                            'INSERT INTO zones (' . implode(', ', $columns) . ', created_at, updated_at)'
+                                . ' VALUES (' . implode(', ', array_fill(0, count($columns), '?')) . ', NOW(), NOW())',
                             $params
                         );
+                        $savedId = (int)$pdo->lastInsertId();
                     }
                     $pdo->commit();
                 } catch (Throwable $e) {
@@ -130,7 +150,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     );
                     flash('Zone ' . $name . ' saved.' . ($renamed ? ' The names of the zone were renamed too.' : ''), 'ok');
                 } else {
-                    log_action('zone_added', 'zone', (int)db()->lastInsertId(), 'Zone ' . $name);
+                    log_action('zone_added', 'zone', $savedId, 'Zone ' . $name);
                     flash('Zone ' . $name . ' created.', 'ok');
                 }
                 zone_refresh();
@@ -143,7 +163,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $id   = (int)($_POST['id'] ?? 0);
         $zone = $id > 0 ? db_one('SELECT * FROM zones WHERE id = ?', [$id]) : null;
 
-        if ($zone === null) {
+        if (!isset($_POST['confirm_remove'])) {
+            $errors[] = 'Confirm the zone removal before continuing.';
+        } elseif ($zone === null) {
             $errors[] = 'That zone does not exist.';
         } else {
             $used = (int)db_value('SELECT COUNT(*) FROM domains WHERE zone = ?', [(string)$zone['name']], 0);
@@ -175,6 +197,7 @@ if ($errors !== [] && (string)($_POST['action'] ?? '') === 'save') {
         'description_zh'        => trim((string)($_POST['description_zh'] ?? '')),
         'cf_zone_id'            => trim((string)($_POST['cf_zone_id'] ?? '')),
         'third_party'           => isset($_POST['third_party']) ? 1 : 0,
+        'dns_frozen'            => isset($_POST['dns_frozen']) ? 1 : 0,
         'is_open'               => isset($_POST['is_open']) ? 1 : 0,
         'allow_subdomains'      => isset($_POST['allow_subdomains']) ? 1 : 0,
         'max_domains_per_email' => (int)($_POST['max_domains_per_email'] ?? 0),
@@ -188,26 +211,22 @@ foreach (db_all("SELECT zone, status, COUNT(*) AS n FROM domains GROUP BY zone, 
     $counts[(string)$row['zone']][(string)$row['status']] = (int)$row['n'];
 }
 
-$zones = zone_list();
-
 page_header('Zones');
 ?>
-<p>
-A zone is a suffix that names are handed out under, for example <code>freedns.my</code> or
-<code>asia.ci</code>. Requests choose one of the open zones on the request form, and the records of the
-approved names are exported per zone (see <a href="export.php">Export</a>).
-</p>
-<p class="hint">
-Adding a zone here does not create the DNS zone itself: host the zone (aaPanel DNS, Cloudflare, BIND, ...)
-and publish the exported records there. The zone must also be in the Public Suffix List before name-server
-delegation can be offered; until then the registry answers for the names itself.
-</p>
-
+<p class="adw-intro">Manage the suffixes offered on the registration form. This list does not create or publish a DNS zone.</p>
 <?= error_list($errors) ?>
-
-<table>
-  <tr><th>ID</th><th>Zone</th><th>Requests</th><th>Sub-names</th><th>Mailbox limit</th><th>Order</th>
-      <th>Domains</th><th></th></tr>
+<nav class="adw-anchor-nav" aria-label="<?= h(is_zh() ? '后缀管理' : 'Zone tools') ?>">
+  <a href="#zone-directory">Zone directory</a>
+  <a href="#zone-editor"><?= h($isNewZone ? admin_zh_text('Add a zone') : admin_zh_text('Zone editor')) ?></a>
+  <a href="export.php">Export records</a>
+</nav>
+<section class="adw-panel" aria-labelledby="zone-directory">
+<div class="adw-heading"><h2 id="zone-directory">Zone directory</h2><span class="adw-note"><span>Total</span>: <?= number_format(count($zones)) ?></span></div>
+<?php if (!$zones): ?><div class="adw-empty">No registry zones are configured.</div>
+<?php else: ?>
+<table class="adw-table">
+  <thead><tr><th scope="col">Suffix</th><th scope="col">Requests</th><th scope="col">Sub-names</th><th scope="col">Mailbox limit</th><th scope="col">Order</th>
+      <th scope="col">Domains</th><th scope="col">Actions</th></tr></thead><tbody>
   <?php foreach ($zones as $zone): ?>
   <?php
   $zoneName = (string)$zone['name'];
@@ -215,40 +234,40 @@ delegation can be offered; until then the registry answers for the names itself.
   $total    = array_sum($byStatus);
   ?>
   <tr>
-    <td><?= (int)$zone['id'] ?></td>
-    <td><code><?= h($zoneName) ?></code><?php if ((int)($zone['third_party'] ?? 0) === 1): ?>
-      <span class="vc-pill vc-pill-warn">DNSHE 第三方</span>
-    <?php endif; ?><?= trim((string)($zone['title'] ?? '')) !== '' ? '<br><span class="small">' . h((string)$zone['title']) . '</span>' : '' ?></td>
-    <td><?= (int)$zone['is_open'] === 1 ? '<span class="ok">open</span>' : '<span class="err">closed</span>' ?></td>
-    <td><?= (int)$zone['allow_subdomains'] === 1 ? 'yes' : 'no' ?></td>
-    <td><?= (int)$zone['max_domains_per_email'] === 0
-        ? 'global (' . (int)setting('max_domains_per_email', '5') . ')'
-        : (int)$zone['max_domains_per_email'] ?></td>
-    <td><?= (int)$zone['sort_order'] ?></td>
-    <td><?= number_format($total) ?>
-        <span class="small">(<?= (int)($byStatus['pending'] ?? 0) ?> pending,
-        <?= (int)($byStatus['active'] ?? 0) ?> active)</span></td>
-    <td class="actions">
-      <a href="zones.php?edit=<?= (int)$zone['id'] ?>">edit</a>
-      <form class="inline" method="post" action="zones.php">
-        <?= csrf_field() ?>
-        <input type="hidden" name="action" value="delete">
-        <input type="hidden" name="id" value="<?= (int)$zone['id'] ?>">
-        <input type="submit" value="remove"<?= $total > 0 ? ' disabled' : '' ?>>
-      </form>
+    <td data-label="<?= adw_column('Suffix') ?>"><div><a href="zones.php?edit=<?= (int)$zone['id'] ?>#zone-editor"><code><?= h($zoneName) ?></code></a>
+      <span class="adw-secondary">#<?= (int)$zone['id'] ?><?= trim((string)($zone['title'] ?? '')) !== '' ? ' · ' . h((string)$zone['title']) : '' ?></span>
+      <?php if (!empty($zone['third_party'])): ?><span class="adw-status">DNSHE third-party suffix</span><?php endif; ?></div></td>
+    <td data-label="<?= adw_column('Requests') ?>"><?= adw_status_badge((int)$zone['is_open'] === 1 ? 'accepting' : 'closed') ?></td>
+    <td data-label="<?= adw_column('Sub-names') ?>"><?= h(admin_zh_text((int)$zone['allow_subdomains'] === 1 ? 'Yes' : 'No')) ?></td>
+    <td data-label="<?= adw_column('Mailbox limit') ?>"><?= (int)$zone['max_domains_per_email'] === 0
+        ? h(admin_zh_text('Global')) . ' (' . (int)setting('max_domains_per_email', '5') . ')' : (int)$zone['max_domains_per_email'] ?></td>
+    <td data-label="<?= adw_column('Order') ?>"><?= (int)$zone['sort_order'] ?></td>
+    <td data-label="<?= adw_column('Domains') ?>"><span><?= number_format($total) ?></span></td>
+    <td data-label="<?= adw_column('Actions') ?>"><div class="adw-zone-actions">
+      <a href="zones.php?edit=<?= (int)$zone['id'] ?>#zone-editor">Edit</a>
+      <?php if ($total === 0): ?>
+      <details class="adw-row-tools"><summary>Remove</summary>
+        <form method="post" action="zones.php">
+          <?= csrf_field() ?>
+          <input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= (int)$zone['id'] ?>">
+          <label class="adw-check"><input type="checkbox" name="confirm_remove" value="1" required>
+            <span><?= h((is_zh() ? '确认删除：' : 'Confirm removal: ') . $zoneName) ?></span></label>
+          <button type="submit">Remove empty zone</button>
+        </form></details><?php endif; ?></div>
     </td>
   </tr>
   <?php endforeach; ?>
-</table>
-
-<h2><?= $isNewZone ? 'Add a zone' : 'Edit zone ' . h((string)$edit['name']) ?></h2>
-<form method="post" action="zones.php">
+</tbody></table><?php endif; ?></section>
+<section class="adw-panel adw-settings" aria-labelledby="zone-editor">
+<div class="adw-heading"><h2 id="zone-editor"><?= h($isNewZone ? admin_zh_text('Add a zone') : admin_zh_text('Zone editor') . ': ' . (string)$edit['name']) ?></h2></div>
+<p class="adw-note">Host the zone at your DNS provider before publishing records. Name-server delegation also requires a supported public suffix.</p>
+<form method="post" action="zones.php#zone-editor">
   <?= csrf_field() ?>
   <input type="hidden" name="action" value="save">
   <input type="hidden" name="id" value="<?= $isNewZone ? 0 : (int)$edit['id'] ?>">
 
   <label for="name">Zone name *</label>
-  <input type="text" id="name" name="name" maxlength="190"
+  <input type="text" id="name" name="name" maxlength="190" required
          value="<?= h((string)($edit['name'] ?? '')) ?>" placeholder="freedns.my">
   <p class="hint">Lower case, no wildcard, no leading dot.</p>
 
@@ -275,36 +294,42 @@ delegation can be offered; until then the registry answers for the names itself.
     export.
   </p>
 
+  <?php if ($zoneOptions['third_party']): ?>
+  <input type="hidden" name="offered_third_party" value="1">
   <p>
     <input type="checkbox" id="third_party" name="third_party" value="1"
         <?= !empty($edit['third_party']) ? 'checked' : '' ?>>
     <label class="inline" for="third_party">DNSHE third-party suffix (hosted on DNSHE only; not owned by DNSHE or FreeDns)</label>
   </p>
+  <?php else: ?><p class="adw-note">DNSHE third-party tagging is unavailable on this schema.</p><?php endif; ?>
+  <?php if ($zoneOptions['dns_frozen']): ?>
+  <input type="hidden" name="offered_dns_frozen" value="1">
   <p>
     <input type="checkbox" id="dns_frozen" name="dns_frozen" value="1"
         <?= !empty($edit['dns_frozen']) ? 'checked' : '' ?>>
     <label class="inline" for="dns_frozen">Freeze DNS records for holders (view-only; admins can still edit)</label>
   </p>
+  <?php else: ?><p class="adw-note">DNS freeze is unavailable on this schema.</p><?php endif; ?>
   <p>
     <input type="checkbox" id="is_open" name="is_open" value="1"
-        <?= $isNewZone || (int)$edit['is_open'] === 1 ? 'checked' : '' ?>>
+        <?= $edit === null || (int)$edit['is_open'] === 1 ? 'checked' : '' ?>>
     <label class="inline" for="is_open">Accept new requests in this zone</label>
   </p>
   <p>
     <input type="checkbox" id="allow_subdomains" name="allow_subdomains" value="1"
-        <?= $isNewZone || (int)$edit['allow_subdomains'] === 1 ? 'checked' : '' ?>>
+        <?= $edit === null || (int)$edit['allow_subdomains'] === 1 ? 'checked' : '' ?>>
     <label class="inline" for="allow_subdomains">Let registrants add sub-names (www.name.zone)</label>
   </p>
 
   <label for="max_domains_per_email">Per-mailbox limit (0 = use the global limit)</label>
-  <input type="text" id="max_domains_per_email" name="max_domains_per_email" maxlength="4"
+  <input type="number" id="max_domains_per_email" name="max_domains_per_email" min="0" max="1000" step="1"
          value="<?= (int)($edit['max_domains_per_email'] ?? 0) ?>">
 
   <label for="sort_order">Sort order (lower comes first on the request form)</label>
-  <input type="text" id="sort_order" name="sort_order" maxlength="6" value="<?= (int)($edit['sort_order'] ?? 0) ?>">
+  <input type="text" id="sort_order" inputmode="numeric" name="sort_order" maxlength="6" value="<?= (int)($edit['sort_order'] ?? 0) ?>">
 
   <p><input type="submit" value="<?= $isNewZone ? 'Create zone' : 'Save zone' ?>">
   <?php if (!$isNewZone): ?> <a href="zones.php">cancel</a><?php endif; ?></p>
-</form>
+</form></section>
 <?php
 page_footer();

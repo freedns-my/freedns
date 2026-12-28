@@ -52,7 +52,7 @@ $rows = db_all(
 );
 $query = array_filter(['q' => $q, 'zone' => $zoneFilter], static fn(string $v): bool => $v !== '');
 $filters = ['status' => $status] + $query;
-$back = '/admin/domains.php?' . http_build_query($filters + ['page' => $pager['page']]);
+$back = adw_return_path('domains.php', $filters + ['page' => $pager['page']]);
 
 page_header('Domains');
 ?>
@@ -96,13 +96,13 @@ page_header('Domains');
       <span class="adw-meta"><code><?= h((string)$row['request_code']) ?></code> · #<?= $id ?></span>
       <?php if (!empty($row['reserved'])): ?><span class="adw-status">Reserved</span><?php endif; ?></td>
     <td data-label="<?= adw_column('Status') ?>"><?= adw_status_badge((string)$row['status']) ?></td>
-    <td data-label="<?= adw_column('Applicant') ?>"><span><?= h((string)$row['registrant_name']) ?></span>
+    <td data-label="<?= adw_column('Applicant') ?>"><span><?= admin_literal((string)$row['registrant_name']) ?></span>
       <span class="adw-meta"><?= h((string)$row['registrant_email']) ?></span></td>
     <td data-label="<?= adw_column('Records') ?>"><span><?= (int)$row['record_count'] ?></span>
       <?php if ((int)$row['has_change'] === 1): ?><a class="adw-meta" href="changes.php?status=pending">Review changes</a><?php endif; ?></td>
     <td data-label="<?= adw_column('Submitted') ?>"><?= h(format_date((string)$row['created_at'])) ?></td>
     <td data-label="<?= adw_column('Decision') ?>"><span><?= empty($row['decided_at']) ? '—' : h(format_date((string)$row['decided_at'])) ?></span>
-      <?php if (!empty($row['decided_by'])): ?><span class="adw-meta"><?= h((string)$row['decided_by']) ?></span><?php endif; ?></td>
+      <?php if (!empty($row['decided_by'])): ?><span class="adw-meta"><?= admin_literal((string)$row['decided_by']) ?></span><?php endif; ?></td>
   </tr>
 <?php endforeach; ?></tbody></table>
 

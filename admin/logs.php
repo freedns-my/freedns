@@ -72,11 +72,11 @@ page_header('Audit log');
   <th scope="col">Target</th><th scope="col">Source address</th><th scope="col">Detail</th></tr></thead><tbody>
 <?php foreach ($rows as $entry): $detail = (string)($entry['detail'] ?? ''); ?>
 <tr><td data-label="<?= adw_column('When') ?>"><?= h((string)$entry['created_at']) ?></td>
-  <td data-label="<?= adw_column('Administrator') ?>"><?= h((string)$entry['admin_username']) ?></td>
+  <td data-label="<?= adw_column('Administrator') ?>"><?= admin_literal((string)$entry['admin_username']) ?></td>
   <td data-label="<?= adw_column('Action') ?>"><code><?= h((string)$entry['action']) ?></code></td>
   <td data-label="<?= adw_column('Target') ?>"><?= h(trim((string)$entry['target_type'] . ' ' . (string)($entry['target_id'] ?? ''))) ?></td>
   <td data-label="<?= adw_column('Source address') ?>"><code><?= h((string)($entry['ip'] ?? '')) ?: '—' ?></code></td>
-  <td data-label="<?= adw_column('Detail') ?>"><?= h(shorten($detail, 160)) ?: '—' ?></td></tr>
+  <td data-label="<?= adw_column('Detail') ?>"><?= $detail === '' ? '—' : admin_literal(shorten($detail, 160)) ?></td></tr>
 <?php endforeach; ?></tbody></table>
 <?php endif; ?>
 <?= adw_pager($pager, ['action' => $filter]) ?>

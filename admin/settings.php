@@ -657,13 +657,13 @@ The address is
 
 </section>
 <section class="adw-panel adw-settings" aria-labelledby="operator-publication"><h2 id="operator-publication" tabindex="-1">Announcement (home page)</h2>
-<textarea id="announcement" name="announcement" rows="8"><?= h((string)setting('announcement', '')) ?></textarea>
+<textarea aria-labelledby="operator-publication" id="announcement" name="announcement" rows="8"><?= h((string)setting('announcement', '')) ?></textarea>
 
-<h2>Registration policy</h2>
-<textarea id="policy" name="policy" rows="16"><?= h((string)setting('policy', '')) ?></textarea>
+<h2 id="operator-policy-text">Registration policy</h2>
+<textarea aria-labelledby="operator-policy-text" id="policy" name="policy" rows="16"><?= h((string)setting('policy', '')) ?></textarea>
 
-<h2>Documentation</h2>
-<textarea id="documentation" name="documentation" rows="20"><?= h((string)setting('documentation', '')) ?></textarea>
+<h2 id="operator-doc-text">Documentation</h2>
+<textarea aria-labelledby="operator-doc-text" id="documentation" name="documentation" rows="20"><?= h((string)setting('documentation', '')) ?></textarea>
 
 <h2>Chinese pages (/zh/)</h2>
 <p class="hint">

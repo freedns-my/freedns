@@ -1024,6 +1024,14 @@ function admin_zh_map(): array
     return $map;
 }
 
+/** Escape registry data and keep it out of operator UI translation (including browser translators).
+ * This span contains text only, so an operator's name or report can never turn into interface copy. */
+function admin_literal(string $value, bool $multiline = false): string
+{
+    $text = h($value);
+    return '<span translate="no">' . ($multiline ? nl2br($text) : $text) . '</span>';
+}
+
 /** Translate one complete text node (never a substring, so a short word cannot damage a sentence). */
 function admin_zh_text(string $text): string
 {
@@ -1070,7 +1078,7 @@ function admin_zh_text(string $text): string
 
 /**
  * Translate the rendered back-office HTML: complete text nodes plus the safe attributes that carry labels.
- * Script/style/code/pre and editable textarea contents are copied untouched.
+ * Script/style/code/pre, editable fields and explicitly literal registry values are copied untouched.
  */
 function admin_zh_translate_html(string $html): string
 {
@@ -1079,7 +1087,7 @@ function admin_zh_translate_html(string $html): string
     }
     $blocks = [];
     $html = (string)preg_replace_callback(
-        '#<(script|style|code|pre|textarea)\b[^>]*>.*?</\1>#is',
+        '#<(script|style|code|pre|textarea)\b[^>]*>.*?</\1>|<span translate="no">(?:[^<]++|<br\s*/?>)*</span>#is',
         static function (array $m) use (&$blocks): string {
             $key = "\x01FDADMINBLOCK" . count($blocks) . "\x02";
             $blocks[$key] = $m[0];
@@ -1177,7 +1185,7 @@ function vc_admin_open(string $siteTitle, string $title): string
         . '<div class="adw-brand">' . $logo . '<span>' . h($zh ? '注册局后台' : 'Registry operations') . '</span></div>'
         . '<details class="adw-account"><summary><span class="adw-account-icon" aria-hidden="true">'
         . vc_rail_icon('profile') . '</span><span>' . h($zh ? '操作员菜单' : 'Operator menu') . '</span></summary>'
-        . '<div class="adw-account-panel"><p><strong>' . h((string)$admin['username']) . '</strong><br>'
+        . '<div class="adw-account-panel"><p><strong>' . admin_literal((string)$admin['username']) . '</strong><br>'
         . h($owner ? ($zh ? '所有者' : 'Owner') : ($zh ? '审核员' : 'Reviewer')) . '</p>'
         . admin_lang_switcher() . '<a href="' . h(url('account/index.php')) . '">' . h($zh ? '用户控制台' : 'User console') . '</a>'
         . '<a href="' . h(url('index.php')) . '">' . h($zh ? '站点首页' : 'Public site') . '</a>'

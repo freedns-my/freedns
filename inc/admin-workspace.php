@@ -8,6 +8,10 @@ function adw_status_label(string $state): string
         'all' => ['All', '全部'], 'pending' => ['Pending', '待处理'], 'active' => ['Active', '已生效'],
         'suspended' => ['Suspended', '已暂停'], 'rejected' => ['Rejected', '已拒绝'],
         'open' => ['Open', '待处理'], 'seen' => ['Seen', '已查看'], 'done' => ['Done', '已完成'],
+        'accepting' => ['Accepting requests', '接受申请'], 'closed' => ['Closed', '已关闭'],
+        'resolved' => ['Resolved', '已处理'], 'sold' => ['Sold', '已售出'], 'withdrawn' => ['Withdrawn', '已撤回'],
+        'accepted' => ['Completed', '已完成'], 'expired' => ['Expired', '已过期'],
+        'cancelled' => ['Cancelled', '已取消'],
         'deleted' => ['Deleted', '已删除'], 'approved' => ['Approved', '已批准'],
     ];
     return isset($labels[$state]) ? $labels[$state][is_zh() ? 1 : 0] : status_text($state);
@@ -52,4 +56,12 @@ function adw_pager(array $pager, array $query): string
 function adw_column(string $label): string
 {
     return h(admin_zh_text($label));
+}
+
+/** A decision handler accepts site-local return paths, not absolute URLs. Keep the installation
+ * prefix, use a canonical /admin/ route and preserve only the list's normalized filter values. */
+function adw_return_path(string $script, array $query = []): string
+{
+    $base = rtrim((string)parse_url(app_base_url(), PHP_URL_PATH), '/');
+    return $base . '/admin/' . $script . ($query ? '?' . http_build_query($query) : '');
 }
