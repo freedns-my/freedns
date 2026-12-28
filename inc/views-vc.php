@@ -1340,6 +1340,9 @@ function vcs_auth_close(): string
     $out = '</div><footer class="af-foot"><a href="' . h($merchant ? fd_main_site_url() : vcs_url('index.php')) . '">'
         . h(t('nav.home')) . '</a><a href="' . h($merchant ? fd_main_site_url('account/login.php') : vcs_url('doc.php')) . '">'
         . h(t($merchant ? 'authflow.main_login' : 'nav.doc')) . '</a>';
+    if (!$merchant && function_exists('chat_enabled') && chat_enabled()) {
+        $out .= '<a href="' . h(vcs_url('chat.php')) . '">' . h(t('chat.heading')) . '</a>';
+    }
     // Language links may carry the page name and a harmless view flag, never a mail token or a return URL.
     $page = basename((string)($_SERVER['SCRIPT_NAME'] ?? ''));
     if (in_array($page, ['login.php', 'register.php', 'forgot.php'], true)) {

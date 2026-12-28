@@ -1523,7 +1523,15 @@ function page_footer(): void
     if (!is_admin_area()
         && basename((string)($_SERVER['SCRIPT_NAME'] ?? '')) !== 'chat.php'
         && function_exists('chat_widget_html')) {
-        echo chat_widget_html();
+        // On credential forms, support must not obscure controls or load a chat script
+        // next to a mail token. Keep the ordinary, script-free support route available.
+        $fdEntry = vc_is_auth_page() || (function_exists('fd_relative_request_path')
+            && in_array(fd_relative_request_path(), ['/totp.php', '/account/password.php'], true));
+        if (!$fdEntry) {
+            echo chat_widget_html();
+        } elseif (!$fdVcAuth && !fd_merchant_host() && chat_enabled() && fd_relative_request_path() !== '/totp.php') {
+            echo '<p class="af-support"><a href="' . h(url('chat.php')) . '">' . h(t('chat.heading')) . '</a></p>';
+        }
     }
     echo "</body>\n</html>\n";
 }
