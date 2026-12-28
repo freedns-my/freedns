@@ -38,8 +38,8 @@ $note          = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verify();
 
-    $action = (string)($_POST['action'] ?? 'propose');
-    $note   = trim((string)($_POST['applicant_note'] ?? ''));
+    $action = post_scalar($_POST['action'] ?? 'propose');
+    $note   = trim(post_scalar($_POST['applicant_note'] ?? ''));
 
     if ($fdDnsFrozen && in_array($action, ['propose', 'ns_apply', 'ns_clear', 'undelegate'], true)) {
         flash(t('member.frozen'), 'error');
@@ -89,24 +89,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($action === 'delete_domain') {
-        $fdZhD = function_exists('is_zh') && is_zh();
-        if ($domain === null) {
-            flash($fdZhD ? '找不到这个域名。' : 'That domain was not found.', 'error');
-        } elseif (empty($_POST['confirm_delete'])) {
-            flash($fdZhD ? '请先勾选“我确认要删除这个域名”。' : 'Tick the confirmation box first.', 'error');
+        if (post_scalar($_POST['confirm_delete'] ?? '') !== '1') {
+            flash(t('member.delete_check'), 'error');
         } else {
             $deleted = domain_delete_execute($domain);
             if (!empty($deleted['ok'])) {
-                flash($fdZhD ? '域名已删除。' : 'The domain has been deleted.', 'ok');
+                flash(t('member.delete_done'), 'ok');
                 redirect(url('account/domains.php'));
             }
             flash($deleted['error'] === 'provider'
-                ? ($fdZhD ? '服务商拒绝删除：' . (string)$deleted['message']
-                    : 'The provider refused the deletion: ' . (string)$deleted['message'])
-                : ($fdZhD ? '当前不满足删除条件。' : 'The deletion conditions are not met yet.'),
-                'error');
+                ? t('member.delete_refused', (string)$deleted['message']) : t('member.delete_denied'), 'error');
         }
-        redirect(url('account/manage.php?id=' . (int)$id . '#delete-domain'));
+        redirect(url('account/manage.php?id=' . $id . '#delete-domain'));
     }
 
 if ($action === 'undelegate') {
@@ -318,7 +312,6 @@ if ($fdProviderTypes !== []) {
 $fdDom = $domain;
 $fdDomName = (string)$domain['name'];
 $fdDomStatus = (string)$domain['status'];
-$fdZhM = is_zh();
 $formUrl = url('account/manage.php?id=' . $id);
 $nsReady = ns_columns_ready();
 $delegated = $nsReady && (int)($domain['delegated'] ?? 0) === 1;
@@ -490,75 +483,34 @@ page_header(t('account.manage_heading'));
     <?php endif; endif; ?>
   </section>
 
-<?php
-if ($showDelete):
+<?php if ($showDelete):
     $fdDel = domain_delete_assess($fdDom);
-    $fdDelReason = static function (string $code) use ($fdDel, $fdZhM): string {
-        switch ($code) {
-            case 'off':
-                return $fdZhM ? '删除功能当前已关闭。' : 'Deletion is currently switched off.';
-            case 'records':
-                return $fdZhM
-                    ? '这个域名还有 ' . (int)$fdDel['records'] . ' 条解析记录；先清空全部记录，并保持 6 个月无记录后才能删除。'
-                    : 'This name still has ' . (int)$fdDel['records'] . ' record(s). Remove every record and keep the name empty for 6 months first.';
-            case 'grace':
-                return $fdZhM
-                    ? '记录已清空，但无记录状态还不满 ' . (int)$fdDel['empty_days'] . ' 天（自 ' . $fdDel['empty_since']
-                      . ' 起；最早可在 ' . $fdDel['allowed_at'] . ' 删除）。'
-                    : 'The records are gone, but the empty period is shorter than ' . (int)$fdDel['empty_days']
-                      . ' days (since ' . $fdDel['empty_since'] . '; the earliest deletion date is ' . $fdDel['allowed_at'] . ').';
-            case 'timer':
-                return $fdZhM
-                    ? '还没有“无记录持续 6 个月”的计时数据，暂时不能删除。'
-                    : 'The empty-period timer has not started yet, so the name cannot be deleted now.';
-            case 'transfer':
-                return $fdZhM
-                    ? '这个域名在 FreeDns 账户之间发生过转让，按 DNSHE 规则不能删除。'
-                    : 'This name was transferred between FreeDns accounts, so DNSHE does not allow its deletion.';
-            case 'not_owned':
-                return $fdZhM
-                    ? '这个域名在 DNSHE 那边不是本站创建的，无法由本站删除。'
-                    : 'The DNSHE record was not created by this registry, so it cannot be deleted from here.';
-            case 'provider':
-                return $fdZhM ? 'DNSHE API 当前不可用，暂时无法删除。' : 'The DNSHE API is unavailable right now; try later.';
-            case 'status':
-                return $fdZhM ? '只有生效中的域名可以删除。' : 'Only an active name can be deleted.';
-            default:
-                return $fdZhM ? '当前不满足删除条件。' : 'The deletion conditions are not met yet.';
-        }
+    $explain = static function (string $reason) use ($fdDel): string {
+        return match ($reason) {
+            'off' => t('member.delete_off'),
+            'records' => t('member.delete_records', (int)$fdDel['records'], (int)$fdDel['empty_days']),
+            'grace' => t('member.delete_grace', (int)$fdDel['empty_days'], $fdDel['empty_since'], $fdDel['allowed_at']),
+            'timer' => t('member.delete_timer'), 'transfer' => t('member.delete_transfer'),
+            'not_owned' => t('member.delete_source'), 'provider' => t('member.delete_provider'),
+            'status' => t('member.delete_status'), default => t('member.delete_denied'),
+        };
     };
 ?>
-<div class="fd-work-panel" id="delete-domain">
-  <div class="vc-card-head">
-    <h3><?= h($fdZhM ? '删除域名' : 'Delete this domain') ?></h3>
-    <span class="vc-pill vc-pill-muted"><?= h($fdZhM ? '危险操作' : 'danger zone') ?></span>
-  </div>
-  <div class="vc-card-body">
-    <?php if ($fdDel['ok']): ?>
-      <p class="vc-note"><?= h($fdZhM
-          ? '删除后这个域名会释放回可注册池，所有解析记录会从服务商移除，且无法恢复。'
-          : 'Deleting releases the name back to the pool and removes its records at the provider; this cannot be undone.') ?></p>
-      <form method="post" action="<?= h(url('account/manage.php?id=' . (int)$fdDom['id'])) ?>">
-        <?= csrf_field() ?>
-        <input type="hidden" name="action" value="delete_domain">
-        <p><label class="inline"><input type="checkbox" name="confirm_delete" value="1" required>
-          <?= h($fdZhM ? '我确认要删除这个域名' : 'I confirm that I want to delete this domain') ?></label></p>
-        <p><input type="submit" class="btn btn-danger" value="<?= h($fdZhM ? '删除域名' : 'Delete domain') ?>"></p>
+<section class="fd-work-panel" id="delete-domain">
+  <h2><?= h(t('member.delete')) ?></h2>
+  <?php if ($fdDel['ok']): ?>
+    <details class="fd-work-details"><summary><?= h(t('member.delete')) ?></summary>
+      <p><?= h(t('member.delete_warn')) ?></p>
+      <form method="post" action="<?= h($formUrl . '#delete-domain') ?>">
+        <?= csrf_field() ?><input type="hidden" name="action" value="delete_domain">
+        <p><label class="fd-work-check"><input type="checkbox" name="confirm_delete" value="1" required>
+          <?= h(t('member.delete_confirm')) ?></label></p>
+        <button type="submit" class="btn btn-outline"><?= h(t('member.delete')) ?></button>
       </form>
-    <?php else: ?>
-      <ul class="fd-ns-list">
-        <?php foreach ($fdDel['reasons'] as $fdReason): ?>
-          <li><?= h($fdDelReason((string)$fdReason)) ?></li>
-        <?php endforeach; ?>
-      </ul>
-      <?php if ($fdDel['dnshe']): ?>
-      <p class="vc-note"><?= h($fdZhM
-          ? 'DNSHE 规则：域名需要连续 6 个月没有解析记录，且从未在 FreeDns 账户之间转让，才能释放。'
-          : 'DNSHE rule: a subdomain is released only after six months without records and only when it was never transferred between FreeDns accounts.') ?></p>
-      <?php endif; ?>
-    <?php endif; ?>
-  </div>
-</div>
+    </details>
+  <?php else: ?><ul><?php foreach ($fdDel['reasons'] as $why): ?><li><?= h($explain((string)$why)) ?></li><?php endforeach; ?></ul>
+  <?php endif; ?>
+</section>
 <?php endif; ?>
 
 <p><a href="<?= h(url('account/domains.php')) ?>"><?= h(t('account.my_domains')) ?></a></p>

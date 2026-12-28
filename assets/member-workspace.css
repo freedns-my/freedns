@@ -8,7 +8,7 @@
 .fd-workspace section, .fd-workspace fieldset, .fd-workspace .fd-work-metrics { margin: 0 0 1em; }
 .fd-workspace dd { margin: 0; }
 .fd-workspace label { display: block; }
-.fd-workspace input:not([type="checkbox"]):not([type="hidden"]), .fd-workspace select { width: 100%; max-width: 100%; min-width: 0; }
+.fd-workspace input:not([type="checkbox"]):not([type="hidden"]):not([type="submit"]):not([type="button"]), .fd-workspace select { width: 100%; max-width: 100%; min-width: 0; }
 .fd-workspace .fd-work-check { display: block; }
 .fd-workspace ul, .fd-workspace ol { padding-left: 1.5em; }
 .fd-workspace .code-block { white-space: pre-wrap; word-break: break-word; max-width: 100%; }
@@ -34,7 +34,7 @@ body.theme-vc .fd-workspace .fd-work-metrics, body.theme-vc .fd-workspace .fd-do
 }
 body.theme-vc .fd-workspace .fd-work-empty { padding-block: 2.25rem; text-align: center; border-style: dashed; }
 body.theme-vc .fd-workspace .fd-work-empty p { margin-bottom: .25rem; }
-body.theme-vc .fd-workspace input:not([type="checkbox"]):not([type="hidden"]), body.theme-vc .fd-workspace select {
+body.theme-vc .fd-workspace input:not([type="checkbox"]):not([type="hidden"]):not([type="submit"]):not([type="button"]), body.theme-vc .fd-workspace select {
     display: block; min-height: 44px; margin: 4px 0 0; background: var(--input-bg); color: var(--ink);
     border: 1px solid var(--input-border); border-radius: 8px; padding: 8px 10px; font-size: 1rem;
 }
@@ -135,4 +135,28 @@ body.theme-vc .fd-workspace .fd-receipt { max-width: 49rem; }
 }
 @media (forced-colors: active) {
     .fd-workspace :focus { outline: 2px solid Highlight; }
+}
+
+/* Secondary workspaces keep credentials, read-only shares and transfer
+   approvals in their own sections instead of squeezing actions into a table. */
+body.theme-vc .fd-workspace .fd-object-list { list-style: none; margin: 0; padding: 0; }
+body.theme-vc .fd-workspace .fd-object-list > li { min-width: 0; margin: 0; padding: 14px 0; }
+body.theme-vc .fd-workspace .fd-object-list > li + li { border-block-start: 1px solid var(--line); }
+body.theme-vc .fd-workspace .fd-object-list > li:first-child { padding-top: 0; }
+body.theme-vc .fd-workspace .fd-object-facts { display: flex; flex-wrap: wrap; gap: .65rem 1.2rem; margin: .5rem 0 1rem; }
+body.theme-vc .fd-workspace .fd-object-facts > div { flex: 1 1 6rem; min-width: 0; }
+body.theme-vc .fd-workspace .fd-secret-once { border-color: var(--ok-line); border-inline-start: 4px solid var(--ok-ink); }
+body.theme-vc .fd-workspace input[readonly] { font-family: var(--font-mono); background: var(--surface-2); }
+body.theme-vc .fd-workspace .fd-message-list > li > a { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; min-height: 44px; gap: .25rem .7rem; }
+body.theme-vc .fd-workspace .fd-message-list time { color: var(--slate-600); font: .8rem/1.45 var(--font-mono); }
+body.theme-vc .fd-workspace .fd-inbox-open { border-inline-start: 3px solid var(--accent); }
+body.theme-vc .fd-workspace .fd-transfer-choice > summary { font-size: 1.07rem; padding-block: .6rem; }
+.fd-workspace textarea { display: block; box-sizing: border-box; max-width: 100%; width: 100%; }
+body.theme-vc .fd-workspace form > label { margin-top: .65rem; }
+body.theme-vc .fd-workspace details.fd-transfer-choice p { max-width: 76ch; }
+@media (max-width: 550px) {
+    body.theme-vc .fd-workspace .fd-ticket-detail table, body.theme-vc .fd-workspace .fd-ticket-detail tbody,
+    body.theme-vc .fd-workspace .fd-ticket-detail tr, body.theme-vc .fd-workspace .fd-ticket-detail td,
+    body.theme-vc .fd-workspace .fd-ticket-detail th { display: block; width: 100%; text-align: start; white-space: normal; overflow-wrap: anywhere; }
+    body.theme-vc .fd-workspace .fd-ticket-detail th { padding-bottom: 0; border-bottom: 0; }
 }

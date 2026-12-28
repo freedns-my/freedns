@@ -126,3 +126,24 @@ function member_dashboard_activity(array $user): array
     usort($events, static fn($left, $right) => strcmp($right['when'], $left['when']));
     return array_slice($events, 0, 6);
 }
+
+/**
+ * Serialize short, database-only holder actions with ownership transfers.
+ * Always re-check the current row, not the account's earlier portfolio snapshot.
+ * Never call a provider, send mail or redirect from inside the callback.
+ */
+function member_locked_domain(array $user, int $id, callable $action): array
+{
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $domain = db_one('SELECT * FROM domains WHERE id = ? FOR UPDATE', [$id]);
+        $result = $domain !== null && user_owns_domain($user, $domain)
+            ? $action($domain) : ['error' => t('share.not_mine')];
+        $pdo->commit();
+        return $result;
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) { $pdo->rollBack(); }
+        throw $e;
+    }
+}

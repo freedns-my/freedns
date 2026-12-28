@@ -346,7 +346,7 @@ $fdUiName = function_exists('theme_label') ? theme_label($fdUiNow) : $fdUiNow;
 
 <h2><?= h($fdZh ? '关联账户' : 'Linked accounts') ?></h2>
 <?php
-$fdConn = db_one('SELECT github_login, github_id, nodeloc_id, nodeloc_email FROM users WHERE id = ?', [(int)current_user()['id']]) ?? [];
+$fdConn = $user;
 $fdGhOn = trim((string)($fdConn['github_id'] ?? '')) !== '';
 $fdNlOn = trim((string)($fdConn['nodeloc_id'] ?? '')) !== '';
 ?>
