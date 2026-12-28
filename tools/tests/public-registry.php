@@ -10,6 +10,7 @@ define('FD_ROOT', dirname(__DIR__, 2));
 define('FD_INC', FD_ROOT . '/inc');
 require FD_INC . '/functions.php';
 require FD_INC . '/publish.php';
+require FD_INC . '/theme.php';
 require FD_INC . '/zerexa.php';
 require FD_INC . '/views.php';
 require FD_INC . '/views-vc.php';
@@ -60,6 +61,19 @@ $GLOBALS['FD_ZONES'] = [
     ['name' => 'closed.example', 'is_open' => 0] + $zone,
     ['name' => 'vc.ci'] + $zone,
 ];
+$full = theme_files_for_page('vc');
+$lookup = theme_files_for_page('vc', '/whois.php');
+$home = theme_files_for_page('vc', '/');
+check(!in_array('assets/registry-public.css', $full, true), 'No public workbench CSS on account or auth pages');
+check(in_array('assets/theme-vc-preview.css', $full, true) && in_array('assets/theme-vc-app.css', $full, true),
+    'Console styling stays available in signed-in and Preview shells');
+check(array_slice($lookup, -1) === ['assets/registry-public.css'] && !in_array('assets/theme-vc-preview.css', $lookup, true)
+    && !in_array('assets/theme-vc-app.css', $lookup, true), 'Lookup ships only its own components');
+check(in_array('assets/partner-ratings.css', $home, true) && !in_array('assets/partner-ratings.css', $lookup, true),
+    'Rating cards keep their styling on the homepage, not on unrelated lookup forms');
+check(theme_files_for_page('vc', '/extension.php') === array_merge($full, ['assets/registry-public.css']),
+    'Unknown public extension templates retain their original full stack');
+check(theme_files_for_page('classic', '/') === theme_files_for_page('classic'), 'Classic stack unchanged');
 check(array_sum(registry_active_counts()) === 20, 'Total includes active names from all zones');
 
 foreach (array_keys(fd_languages()) as $locale) {

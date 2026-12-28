@@ -1336,9 +1336,6 @@ function page_header(string $title): void
             echo '<link rel="stylesheet" href="' . h(url((string)$fdCssFile)) . '">' . "\n";
         }
     }
-    // The interface stylesheet, and the marker/class the selectors hang off.
-    echo theme_head();
-    echo theme_marker();
     /* Which skin frames this page. Each of the two interfaces owns its shell:
      *   vc      - the public site header and footer, a centred auth card, or the dark console shell;
      *   classic - the plain header the site has always printed. */
@@ -1349,14 +1346,11 @@ function page_header(string $title): void
     $fdVcApp      = $fdVcSkin && !is_admin_area() && function_exists('vc_console_shell') && vc_console_shell();
     $fdVcAuth     = $fdVcSkin && !is_admin_area() && function_exists('vc_is_auth_page') && vc_is_auth_page();
 
-    if ($fdVcSkin && !$fdVcAdmin && !$fdVcApp && !$fdVcAuth) {
-        $registryCss = '/assets/registry-public.css';
-        $registryPath = FD_ROOT . $registryCss;
-        if (is_file($registryPath)) {
-            echo '<link rel="stylesheet" href="' . h(app_base_url() . $registryCss)
-                . '?v=' . (int)filemtime($registryPath) . '">' . "\n";
-        }
-    }
+    $publicShell = $fdVcSkin && !$fdVcAdmin && !$fdVcApp && !$fdVcAuth;
+    // Merchant hosts or unknown routes retain all legacy components.
+    $publicRoute = $publicShell ? ($fdPrivate ? '' : fd_relative_request_path()) : null;
+    echo theme_head($publicRoute);
+    echo theme_marker();
     echo "</head>\n<body class=\"" . h(theme_body_class()) . "\">\n";
 
     if ($fdVcAdmin) {

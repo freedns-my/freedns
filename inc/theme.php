@@ -181,21 +181,45 @@ function theme_store(string $theme): bool
 }
 
 /**
+ * Only omit console-only CSS on known public templates. Unknown extensions, account
+ * pages, auth and the Preview console retain the complete existing stack.
+ * A null route selects the unchanged non-public stack.
+ */
+function theme_files_for_page(string $active, ?string $publicRoute = null): array
+{
+    $definition = themes()[$active] ?? [];
+    $base = (string)($definition['file'] ?? '');
+    if ($base === '') {
+        return [];
+    }
+    $files = array_merge([$base], (array)($definition['extra'] ?? []));
+    if ($active !== 'vc' || $publicRoute === null) {
+        return $files;
+    }
+
+    $known = ['/', '/index.php', '/home.php', '/domains.php', '/whois.php', '/doc.php', '/faq.php',
+        '/partners.php', '/status.php', '/market.php', '/blog', '/blog/', '/blog/index.php', '/language.php'];
+    if (in_array($publicRoute, $known, true)) {
+        $omit = ['assets/theme-vc-app.css', 'assets/theme-vc-preview.css'];
+        if (!in_array($publicRoute, ['/', '/index.php', '/home.php', '/partners.php'], true)) {
+            $omit[] = 'assets/partner-ratings.css';
+        }
+        $files = array_values(array_diff($files, $omit));
+    }
+    $files[] = 'assets/registry-public.css';
+    return $files;
+}
+
+/**
  * Everything the interface adds to <head>.
  *
  * The stylesheet is written straight into the page when the file is readable, and only linked when it
  * is not: a missing file, a rule that blocks /assets/, or a stale copy on the web server used to make
  * a switch look like it did nothing at all, and inlining removes every one of those failure modes.
  */
-function theme_head(): string
+function theme_head(?string $publicRoute = null): string
 {
-    $active = theme_active();
-    $file   = (string)(themes()[$active]['file'] ?? '');
-    if ($file === '') {
-        return '';
-    }
-
-    $files = array_merge([$file], (array)(themes()[$active]['extra'] ?? []));
+    $files = theme_files_for_page(theme_active(), $publicRoute);
     $out   = '';
     foreach ($files as $one) {
         $path = (defined('FD_ROOT') ? FD_ROOT : dirname(__DIR__)) . '/' . $one;
