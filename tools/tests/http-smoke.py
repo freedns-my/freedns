@@ -123,7 +123,16 @@ return [
                 http_port = sock.getsockname()[1]
             origin = f'http://127.0.0.1:{http_port}'
             base = origin + mount
+            # A future optional widget must not contact DNS, OAuth, mail or providers during a test.
+            # PDO's connection to the designated loopback database is unaffected.
+            offline_only = ','.join((
+                'curl_init', 'curl_exec', 'curl_multi_init', 'curl_multi_exec', 'fsockopen', 'pfsockopen',
+                'stream_socket_client', 'socket_connect', 'socket_sendto', 'dns_get_record', 'getmxrr',
+                'dns_get_mx', 'checkdnsrr', 'dns_check_record', 'gethostbyname', 'gethostbynamel', 'gethostbyaddr',
+                'exec', 'shell_exec', 'system', 'passthru', 'popen', 'proc_open',
+            ))
             args = [PHP, '-d', 'sendmail_path=/bin/false', '-d', 'allow_url_fopen=0',
+                    '-d', 'disable_functions=' + offline_only,
                     '-d', f'session.save_path={sessions}', '-S', f'127.0.0.1:{http_port}', '-t', str(docroot)]
             with open(temp / 'php.log', 'ab') as log, subprocess.Popen(args, stdout=log, stderr=log) as server:
                 try:
