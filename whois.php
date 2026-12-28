@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/inc/bootstrap.php';
 
-$input    = trim((string)($_GET['domain'] ?? ''));
+$input = is_string($_GET['domain'] ?? null) ? trim($_GET['domain']) : '';
 $domain   = whois_normalize($input);
 $errors   = [];
 $notices  = [];
@@ -165,20 +165,24 @@ if ($input !== '') {
 
 page_header(t('whois.heading'));
 ?>
-<p><?= h(t('whois.intro')) ?></p>
+<div class="registry-lookup">
+    <section class="registry-panel" aria-labelledby="lookup-label">
+        <form class="registry-search-grid" method="get" action="<?= h(url('whois.php')) ?>">
+            <div><label id="lookup-label" for="domain"><?= h(t('whois.label')) ?></label>
+                <input type="search" id="domain" name="domain" maxlength="190" value="<?= h($input) ?>"
+                       placeholder="myname.freedns.my" autocapitalize="none" autocomplete="off"
+                       spellcheck="false" aria-describedby="lookup-hint" required>
+            </div>
+            <button class="btn btn-primary" type="submit"><?= h(t('whois.submit')) ?></button>
+        </form>
+        <p class="registry-hint" id="lookup-hint"><?= h(t('whois.intro')) ?></p>
+        <?php if ($input !== ''): ?><a href="<?= h(url('whois.php')) ?>"><?= h(t('list.reset')) ?></a><?php endif; ?>
+    </section>
 
-<?= error_list($errors) ?>
-
-<?php foreach ($notices as $notice): ?>
-<div class="msg info"><?= h($notice) ?></div>
-<?php endforeach; ?>
-
-<form method="get" action="<?= h(url('whois.php')) ?>">
-<label for="domain"><?= h(t('whois.label')) ?></label>
-<input type="text" id="domain" name="domain" maxlength="190" value="<?= h($input) ?>"
-       placeholder="myname.freedns.my" autocomplete="off" required>
-<p><input type="submit" value="<?= h(t('whois.submit')) ?>"></p>
-</form>
+    <?= error_list($errors) ?>
+    <?php foreach ($notices as $notice): ?>
+        <p class="msg info"><?= h($notice) ?></p>
+    <?php endforeach; ?>
 
 <?php if ($ownZone !== ''): ?>
 <div class="msg info whois-suffix-meta">
@@ -189,36 +193,36 @@ page_header(t('whois.heading'));
     <?= h($isZh ? '是 FreeDns 的本站后缀。' : 'is a FreeDns suffix.') ?>
   <?php endif; ?>
   <?php if ($suffixOwner === 'third_party'): ?>
-    <div style="margin-top:8px;border-left:4px solid #f59e0b;background:#fffbeb;color:#92400e;padding:9px 11px;border-radius:6px">
+    <p class="registry-provider-note">
       <strong><?= h($isZh ? 'DNSHE 第三方托管：' : 'DNSHE third-party hosting: ') ?></strong>
       <?= h($isZh
           ? '该后缀疑似由个人向 DNSHE 平台托管并开放注册；DNSHE 和 FreeDns 不对该域名进行任何保证。'
           : 'this suffix appears to be a personal domain hosted on the DNSHE platform and opened for registration; neither DNSHE nor FreeDns makes any guarantee for it.') ?>
-    </div>
+    </p>
   <?php elseif ($suffixOwner === 'dnshe'): ?>
-    <div style="margin-top:6px"><?= h($isZh
+    <p class="registry-provider-note"><?= h($isZh
         ? '该后缀由 DNSHE 提供，并已授权 FreeDns 注册其二级域名。'
-        : 'This suffix is provided by DNSHE and FreeDns is authorised to register names under it.') ?></div>
+        : 'This suffix is provided by DNSHE and FreeDns is authorised to register names under it.') ?></p>
   <?php elseif ($suffixOwner === 'zerexa'): ?>
-    <div style="margin-top:6px"><?= h($isZh
+    <p class="registry-provider-note"><?= h($isZh
         ? '该后缀由 Zerexa Domains（nic.fj.kg）提供；FreeDns 通过合作商 API 代注册，解析记录由 Zerexa DNS 托管。'
-        : 'This suffix is provided through Zerexa Domains (nic.fj.kg); FreeDns registers names through the partner API and Zerexa DNS hosts the records.') ?></div>
+        : 'This suffix is provided through Zerexa Domains (nic.fj.kg); FreeDns registers names through the partner API and Zerexa DNS hosts the records.') ?></p>
   <?php endif; ?>
 </div>
 <?php endif; ?>
 
 <?php if ($sections !== []): ?>
-<h3><?= h($domain) ?></h3>
+<h2><?= h($domain) ?></h2>
 <?php foreach ($sections as $section): ?>
-<div class="whois-result">
-  <h4><?= h((string)$section['label']) ?></h4>
+<section class="whois-result registry-source">
+  <h3><?= h((string)$section['label']) ?></h3>
   <pre class="wrap code-block"><?= h((string)$section['text']) ?></pre>
   <p class="hint"><?= h((string)$section['note']) ?></p>
-</div>
+</section>
 <?php endforeach; ?>
 <?php endif; ?>
 
-<h3><?= h(t('whois.help_heading')) ?></h3>
+<details class="registry-reference"><summary><?= h(t('whois.help_heading')) ?></summary>
 <ul>
   <li><?= t('whois.help_1', '<code>myname.' . h(zone_list() === []
       ? 'freedns.my'
@@ -226,5 +230,7 @@ page_header(t('whois.heading'));
   <li><?= t('whois.help_2') ?></li>
   <li><?= t('whois.help_3', (string)max(1, (int)setting('whois_external_per_hour', '20'))) ?></li>
 </ul>
+</details>
+</div>
 <?php
 page_footer();

@@ -258,9 +258,9 @@ function vcs_theme_links(bool $withSeparators = true): string
     }
 
     $labels = [
-        'light' => vcs_t('浅色', 'Light'),
-        'dark'  => vcs_t('深色', 'Dark'),
-        'auto'  => vcs_t('跟随系统', 'System'),
+        'light' => h(t('nav.theme_light')),
+        'dark'  => h(t('nav.theme_dark')),
+        'auto'  => h(t('nav.theme_auto')),
     ];
 
     $parts = [];
@@ -396,21 +396,24 @@ function vcs_announcement(): string
 function vcs_site_header(string $siteTitle): string
 {
     $zh   = vcs_zh();
-    $here = basename((string)($_SERVER['SCRIPT_NAME'] ?? 'index.php'));
+    $path = function_exists('fd_relative_request_path')
+        ? fd_relative_request_path()
+        : (string)($_SERVER['SCRIPT_NAME'] ?? '/index.php');
     $user = function_exists('current_user') ? current_user() : null;
     $merchantUser = $user !== null && function_exists('user_is_merchant') && user_is_merchant($user);
 
     $items = [
-        ['href' => vcs_url('index.php'),   'label' => $zh ? '首页' : 'Home',     'match' => ['index.php', 'home.php']],
-        ['href' => vcs_url('domains.php'), 'label' => $zh ? '域名' : 'Domains',  'match' => ['domains.php']],
-        ['href' => vcs_url('account/new-domain.php'), 'label' => $zh ? '新域名' : 'New name',  'match' => ['new-domain.php', 'request.php']],
-        ['href' => vcs_url('doc.php'),     'label' => $zh ? '说明' : 'Docs',     'match' => ['doc.php']],
-        ['href' => vcs_url('whois.php'),   'label' => 'WHOIS',                   'match' => ['whois.php']],
+        ['href' => vcs_url('index.php'), 'label' => t('nav.home'), 'match' => ['/', '/index.php', '/home.php']],
+        ['href' => vcs_url('domains.php'), 'label' => t('public.domains'), 'match' => ['/domains.php']],
+        ['href' => vcs_url('account/new-domain.php'), 'label' => t('public.new_name'),
+            'match' => ['/account/new-domain.php', '/request.php']],
+        ['href' => vcs_url('doc.php'), 'label' => t('public.docs'), 'match' => ['/doc.php']],
+        ['href' => vcs_url('whois.php'), 'label' => t('nav.whois'), 'match' => ['/whois.php']],
     ];
     if (function_exists('fd_merchant_url')) {
         $items[] = [
             'href' => fd_merchant_url($merchantUser ? 'account/index.php' : ''),
-            'label' => $zh ? ($merchantUser ? '商户中心' : '商户登录') : ($merchantUser ? 'Merchant console' : 'Merchant sign-in'),
+            'label' => t($merchantUser ? 'public.merchant_console' : 'public.merchant'),
             'match' => [],
         ];
     }
@@ -418,7 +421,7 @@ function vcs_site_header(string $siteTitle): string
     $desktop = '';
     $mobile  = '';
     foreach ($items as $item) {
-        $current = in_array($here, $item['match'], true) ? ' aria-current="page"' : '';
+        $current = in_array($path, $item['match'], true) ? ' aria-current="page"' : '';
         $link    = '<a href="' . h($item['href']) . '"' . $current . '>' . h($item['label']) . '</a>';
         $desktop .= $link;
         $mobile  .= $link;
@@ -429,10 +432,10 @@ function vcs_site_header(string $siteTitle): string
             ? fd_merchant_url('account/index.php')
             : vcs_url('account/index.php');
         $account = '<a class="btn btn-outline btn-sm" href="' . h($accountHref) . '">'
-            . vcs_t('控制台', 'Console') . '</a>';
+            . h(t('public.console')) . '</a>';
     } else {
         $account = '<a class="btn btn-ghost btn-sm" href="' . h(vcs_url('account/login.php')) . '">'
-            . vcs_t('登录', 'Sign in') . '</a>';
+            . h(t('nav.signin')) . '</a>';
     }
 
     $langLabel = $zh ? '中文' : 'English';
@@ -452,29 +455,37 @@ function vcs_site_header(string $siteTitle): string
             $themeNow = 'auto';
         }
     }
-    $themeLabel = [
-        'light' => $zh ? '浅色' : 'Light',
-        'dark'  => $zh ? '深色' : 'Dark',
-        'auto'  => $zh ? '跟随系统' : 'System',
-    ][$themeNow] ?? ($zh ? '跟随系统' : 'System');
+    $themeLabel = t('nav.theme_' . (in_array($themeNow, ['light', 'dark'], true) ? $themeNow : 'auto'));
+    $register = $user === null
+        ? '<a class="btn btn-primary btn-sm" href="' . h(vcs_url('account/register.php')) . '">'
+            . h(t('nav.register')) . '</a>'
+        : '';
+
+    $languageLinks = vcs_language_links(false);
+    $themeLinks = vcs_theme_links(false);
+    if (function_exists('chat_enabled') && chat_enabled()) {
+        $mobile .= '<a href="' . h(vcs_url('chat.php')) . '">' . h(t('nav.chat')) . '</a>';
+    }
+    $mobile .= '<div class="registry-mobile-prefs">'
+        . '<details><summary>' . h(t('nav.lang_title')) . '</summary><div>' . $languageLinks . '</div></details>'
+        . '<details><summary>' . h(t('nav.theme_title')) . '</summary><div>' . $themeLinks . '</div></details></div>';
 
     return '<header class="site-header"><div class="container vc-bar">'
         . vcs_logo($siteTitle)
-        . '<details class="site-menu"><summary aria-label="' . h($zh ? '菜单' : 'Menu') . '">'
-        . vcs_icon('menu') . '<span>' . h($zh ? '菜单' : 'Menu') . '</span></summary>'
-        . '<nav class="site-nav" aria-label="' . h($zh ? '主导航' : 'Main navigation') . '">'
+        . '<details class="site-menu" name="registry-menu"><summary aria-label="' . h(t('public.menu')) . '">'
+        . vcs_icon('menu') . '<span>' . h(t('public.menu')) . '</span></summary>'
+        . '<nav class="site-nav" aria-label="' . h(t('public.navigation')) . '">'
         . $mobile . '</nav></details>'
-        . '<nav class="site-nav" aria-label="' . h($zh ? '主导航' : 'Main navigation') . '">' . $desktop . '</nav>'
+        . '<nav class="site-nav" aria-label="' . h(t('public.navigation')) . '">' . $desktop . '</nav>'
         . '<div class="site-actions">'
-        . '<details class="site-lang"><summary aria-label="' . h($zh ? '语言' : 'Language') . '">'
+        . '<details class="site-lang" name="registry-menu"><summary aria-label="' . h(t('nav.lang_title')) . '">'
         . vcs_icon('globe') . '<span>' . h($langLabel) . '</span></summary>'
-        . '<div class="site-lang-menu">' . vcs_language_links(false) . '</div></details>'
-        . '<details class="site-theme"><summary aria-label="' . h($zh ? '主题' : 'Theme') . '">'
+        . '<div class="site-lang-menu">' . $languageLinks . '</div></details>'
+        . '<details class="site-theme" name="registry-menu"><summary aria-label="' . h(t('nav.theme_title')) . '">'
         . vcs_icon($themeNow === 'dark' ? 'moon' : 'sun') . '<span>' . h($themeLabel) . '</span></summary>'
-        . '<div class="site-theme-menu">' . vcs_theme_links(false) . '</div></details>'
+        . '<div class="site-theme-menu">' . $themeLinks . '</div></details>'
         . $account
-        . '<a class="btn btn-primary btn-sm" href="' . h(vcs_url('account/register.php')) . '">'
-        . h($zh ? '开始使用' : 'Get started') . '</a>'
+        . $register
         . '</div></div></header>' . "\n";
 }
 
@@ -518,17 +529,14 @@ function vcs_ai_service_badge(): string
 }
 
 /**
- * The home page hero in the register.vc.ci rhythm: eyebrow, two-line H1 with the second line in .grad,
- * a lead paragraph, the availability form (name + suffix + button), the number of registered names,
- * three checkmarks and the four-stat strip.
+ * Registry introduction and name finder. The plain GET form also works when scripts are disabled.
  *
- * @param int                 $domainCount names with status "active" (the caller counts them)
+ * @param ?int                $domainCount names with status "active", or null if the count failed
  * @param array<int,mixed>    $zones       suffix rows from zone_list(true); plain strings are accepted too
  */
-function vcs_hero(string $siteTitle, int $domainCount, array $zones): string
+function vcs_hero(string $siteTitle, ?int $domainCount, array $zones): string
 {
     $zh        = vcs_zh();
-    $domainCount = max(0, $domainCount);
     $siteTitle = trim($siteTitle) !== '' ? trim($siteTitle) : vcs_site_title();
 
     // The suffix offered first: the first open one, otherwise the first one in the list.
@@ -585,47 +593,10 @@ function vcs_hero(string $siteTitle, int $domainCount, array $zones): string
             $zoneOptions .= '<optgroup label="' . h($groupTitles[$groupKey]) . '">' . $optionsHtml . '</optgroup>';
         }
     }
-    $zoneSelect = $zoneOptions === ''
-        ? ''
-        : '<select class="zone-select" name="zone" aria-label="' . h($zh ? '选择后缀' : 'Choose a suffix') . '">'
-            . $zoneOptions . '</select>';
-
-    // The example in the lede uses the suffix the form is going to select.
+    $zoneSelect = '<select class="zone-select" id="vcs-zone" name="zone">' . $zoneOptions . '</select>';
     $example = 'yourname.' . ($firstOpen !== '' ? $firstOpen : vcs_zone_example());
     $exampleHtml = '<span class="mono" data-example-prefix="yourname.">' . h($example) . '</span>';
-    $lede = $zh
-        ? '两分钟就能拿到 ' . $exampleHtml . '：不用银行卡，没有试用期，也不排长队。免费的名字、自己能改的解析面板，云服务器也能接上来。'
-        : 'Grab ' . $exampleHtml . ' in a couple of minutes: no card, no trial, no queue. A free name, a DNS panel you drive yourself, and a place to point a server.';
-
-    $check = vcs_icon('check');
-    $meta  = [
-        $zh ? '只要在用，就一直免费' : 'Free for as long as you use it',
-        $zh ? '解析记录自己管' : 'DNS records you manage',
-        $zh ? '提交即开通，不用排队' : 'Live as soon as you submit',
-    ];
-    $metaHtml = '';
-    foreach ($meta as $line) {
-        $metaHtml .= '<span>' . $check . h($line) . '</span>';
-    }
-
-    $stats = [
-        [number_format($domainCount), $zh ? '个已注册域名' : 'names registered'],
-        [number_format(count($zoneNames)), $zh ? '个开放后缀' : 'open suffixes'],
-        ['$0', $zh ? '费用，永久' : 'cost, forever'],
-        ['1', $zh ? '位运营者' : 'operator'],
-    ];
-    $statsHtml = '';
-    foreach ($stats as [$value, $label]) {
-        $statsHtml .= '<div class="stat-item"><b class="mono">' . h((string)$value) . '</b><span>'
-            . h($label) . '</span></div>';
-    }
-
-    $emptyNote = $zoneNames === []
-        ? '<p class="hint hero-hint">' . vcs_t(
-            '目前没有开放申请的后缀，请留意公告。',
-            'No suffix is open for applications right now; watch the announcement.'
-        ) . '</p>'
-        : '';
+    $lede = sprintf(h(t('public.lede')), $exampleHtml);
 
     /* The availability panel under the search box: the JSON payload drives assets/vc-check.js. */
     $checkI18n = [
@@ -658,29 +629,33 @@ function vcs_hero(string $siteTitle, int $domainCount, array $zones): string
         . ($checkJsPath !== '' && is_file($checkJsPath) ? '?v=' . (int)filemtime($checkJsPath) : '');
     $checkScript   = '<script src="' . h($checkJsUrl) . '" defer></script>';
 
-    return '<section class="hero"><div class="container">'
-        . '<span class="eyebrow"><i></i>' . h(($zh ? '免费二级域名 · ' : 'Free subdomains on ') . $siteTitle) . '</span>'
-        . '<h1>' . h($zh ? '一个真正属于你的名字。' : 'A name of your own.') . '<br>'
-        . '<span class="grad">' . h($zh ? '永久免费。' : 'Free for good.') . '</span></h1>'
-        . '<p class="lede">' . $lede . '</p>'
-        . '<form class="searchbar" action="' . h(vcs_url('account/new-domain.php')) . '" method="get">'
-        . '<label class="sr-only" for="vcs-name">' . h($zh ? '输入你想要的名字' : 'Choose your name') . '</label>'
-        . '<input id="vcs-name" name="label" type="text" placeholder="' . h($zh ? '你的名字' : 'yourname') . '"'
-        . ' autocomplete="off" spellcheck="false" maxlength="63" pattern="[A-Za-z0-9-]+">'
-        . $zoneSelect
-        . '<button class="btn btn-primary" type="submit">'
-        . h($zh ? '检查是否可用' : 'Check availability') . '</button>'
-        . '</form>'
-        . '<p class="hero-zone-note" id="vcs-zone-note" hidden></p>'
-        . '<div class="hero-check" id="vcs-check" hidden></div>'
-        . $checkDataTag
-        . $emptyNote
-        . '<div class="hero-count"><b class="mono">' . h(number_format($domainCount))
-        . '</b> ' . h($zh ? '个名字已注册' : 'names registered so far') . '</div>'
-        . '<div class="hero-meta">' . $metaHtml . '</div>'
-        . '<div class="hero-ai">' . vcs_ai_service_badge() . '</div>'
-        . '<div class="stats">' . $statsHtml . '</div>'
-        . $checkScript
+    $finder = $zoneOptions === ''
+        ? '<p class="registry-empty">' . h(t('public.closed')) . '</p>'
+        : '<form class="searchbar" action="' . h(vcs_url('account/new-domain.php')) . '" method="get">'
+            . '<div class="registry-fields"><div><label for="vcs-name">' . h(t('public.label')) . '</label>'
+            . '<input id="vcs-name" name="label" type="text" placeholder="yourname" required '
+            . 'autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="63" pattern="[A-Za-z0-9\-]+" '
+            . 'aria-describedby="vcs-name-hint"></div>'
+            . '<div><label for="vcs-zone">' . h(t('public.suffix')) . '</label>' . $zoneSelect . '</div></div>'
+            . '<p class="registry-hint" id="vcs-name-hint">' . h(t('public.hint')) . '</p>'
+            . '<button class="btn btn-primary" type="submit">' . h(t('public.check'))
+            . '<span aria-hidden="true"> →</span></button></form>'
+            . '<p class="hero-zone-note" id="vcs-zone-note" hidden></p>'
+            . '<div class="hero-check" id="vcs-check" role="status" aria-live="polite" hidden></div>'
+            . $checkDataTag . $checkScript;
+
+    return '<section class="hero registry-hero"><div class="container registry-hero-grid">'
+        . '<div class="registry-intro"><p class="registry-eyeline">' . h(t('public.kicker'))
+        . '<span aria-hidden="true"> / </span><span class="mono">' . h($siteTitle) . '</span></p>'
+        . '<h1>' . h(t('public.title')) . '</h1><p class="lede">' . $lede . '</p>'
+        . '<div class="registry-quick"><a href="#suffixes">' . h(t('public.suffixes')) . '</a>'
+        . '<a href="' . h(vcs_url('whois.php')) . '">' . h(t('whois.heading')) . '</a></div>'
+        . '</div><section class="registry-finder" aria-labelledby="registry-finder-title">'
+        . '<h2 id="registry-finder-title">' . h(t('public.find')) . '</h2>' . $finder . '</section>'
+        . '<div class="registry-rail"><dl class="registry-metrics"><div><dt>' . h(t('index.active_names'))
+        . '</dt><dd>' . ($domainCount === null ? '—' : h(number_format($domainCount)))
+        . '</dd></div><div><dt>' . h(t('public.open')) . '</dt><dd>' . h(number_format(count($zoneNames)))
+        . '</dd></div></dl><div class="registry-partner">' . vcs_ai_service_badge() . '</div></div>'
         . '</div></section>' . "\n";
 }
 
@@ -1188,17 +1163,16 @@ function vcs_cta(): string
  * Everything the home page body needs, in the register.vc.ci order: hero, features, steps, DNS band,
  * the suffix directory (the existing vc_directory() when it is loaded), the FAQ and the CTA.
  *
- * The two numbers the hero shows are read here, guarded: an unreachable database makes the page say
- * zero rather than fail.
+ * Read live registry counts without treating an unavailable count as a confirmed zero.
  */
 function vcs_landing(string $siteTitle): string
 {
-    $domains = 0;
+    $domains = null;
     if (function_exists('db_value')) {
         try {
             $domains = (int)db_value("SELECT COUNT(*) FROM domains WHERE status = 'active'", [], 0);
         } catch (Throwable $e) {
-            $domains = 0;
+            $domains = null;
         }
     }
 
@@ -1215,12 +1189,6 @@ function vcs_landing(string $siteTitle): string
     }
 
     $out  = vcs_hero($siteTitle, $domains, $zones) . "\n";
-    // Keep the PSL clarification directly above the "why freeDNS.my" block.
-    $out .= vcs_psl_notice() . "\n";
-    $out .= vcs_features() . "\n";
-    $out .= vcs_steps() . "\n";
-    $out .= vcs_dns_band() . "\n";
-
     // The suffix directory already exists in inc/views.php; reuse it rather than keeping two lists.
     if (function_exists('vc_directory')) {
         try {
@@ -1229,6 +1197,12 @@ function vcs_landing(string $siteTitle): string
             // a broken directory must not take the whole home page down
         }
     }
+
+    // Keep the PSL clarification directly above the "why freeDNS.my" block.
+    $out .= vcs_psl_notice() . "\n";
+    $out .= vcs_features() . "\n";
+    $out .= vcs_steps() . "\n";
+    $out .= vcs_dns_band() . "\n";
 
     $out .= vcs_partner_dnshe() . "\n";
     // Eight cards for other registries, under the DNSHE band. The full list lives on /partners.php.
@@ -1280,6 +1254,10 @@ function vcs_footer(string $siteTitle): string
         ['href' => vcs_url('about.php'), 'zh' => '关于我们', 'en' => 'About us'],
         ['href' => 'https://dnshe.com', 'zh' => 'DNSHE（新加坡公益平台）', 'en' => 'DNSHE (Singapore public-interest platform)', 'external' => true],
     ];
+
+    if (function_exists('chat_enabled') && chat_enabled()) {
+        $community[] = ['href' => vcs_url('chat.php'), 'zh' => t('nav.chat'), 'en' => t('nav.chat')];
+    }
 
     $column = static function (string $heading, array $links) use ($zh, $contact): string {
         $out = '<div class="footer-col"><h4>' . h($heading) . '</h4><ul>';

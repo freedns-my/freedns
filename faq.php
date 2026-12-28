@@ -16,8 +16,8 @@ require __DIR__ . '/inc/bootstrap.php';
 
 $zh = function_exists('lang') && is_zh();
 
-$q    = trim((string)($_GET['q'] ?? ''));
-$slug = strtolower(trim((string)($_GET['c'] ?? '')));
+$q = is_string($_GET['q'] ?? null) ? mb_substr(trim($_GET['q']), 0, 80) : '';
+$slug = is_string($_GET['c'] ?? null) ? strtolower(mb_substr(trim($_GET['c']), 0, 80)) : '';
 $cats = faq_categories();
 $rows = faq_items($q, $slug);
 
@@ -35,7 +35,7 @@ if ($vc):
 
   <form class="faq-search" method="get" action="<?= h(url('faq.php')) ?>">
     <div class="faq-search-row">
-      <input type="search" name="q" value="<?= h($q) ?>" autocomplete="off"
+      <input type="search" name="q" maxlength="80" aria-label="<?= h(t('list.search_btn')) ?>"  value="<?= h($q) ?>" autocomplete="off"
              placeholder="<?= h($zh ? '搜索问题或关键词' : 'search questions or keywords') ?>">
       <?php if ($slug !== ''): ?><input type="hidden" name="c" value="<?= h($slug) ?>"><?php endif; ?>
       <input type="submit" value="<?= h($zh ? '搜索' : 'Search') ?>">
@@ -112,7 +112,7 @@ if ($vc):
 
 <form method="get" action="<?= h(url('faq.php')) ?>">
   <p>
-    <input type="search" name="q" value="<?= h($q) ?>" size="34"
+    <input type="search" name="q" maxlength="80" aria-label="<?= h(t('list.search_btn')) ?>"  value="<?= h($q) ?>" size="34"
            placeholder="<?= h($zh ? '搜索问题或关键词' : 'search questions or keywords') ?>">
     <?php if ($slug !== ''): ?><input type="hidden" name="c" value="<?= h($slug) ?>"><?php endif; ?>
     <input type="submit" value="<?= h($zh ? '搜索' : 'Search') ?>">

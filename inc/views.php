@@ -885,128 +885,91 @@ function vc_is_auth_page(): bool
         && in_array(basename($script, '.php'), ['login', 'register', 'forgot', 'reset', 'verify'], true);
 }
 
-/**
- * The suffix directory on the home page: one card per suffix, with what a visitor needs to choose one.
- *
- * The reference site puts a search field and a filter row above a grid of cards; here the list is small
- * enough to render whole, so the search is a plain client-side filter over the same markup and nothing
- * has to be fetched.
- */
+/** The homepage directory is searchable with an ordinary GET, including without JavaScript. */
 function vc_directory(): string
 {
-    $zh = function_exists('lang') && is_zh();
-
+    $zh = is_zh();
+    $query = is_string($_GET['suffix'] ?? null) ? mb_substr(trim($_GET['suffix']), 0, 80) : '';
+    $zones = zone_list();
+    // zone_list is already cached by the hero. Keep the configured sort order within each group.
+    usort($zones, static fn(array $a, array $b): int => (int)$b['is_open'] <=> (int)$a['is_open']);
+    $counts = [];
+    $available = true;
     try {
-        $zones = db_all("SELECT name, title, title_zh, description, description_zh, provider, third_party, is_open,
-                                allow_ns, max_domains_per_email
-                           FROM zones ORDER BY is_open DESC, sort_order ASC, name ASC");
-        $counts = [];
         foreach (db_all("SELECT zone, COUNT(*) AS n FROM domains WHERE status = 'active' GROUP BY zone") as $row) {
             $counts[(string)$row['zone']] = (int)$row['n'];
         }
     } catch (Throwable $e) {
-        return '';
+        $available = false;
     }
-
-    if ($zones === []) {
-        return '';
-    }
-
-    /* Which suffices are labelled FreeDns on the public directory (the rest are DNSHE). */
-    $fdFreeDnsSuffixes = ['asia.ci', 'vc.ci', 'kz.ci', 'xyz.ci', 'nl0.net', 'pvf.cc'];
 
     $cards = '';
     foreach ($zones as $zone) {
-        $name    = (string)$zone['name'];
-        $open    = (int)($zone['is_open'] ?? 0) === 1;
-        $ns      = (int)($zone['allow_ns'] ?? 0) === 1;
-        $count   = $counts[$name] ?? 0;
-        $title   = trim((string)($zh ? ($zone['title_zh'] ?? '') : ($zone['title'] ?? '')));
-        if ($title === '') {
-            $title = $name;
-        }
-        $perPerson = (int)($zone['max_domains_per_email'] ?? 0);
-        $thirdParty = (int)($zone['third_party'] ?? 0) === 1;
-        $zoneDesc = trim((string)($zh ? ($zone['description_zh'] ?? '') : ($zone['description'] ?? '')));
-        $ownerKind  = function_exists('zone_public_owner') ? zone_public_owner($name) : 'freedns';
-        // DNSHE-provided suffixes remain open for registration, but are not advertised on the home page.
-        if (function_exists('zone_hidden_from_home') && zone_hidden_from_home($name)) {
+        $name = (string)$zone['name'];
+        // Apply the visitor/holder and partner publication policy before matching or rendering.
+        if (zone_hidden_from_home($name)) {
             continue;
         }
-        if ($ownerKind === 'third_party') {
-            $dnsLabel = $zh ? 'DNSHE 第三方' : 'DNSHE third-party';
-            $dnsClass = 'is-thirdparty';
-        } elseif ($ownerKind === 'dnshe') {
-            $dnsLabel = 'DNSHE';
-            $dnsClass = 'is-dnshe';
-        } elseif ($ownerKind === 'zerexa') {
-            $dnsLabel = 'Zerexa Domains';
-            $dnsClass = 'is-zerexa';
-        } else {
-            $dnsLabel = 'FreeDNS';
-            $dnsClass = 'is-freedns';
+        $open = (int)$zone['is_open'] === 1;
+        $ns = (int)($zone['allow_ns'] ?? 0) === 1;
+        $perPerson = (int)($zone['max_domains_per_email'] ?? 0);
+        $thirdParty = (int)($zone['third_party'] ?? 0) === 1;
+        $title = zone_title_text($zone);
+        $zoneDesc = zone_description_text($zone);
+        $ownerKind = zone_public_owner($name);
+        [$dnsLabel, $dnsClass] = match ($ownerKind) {
+            'third_party' => [$zh ? 'DNSHE 第三方' : 'DNSHE third-party', 'is-thirdparty'],
+            'dnshe' => ['DNSHE', 'is-dnshe'],
+            'zerexa' => ['Zerexa Domains', 'is-zerexa'],
+            default => ['FreeDNS', 'is-freedns'],
+        };
+        if ($query !== '' && mb_stripos($name . ' ' . $title . ' ' . $dnsLabel, $query) === false) {
+            continue;
         }
         $thirdDesc = $zh
             ? '该后缀疑似由个人向 DNSHE 平台托管并开放注册；DNSHE 和 FreeDns 不对该域名进行任何保证。'
             : 'Likely a personal domain hosted on the DNSHE platform and opened for registration; neither DNSHE nor FreeDns makes any guarantee for it.';
 
         $pills = '<span class="vc-pill ' . ($open ? 'vc-pill-ok' : 'vc-pill-muted') . '">'
-            . h($open ? ($zh ? '可申请' : 'open') : ($zh ? '未开放' : 'closed')) . '</span>';
+            . h(t($open ? 'index.open' : 'index.closed')) . '</span>';
         if ($ns) {
-            $pills .= ' <span class="vc-pill vc-pill-ns" title="' . h($zh ? '支持在控制台修改这个后缀的域名的 NS' : 'you can change the name servers of names under this suffix') . '">✔ ' . h($zh ? '修改NS' : 'Change NS') . '</span>';
+            $pills .= ' <span class="vc-pill vc-pill-ns">' . h(t('public.change_ns')) . '</span>';
         }
 
-        $cards .= '<article class="vc-dir-card" data-suffix="' . h(strtolower($name)) . '"'
-            . ' data-text="' . h(strtolower($name . ' ' . $title . ' ' . $dnsLabel)) . '">'
-            . '<div class="vc-dir-head"><strong>.' . h($name) . '</strong>' . $pills . '</div>'
-            . '<p class="vc-dir-desc">' . h($thirdParty
-                ? $thirdDesc
-                : ($zoneDesc !== '' ? $zoneDesc : ($title !== $name ? $title : ($zh ? '二级域名后缀' : 'second-level suffix')))) . '</p>'
+        $description = $thirdParty ? $thirdDesc : ($zoneDesc !== '' ? $zoneDesc : $title);
+        $cards .= '<article class="vc-dir-card" data-suffix="' . h($name) . '">'
+            . '<div class="vc-dir-head"><h3>.' . h($name) . '</h3>' . $pills . '</div>'
+            . ($description !== '' ? '<p class="vc-dir-desc">' . h($description) . '</p>' : '')
             . '<p class="vc-dir-provider-line"><span class="vc-dir-provider ' . h($dnsClass) . '">'
-            . h($zh ? 'DNS：' : 'DNS: ') . h($dnsLabel)
-            . (!$thirdParty && $dnsLabel === 'DNSHE'
-                ? h($zh ? ' · 已授权 FreeDns 注册' : ' · FreeDns registration authorised')
-                : '')
-            . '</span></p>'
-            . '<div class="vc-dir-meta">'
-            . '<span>' . h($zh ? '已注册 ' : '') . $count . h($zh ? ' 个' : ' names') . '</span>'
-            . ($perPerson > 0
-                ? '<span>' . (function_exists('zerexa_root_is_once') && zerexa_root_is_once($name)
-                    ? h($zh ? '每账号终身限 1 个' : '1 per account for life')
-                    : h($zh ? '每人上限 ' : 'up to ') . $perPerson . h($zh ? ' 个' : ' per address')) . '</span>'
-                : '')
-            . '</div>'
-            . ($name === 'vc.ci'
-                ? '<a class="vc-dir-link" href="https://yunamo.com/" target="_blank" rel="noopener">'
-                    . h($zh ? '前往 Yunamo 注册 →' : 'Register at Yunamo →') . '</a>'
-                : ($open
-                ? '<a class="vc-dir-link" href="' . h(url('account/new-domain.php?zone=' . rawurlencode($name))) . '">'
-                    . h($zh ? '申请这个后缀 →' : 'Request a name →') . '</a>'
-                : '<span class="vc-dir-link is-off">' . h($zh ? '暂未开放' : 'not open yet') . '</span>'))
-            . '</article>';
+            . h($dnsLabel) . '</span></p><div class="vc-dir-meta">'
+            . '<span>' . h(t('index.active_names')) . ': '
+            . ($available ? h(number_format($counts[$name] ?? 0)) : '—') . '</span>'
+            . ($perPerson > 0 ? '<span>' . h(zerexa_root_is_once($name)
+                ? t('public.once') : t('public.limit', $perPerson)) . '</span>' : '')
+            . '</div>';
+        if ($name === 'vc.ci') {
+            $cards .= '<a class="vc-dir-link" href="https://yunamo.com/" target="_blank" rel="noopener noreferrer">'
+                . h(t('public.yunamo')) . ' ↗</a>';
+        } elseif ($open) {
+            $cards .= '<a class="vc-dir-link" href="' . h(url('account/new-domain.php?zone=' . rawurlencode($name)))
+                . '">' . h(t('public.apply')) . '<span aria-hidden="true"> →</span></a>';
+        }
+        $cards .= '</article>';
     }
 
-    return '<section class="vc-directory" id="suffixes"><div class="container">'
-        . '<div class="vc-dir-head-row">'
-        . '<div><h2>' . h($zh ? '可用后缀一览' : 'Every suffix we offer') . '</h2>'
-        . '<p class="sub">' . h($zh
-            ? '挑一个后缀，选一个名字，几秒钟就能用。'
-            : 'Pick a suffix, choose a name, and it is live in seconds.') . '</p></div>'
-        . '<input type="search" id="vc-dir-search" class="vc-dir-search" autocomplete="off" '
-        . 'placeholder="' . h($zh ? '搜索后缀…' : 'Search a suffix…') . '" '
-        . 'aria-label="' . h($zh ? '搜索后缀' : 'Search a suffix') . '">'
-        . '</div>'
-        . '<div class="vc-dir-grid" id="vc-dir-grid">' . $cards . '</div>'
-        . '<p class="vc-dir-empty" id="vc-dir-empty" hidden>'
-        . h($zh ? '没有匹配的后缀。' : 'No suffix matches that search.') . '</p>'
-        . '</div>'
-        . '<script>(function(){var i=document.getElementById("vc-dir-search"),'
-        . 'g=document.getElementById("vc-dir-grid"),e=document.getElementById("vc-dir-empty");'
-        . 'if(!i||!g){return;}i.addEventListener("input",function(){var q=i.value.trim().toLowerCase(),n=0;'
-        . 'Array.prototype.forEach.call(g.children,function(c){var t=(c.getAttribute("data-text")||""),'
-        . 'm=q===""||t.indexOf(q)>-1;c.hidden=!m;if(m){n++;}});'
-        . 'if(e){e.hidden=n>0;}});})();</script>'
-        . "</section>\n";
+    $directoryUrl = url('index.php') . '#suffixes';
+    $emptyKey = !$available ? 'public.dir_unavailable' : ($query !== '' ? 'public.no_match' : 'public.dir_empty');
+    return '<section class="vc-directory" id="suffixes" aria-labelledby="suffixes-title"><div class="container">'
+        . '<div class="vc-dir-head-row"><div><h2 id="suffixes-title">' . h(t('public.directory')) . '</h2>'
+        . '<p class="sub">' . h(t('public.dir_hint')) . '</p></div>'
+        . '<form class="registry-filter" method="get" action="' . h($directoryUrl) . '">'
+        . '<label for="vc-dir-search">' . h(t('public.filter')) . '</label><div>'
+        . '<input type="search" id="vc-dir-search" name="suffix" value="' . h($query) . '" maxlength="80">'
+        . '<button class="btn btn-outline" type="submit">' . h(t('list.search_btn')) . '</button></div></form></div>'
+        . ($query !== '' ? '<a class="registry-reset" href="' . h($directoryUrl) . '">' . h(t('list.reset')) . '</a>' : '')
+        . ($cards !== '' ? '<div class="vc-dir-grid">' . $cards . '</div>'
+            : '<p class="registry-empty">' . h(t($emptyKey)) . '</p>')
+        . "</div></section>\n";
 }
 
 /** An icon for an admin page, reusing the console icon set where the names line up. */
@@ -1335,8 +1298,6 @@ function page_header(string $title): void
     // The interface stylesheet, and the marker/class the selectors hang off.
     echo theme_head();
     echo theme_marker();
-    echo "</head>\n<body class=\"" . h(theme_body_class()) . "\">\n";
-
     /* Which skin frames this page. Each of the two interfaces owns its shell:
      *   vc      - the public site header and footer, a centred auth card, or the dark console shell;
      *   classic - the plain header the site has always printed. */
@@ -1348,9 +1309,20 @@ function page_header(string $title): void
         || (bool)preg_match('#^/(?:[a-z]{2}(?:-[a-z]{2,4})?/)?index\.php$#', $fdScriptPath);
     $fdVcSkin     = function_exists('theme_active') && theme_active() === 'vc';
     $fdVcAdmin    = $fdVcSkin && is_admin_area();
-    $fdVcHome     = $fdVcSkin && !is_admin_area() && in_array($fdScriptName, ['index.php', 'home.php'], true);
+    $fdVcHome     = $fdVcSkin && !is_admin_area()
+        && in_array(fd_relative_request_path(), ['/', '/index.php', '/home.php'], true);
     $fdVcApp      = $fdVcSkin && !is_admin_area() && function_exists('vc_console_shell') && vc_console_shell();
     $fdVcAuth     = $fdVcSkin && !is_admin_area() && function_exists('vc_is_auth_page') && vc_is_auth_page();
+
+    if ($fdVcSkin && !$fdVcAdmin && !$fdVcApp && !$fdVcAuth) {
+        $registryCss = '/assets/registry-public.css';
+        $registryPath = FD_ROOT . $registryCss;
+        if (is_file($registryPath)) {
+            echo '<link rel="stylesheet" href="' . h(app_base_url() . $registryCss)
+                . '?v=' . (int)filemtime($registryPath) . '">' . "\n";
+        }
+    }
+    echo "</head>\n<body class=\"" . h(theme_body_class()) . "\">\n";
 
     if ($fdVcAdmin) {
         ob_start();
@@ -1367,11 +1339,12 @@ function page_header(string $title): void
     } elseif ($fdVcAuth && function_exists('vcs_auth_open')) {
         echo vcs_auth_open((string)$title);
     } elseif ($fdVcSkin && function_exists('vcs_site_header')) {
+        echo '<a class="skip-link" href="#registry-main">' . h(t('public.skip')) . '</a>';
         if (function_exists('vcs_announcement')) {
             echo vcs_announcement();
         }
         echo vcs_site_header($siteTitle);
-        echo '<main class="site-main">' . "\n";
+        echo '<main class="site-main" id="registry-main" tabindex="-1">' . "\n";
         echo '<div class="vc-container">' . "\n";
         if (!$fdVcHome && function_exists('vcs_page_head')) {
             echo vcs_page_head((string)$title, (string)$subtitle);
