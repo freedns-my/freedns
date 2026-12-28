@@ -345,8 +345,6 @@ function instant_validate_new(array $post, array $user, array $zones, array &$er
     }
     if ($existing !== null) {
         $status = (string)($existing['status'] ?? '');
-        $providerHolds = (int)($existing['provider_owned'] ?? 0) === 1
-            || trim((string)($existing['provider_ref'] ?? '')) !== '';
         if (!in_array($status, ['rejected', 'deleted'], true)) {
             $out['name_taken'] = true;
             // A request code and review state are for the holder, not for every
@@ -354,7 +352,7 @@ function instant_validate_new(array $post, array $user, array $zones, array &$er
             $errors[] = user_owns_domain($user, $existing)
                 ? t('val.dup_domain', $name, status_text($status), (string)$existing['request_code'])
                 : t('instant.name_unavailable', $name);
-        } elseif ($providerHolds) {
+        } elseif (!domain_recyclable($existing)) {
             $out['name_taken'] = true;
             $errors[] = t('val.name_taken', $name);
         } else {
@@ -472,33 +470,16 @@ function instant_reserve(array $user, array $validated): array
                     $current = db_one('SELECT * FROM domains WHERE id = ? FOR UPDATE', [$domainId]);
                     if ($current === null || (string)$current['name'] !== $name
                         || (string)$current['request_code'] !== (string)$reuse['request_code']
-                        || !in_array((string)$current['status'], ['rejected', 'deleted'], true)
-                        || !empty($current['provider_owned']) || trim((string)$current['provider_ref']) !== ''
-                        || db_value('SELECT 1 FROM dns_records WHERE domain_id = ? LIMIT 1', [$domainId], 0)) {
+                        || !domain_recyclable($current)) {
                         $pdo->rollBack();
                         return ['ok' => false, 'domain_id' => 0, 'code' => 'name_taken', 'error' => t('val.dup_race', $name)];
                     }
-                    // Per-holder secrets, delegation and attribution cannot survive
-                    // reassignment. Older installations do not have every column.
-                    $reset = '';
-                    foreach (['delegated' => '0', 'nameservers' => 'NULL', 'glue' => 'NULL',
-                        'ddns_token' => 'NULL', 'ddns_updated_at' => 'NULL', 'provider_email' => 'NULL',
-                        'ref_code' => 'NULL'] as $column => $empty) {
-                        if (array_key_exists($column, $current)) {
-                            $reset .= ', ' . $column . ' = ' . $empty;
-                        }
-                    }
-                    if (function_exists('drop_pending_changes')) {
-                        drop_pending_changes($domainId);
-                    }
+                    domain_reset_recycled_holder($current, $requestCode);
                     db_query(
                         "UPDATE domains SET name = ?, label = ?, zone = ?, language = ?, reserved = 0, proxied = 0,
                             status = 'pending', request_code = ?, registrant_name = ?, registrant_email = ?,
-                            organization = NULL, country = NULL, justification = NULL, admin_note = NULL,
-                            public_note = NULL, decided_at = NULL, decided_by = NULL, created_ip = ?,
-                            created_at = NOW(), updated_at = NOW(), provider_ref = NULL, provider_owned = 0"
-                            . $reset . ($hasExpiry ? ", expires_at = ?, renewed_at = NULL, renew_count = 0, renewal_notices = ''" : '')
-                            . " WHERE id = ?",
+                            created_ip = ?, created_at = NOW(), updated_at = NOW()"
+                            . ($hasExpiry ? ', expires_at = ?' : '') . " WHERE id = ?",
                         array_merge([
                             $name, $label, $zoneName, lang(), $requestCode,
                             (string)($user['username'] ?? ''), $email, client_ip(),

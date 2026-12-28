@@ -2462,6 +2462,74 @@ function domain_by_id(int $id): ?array
     return db_one('SELECT * FROM domains WHERE id = ?', [$id]);
 }
 
+/**
+ * Rotate holder access when ownership changes. Call inside the ownership-write
+ * transaction; domain records, delegation, provider references and renewal are
+ * not credentials of the outgoing holder and remain intact on a transfer.
+ */
+function domain_revoke_holder_access(int $domainId, ?string $newCode = null): string
+{
+    if (!db()->inTransaction()) {
+        throw new LogicException('Holder changes require a transaction.');
+    }
+    $current = db_one('SELECT * FROM domains WHERE id = ? FOR UPDATE', [$domainId]);
+    if ($current === null) {
+        throw new RuntimeException('The domain no longer exists.');
+    }
+    $newCode = $newCode ?? generate_request_code();
+    db_query('UPDATE domains SET request_code = ?'
+        . (array_key_exists('ddns_token', $current) ? ', ddns_token = NULL' : '')
+        . (array_key_exists('ddns_updated_at', $current) ? ', ddns_updated_at = NULL' : '')
+        . ' WHERE id = ?', [$newCode, $domainId]);
+    if (db_one("SHOW TABLES LIKE 'domain\\_access'") !== null) {
+        db_query('DELETE FROM domain_access WHERE domain_id = ?', [$domainId]);
+    }
+    // A pending hand-off or market listing cannot outlive the authority that
+    // created it. A completed transfer closes its own ticket/listing first.
+    if (db_one("SHOW TABLES LIKE 'transfer\\_requests'") !== null) {
+        db_query("UPDATE transfer_requests SET status = 'cancelled', transfer_code = NULL, updated_at = NOW()
+            WHERE domain_id = ? AND status IN ('open','approved')", [$domainId]);
+    }
+    if (db_one("SHOW TABLES LIKE 'mt\\_listings'") !== null) {
+        db_query("UPDATE mt_listings SET status = 'cancelled', closed_at = NOW()
+            WHERE domain_id = ? AND status = 'open'", [$domainId]);
+    }
+    return $newCode;
+}
+
+/** A local tombstone is reusable only if the registry has no known upstream allocation or record mapping. */
+function domain_recyclable(array $domain): bool
+{
+    return in_array((string)$domain['status'], ['deleted', 'rejected'], true)
+        && empty($domain['provider_owned']) && trim((string)($domain['provider_ref'] ?? '')) === ''
+        && !db_value('SELECT 1 FROM dns_records WHERE domain_id = ? LIMIT 1', [(int)$domain['id']], 0);
+}
+
+/**
+ * Prepare a locked, eligible tombstone for a *new* registration. Unlike an
+ * ownership transfer, a new registration does not inherit the old delegation,
+ * attribution or application review. All names in the optional list are literals.
+ */
+function domain_reset_recycled_holder(array $current, string $newCode): void
+{
+    $id = (int)$current['id'];
+    domain_revoke_holder_access($id, $newCode);
+    drop_pending_changes($id);
+    $assign = [];
+    foreach (['delegated' => '0', 'nameservers' => 'NULL', 'glue' => 'NULL', 'ref_code' => 'NULL',
+        'provider_email' => 'NULL', 'provider_ref' => 'NULL', 'provider_owned' => '0',
+        'organization' => 'NULL', 'country' => 'NULL', 'justification' => 'NULL', 'admin_note' => 'NULL',
+        'public_note' => 'NULL', 'decided_by' => 'NULL', 'decided_at' => 'NULL', 'renewed_at' => 'NULL',
+        'renew_count' => '0', 'renewal_notices' => "''", 'expires_at' => 'NULL'] as $field => $empty) {
+        if (array_key_exists($field, $current)) {
+            $assign[] = $field . ' = ' . $empty;
+        }
+    }
+    if ($assign !== []) {
+        db_query('UPDATE domains SET ' . implode(', ', $assign) . ' WHERE id = ?', [$id]);
+    }
+}
+
 function domain_records(int $domainId): array
 {
     return db_all(

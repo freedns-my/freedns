@@ -23,11 +23,17 @@ if (!preg_match('/^fd_(test|astra)_[a-z0-9_]+$/D', $dbName)
 define('FD_INC', dirname(__DIR__, 2) . '/inc');
 $GLOBALS['FD_CONFIG'] = ['db' => ['host' => '127.0.0.1', 'port' => (int)getenv('FD_TEST_PORT'),
     'name' => $dbName, 'user' => (string)getenv('FD_TEST_DB_USER'), 'pass' => (string)getenv('FD_TEST_DB_PASS')]];
-foreach (['functions', 'db', 'auth', 'users', 'merchant', 'ns', 'transfer', 'ddns', 'record-edit', 'cloudflare', 'renewal', 'instant', 'api'] as $lib) {
+foreach (['functions', 'db', 'auth', 'users', 'merchant', 'ns', 'market-transfer', 'transfer', 'ddns', 'record-edit', 'cloudflare', 'renewal', 'instant', 'api'] as $lib) {
     require FD_INC . '/' . $lib . '.php';
 }
 $_SERVER['REMOTE_ADDR'] = '192.0.2.123';
 $GLOBALS['FD_ADMIN'] = null; // CLI, no PHP session or real administrator.
+
+// All fixture holders opt out of transfer notices; send_mail() is intentionally not loaded.
+function mail_pref_allows(string $email, string $stream): bool
+{
+    return false;
+}
 
 function check(bool $value, string $message): void
 {
@@ -377,3 +383,49 @@ check(ddns_apply($apiZone, '192.0.2.88', '')['status'] === 'nochg'
     && ddns_apply($apiZone, '192.0.2.89', '')['status'] === 'throttled' && calls($id) === $beforeCalls,
     'DDNS heartbeat/throttle confirmed an unsaved change');
 echo "Record edit: stale/partial/refused/confirmed outcomes, pending proposals, DDNS retries and rate limit passed.\n";
+
+// Read-only shares and legacy/DDNS credentials follow a holder, not a reusable numeric ID.
+foreach (['upgrade-sharing.sql', 'upgrade-market-transfer.sql'] as $migration) {
+    db()->exec(file_get_contents(dirname(FD_INC) . '/' . $migration));
+}
+$observer = seedUser('fixture-viewer');
+$fixtureHolder = static function (string $label) use ($owner, $observer): array {
+    $d = seedDomain($label, $owner);
+    replace_records((int)$d['id'], [['sub'=>'', 'type'=>'A', 'value'=>'192.0.2.101']]);
+    db_query("UPDATE domains SET ddns_token=?,delegated=1,nameservers='ns.example.test',provider_ref='owned-1',provider_owned=1 WHERE id=?",
+        [bin2hex(random_bytes(16)), $d['id']]);
+    db_query('INSERT INTO domain_access (domain_id,user_id,invited_by,created_at) VALUES (?,?,?,NOW())',
+        [$d['id'], $observer['id'], $owner['email']]);
+    return domain_by_id((int)$d['id']);
+};
+$assertMoved = static function(array $old, array $recipient): void {
+    $fresh = domain_by_id((int)$old['id']);
+    check($fresh['registrant_email'] === $recipient['email'] && $old['request_code'] !== $fresh['request_code'],
+        'recipient or replacement code wrong');
+    check($fresh['ddns_token'] === null && $fresh['provider_ref'] === $old['provider_ref']
+        && $fresh['nameservers'] === $old['nameservers'] && domain_records((int)$fresh['id'])[0]['value'] === '192.0.2.101',
+        'old credential survived or DNS configuration was lost');
+    check(!(int)db_value('SELECT COUNT(*) FROM domain_access WHERE domain_id=?', [$fresh['id']]), 'old share survived');
+};
+$push = $fixtureHolder('push');
+check(transfer_push($push, $owner, $other['email'])['ok'], 'ordinary PUSH failed');
+$assertMoved($push, $other);
+$ticketDomain = $fixtureHolder('ticket');
+db_query("INSERT INTO transfer_requests (domain_id,requester_email,recipient_name,recipient_email,status,expires_at,created_at,updated_at)
+    VALUES (?,?,?,?,'approved',DATE_ADD(NOW(),INTERVAL 1 HOUR),NOW(),NOW())",
+    [$ticketDomain['id'], $owner['email'], $other['username'], $other['email']]);
+$tId = (int)db()->lastInsertId();
+check(transfer_complete($tId, 'fixture-recipient', true)['ok'] && !transfer_complete($tId, 'fixture-recipient', true)['ok'],
+    'approved ticket did not complete exactly once');
+$assertMoved($ticketDomain, $other);
+check(transfer_by_id($tId)['status'] === 'accepted', 'transfer marked incorrectly');
+$market = $fixtureHolder('market');
+check(mt_list($market['name'], $owner['email'], (int)$owner['id'], 'Fixture', '')[0], 'listing failed');
+$listing = mt_open_listing($market['name']);
+check(mt_apply((int)$listing['id'], $other, 'fixture')[0], 'market application failed');
+$app = db_one('SELECT * FROM mt_applications WHERE listing_id = ?', [$listing['id']]);
+check(mt_approve((int)$app['id'], $owner['email'])[0] && !mt_approve((int)$app['id'], $owner['email'])[0],
+    'market application did not complete exactly once');
+$assertMoved($market, $other);
+check(db_value('SELECT status FROM mt_listings WHERE id=?', [$listing['id']]) === 'closed', 'market listing not closed');
+echo "PUSH, accepted transfer, and marketplace: grants rotated without losing DNS records/delegation/provider refs.\n";

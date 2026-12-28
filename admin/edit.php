@@ -176,6 +176,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canEdit) {
             try {
                 $pdo->beginTransaction();
 
+                $savedHolder = db_one('SELECT request_code, registrant_email FROM domains WHERE id = ? FOR UPDATE', [$id]);
+                if ($savedHolder === null || $savedHolder['request_code'] !== $domain['request_code']
+                    || $savedHolder['registrant_email'] !== $domain['registrant_email']) {
+                    throw new RuntimeException(t('instant.changed'));
+                }
+                if (strcasecmp((string)$savedHolder['registrant_email'], (string)$field['registrant_email']) !== 0) {
+                    domain_revoke_holder_access($id);
+                }
+
                 if ($mappingAction === 'store') {
                     publish_store_mapping($id, (array)($mappingRows ?? []));
                 } elseif ($mappingAction === 'clear') {

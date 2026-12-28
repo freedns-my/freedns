@@ -42,3 +42,19 @@ DDNS returns `nochg` for an already stored address, not an uncommitted update.
 A new address submitted during the update interval returns HTTP 429 with
 `Retry-After`. An ambiguous multi-address apex RRset should be managed in
 the console rather than collapsed by a router's single-address update.
+
+## Ownership transitions
+
+PUSH, confirmed transfer tickets, marketplace transfers and explicit operator
+reassignments keep the domain's DNS records, delegation, provider reference and
+renewal settings. They rotate the legacy request code, invalidate the prior DDNS
+token and remove old read-only shares in the same local transaction. Old open
+hand-offs and market listings are no longer actionable. The recipient can issue
+new DDNS credentials and invitations through their own console. An account
+changing its own email address is not an ownership transfer.
+
+A fresh registration reusing an eligible local tombstone does not inherit the
+previous registrant's passwords/tokens, invitation grants, review details or
+delegation. Evidence of an upstream allocation or mapping requires operator
+review first. The Flash manual-application form retains its line protocol and
+manual-review flow.

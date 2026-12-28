@@ -88,10 +88,26 @@ if ($dry) {
     exit(0);
 }
 
-db_query(
-    'UPDATE domains SET registrant_email = ?, updated_at = NOW() WHERE id = ?',
-    [$email, (int)$domain['id']]
-);
+$pdo = db();
+$pdo->beginTransaction();
+try {
+    $fresh = db_one('SELECT * FROM domains WHERE id = ? FOR UPDATE', [(int)$domain['id']]);
+    if ($fresh === null || $fresh['request_code'] !== $domain['request_code']
+        || $fresh['registrant_email'] !== $domain['registrant_email']) {
+        throw new RuntimeException('The name changed while preparing the binding. Rerun the dry run.');
+    }
+    if (strcasecmp((string)$fresh['registrant_email'], $email) !== 0) {
+        domain_revoke_holder_access((int)$domain['id']);
+        db_query('UPDATE domains SET registrant_email = ?, updated_at = NOW() WHERE id = ?', [$email, (int)$domain['id']]);
+    }
+    $pdo->commit();
+} catch (Throwable $e) {
+    if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    fwrite(STDERR, "Could not complete the binding. No domain changes were committed.\n");
+    exit(1);
+}
 log_action('name_bound', 'domain', (int)$domain['id'], $name . ' -> ' . $email . ($created ? ' (new account)' : ''));
 echo "bound " . $name . " to " . $email . "\n";
 

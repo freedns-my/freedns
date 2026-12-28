@@ -148,6 +148,21 @@ function mt_approve(int $applicationId, string $ownerEmail): array
     $pdo = db();
     $pdo->beginTransaction();
     try {
+        $current = db_one('SELECT * FROM domains WHERE id = ? FOR UPDATE', [(int)$listing['domain_id']]);
+        $lockedListing = db_one('SELECT * FROM mt_listings WHERE id = ? FOR UPDATE', [(int)$listing['id']]);
+        $lockedApp = db_one('SELECT * FROM mt_applications WHERE id = ? FOR UPDATE', [$applicationId]);
+        if ($current === null || $lockedListing === null || $lockedApp === null
+            || $lockedListing['status'] !== 'open' || $lockedApp['status'] !== 'pending'
+            || (int)$lockedListing['domain_id'] !== (int)$current['id']
+            || (int)$lockedApp['listing_id'] !== (int)$lockedListing['id']
+            || (int)$lockedApp['user_id'] !== (int)$newOwner['id']
+            || strcasecmp((string)$lockedApp['email'], (string)$newOwner['email']) !== 0
+            || strcasecmp((string)$current['registrant_email'], $ownerEmail) !== 0
+            || strcasecmp((string)$lockedListing['from_email'], $ownerEmail) !== 0
+            || strcasecmp((string)$current['name'], (string)$lockedListing['domain_name']) !== 0) {
+            $pdo->rollBack();
+            return [false, t('instant.changed')];
+        }
         db_query(
             'UPDATE domains SET registrant_email = ?, registrant_name = ?, updated_at = NOW(),
                 admin_note = CONCAT(COALESCE(admin_note, \'\'), ?) WHERE id = ?',
@@ -157,13 +172,15 @@ function mt_approve(int $applicationId, string $ownerEmail): array
         db_query("UPDATE mt_applications SET status = 'approved', decided_at = NOW() WHERE id = ?", [$applicationId]);
         db_query("UPDATE mt_applications SET status = 'rejected', decided_at = NOW() WHERE listing_id = ? AND id <> ? AND status = 'pending'", [(int)$listing['id'], $applicationId]);
         db_query("UPDATE mt_listings SET status = 'closed', closed_at = NOW() WHERE id = ?", [(int)$listing['id']]);
+        domain_revoke_holder_access((int)$current['id']);
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
 
-        return [false, 'Transfer failed: ' . $e->getMessage()];
+        log_action('market_transfer_failed', 'domain', (int)$domain['id'], mb_substr($e->getMessage(), 0, 200));
+        return [false, t('val.save_error')];
     }
 
     log_action('market_transferred', 'domain', (int)$domain['id'],
