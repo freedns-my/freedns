@@ -12,8 +12,8 @@ and are actually enforced in review.
 * **No images in the interface.** It is plain text and monospace on purpose.
 * **English in the code, the user's language in the interface.** Every comment and every commit message
   is English. Anything a visitor reads goes through `t()` with a key that exists in *all six*
-  catalogues (`inc/lang/en.php`, `zh.php`, `zh-hant.php`, `ja.php`, `ko.php`, `ms.php`) - keep the effective keys and format
-  arguments in sync. Positional placeholders such as `%2$s` may reorder words without changing their types.
+  catalogues (`inc/lang/en.php`, `zh.php`, `zh-hant.php`, `ja.php`, `ko.php`, `ms.php`). Keep the effective
+  keys and format arguments in sync. Positional placeholders such as `%2$s` may reorder words without changing their types.
 * **The back office is English only.** That is deliberate; do not translate it.
 
 ## Before you open a pull request
@@ -30,10 +30,10 @@ php tools/tests/i18n.php
 ```
 
 To exercise the actual site, initialize a **new, disposable local database** (name starting with
-`freedns_test_`) with `schema.sql`. Grant a local test-only account access to that database. Then run:
+`fd_test_`) with `schema.sql`. Grant a local test-only account access to that database. Then run:
 
 ```bash
-FD_TEST_HOST=127.0.0.1 FD_TEST_PORT=3306 FD_TEST_DB=freedns_test_web \
+FD_TEST_HOST=127.0.0.1 FD_TEST_PORT=3306 FD_TEST_DB=fd_test_web \
 FD_TEST_DB_USER=your_test_user FD_TEST_DB_PASS=your_test_password python3 tools/tests/http-smoke.py
 ```
 
@@ -43,6 +43,17 @@ each run. It serves a temporary copy of the tracked source at two loopback mount
 or DNS provider configured. It checks cookie-free reading, six-language navigation, ordinary form
 logins and domain lists. It never reads or replaces the site's `inc/config.php` and does not start
 any deployment. Set `FD_TEST_PHP` to test a particular PHP CLI executable.
+
+The pull-request checks also run the plain-PHP public registry, portfolio, blog archive and admin rendering checks.
+Two additional tests each require **their own fresh local** `fd_test_*` database and the same database
+environment variables above:
+
+- `php tools/tests/registry-data-paths.php` exercises batched reads, transactional record updates and
+  concurrent publication through a local provider double. Start with `schema.sql` alone.
+- `FD_TEST_ACCOUNT_ACCESS=1 php tools/tests/account-access.php` checks account creation, invitations,
+  confirmation, email reset and second-factor lifecycle. On top of `schema.sql`, apply
+  `upgrade-invites.sql`, `upgrade-password-change.sql`, `upgrade-totp.sql` and `upgrade-totp-recovery.sql`
+  to that disposable database first. No genuine accounts, DNS, tokens or mail services are needed.
 
 A blank 500 with an empty error log is almost always a syntax error or a doubled function name; the
 sweep above catches both before a user does.

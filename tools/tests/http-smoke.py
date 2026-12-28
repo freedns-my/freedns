@@ -47,7 +47,7 @@ class LocalRedirects(HTTPRedirectHandler):
 def main():
     db = os.environ.get('FD_TEST_DB', '')
     port = os.environ.get('FD_TEST_PORT', '')
-    if (not re.fullmatch(r'(?:fd_astra_|freedns_test_)[a-z0-9_]+', db)
+    if (not re.fullmatch(r'(?:fd_test_|fd_astra_|freedns_test_)[a-z0-9_]+', db)
             or os.environ.get('FD_TEST_HOST') != '127.0.0.1'
             or not port.isdigit() or not 0 < int(port) < 65536):
         sys.exit('Use a fresh loopback test database (see CONTRIBUTING.md); no site configuration is read.')
