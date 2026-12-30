@@ -30,7 +30,7 @@ body.theme-vc .registry-hero::before {
         radial-gradient(52% 66% at 52% 42%, rgba(98,42,168,.13), transparent 70%),
         radial-gradient(var(--line) 1px, transparent 1px);
     background-size: auto, auto, auto, 20px 20px;
-    filter: blur(10px);
+filter: none;
 }
 body.theme-vc .registry-hero .registry-hero-grid {
     display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(0, .96fr);
