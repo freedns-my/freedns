@@ -278,11 +278,11 @@ function render_nav(): string
         // The user console. The back office has no link on purpose: it is opened by typing its
         // secret address (Settings -> Admin entry) and answers 404 otherwise.
         $user = current_user();
-        if (function_exists('fd_merchant_url') && !fd_merchant_host()) {
-            $fdMUser = $user !== null && function_exists('user_is_merchant') && user_is_merchant($user);
+        $fdMUser = $user !== null && function_exists('user_is_merchant') && user_is_merchant($user);
+        if ($fdMUser) {
             $fdMZh   = function_exists('lang') && is_zh();
-            $links[] = '<a href="' . h(fd_merchant_url($fdMUser ? 'account/index.php' : '')) . '">'
-                . h($fdMUser ? ($fdMZh ? '商户中心' : 'Merchant console') : ($fdMZh ? '商户登录' : 'Merchant sign-in')) . '</a>';
+            $links[] = '<a href="' . h(url('account/index.php')) . '">'
+                . h($fdMZh ? '商户中心' : 'Merchant console') . '</a>';
         }
         if ($user === null) {
             $links[] = '<a href="' . h(url('account/login.php')) . '">' . h(t('nav.signin')) . '</a>';
@@ -550,63 +550,9 @@ function favicon_links(): string
 function vc_console_rail(): string
 {
     $zh = function_exists('lang') && is_zh();
-    $merchant = function_exists('fd_merchant_host') && fd_merchant_host();
-    $groups = $merchant ? [
-        [$zh ? '商户' : 'Merchant', [
-            ['index', $zh ? '商户概览' : 'Overview'],
-        ]],
-        [$zh ? '域名与解析' : 'Names & DNS', [
-            ['domains', $zh ? '我的域名' : 'Domains'],
-            ['nameservers', $zh ? '自有域名服务器' : 'Name servers'],
-            ['ddns', $zh ? '动态解析' : 'Dynamic DNS'],
-            ['transfers', $zh ? '域名转移' : 'Transfers'],
-        ]],
-        [$zh ? 'API 与开放平台' : 'API & open platform', [
-            ['api', $zh ? 'API 密钥' : 'API tokens'],
-            ['apps', $zh ? '开放平台' : 'Open platform'],
-            ['developer', $zh ? '开发者记录' : 'Developer records'],
-        ]],
-        [$zh ? '社区' : 'Community', [
-            ['prs.php', $zh ? 'PR 讨论' : 'PR discussions', false, 'prs', true],
-        ]],
-        [$zh ? '账号' : 'Account', [
-            ['profile', $zh ? '账号资料' : 'Details'],
-            ['password', $zh ? '密码' : 'Password'],
-            ['security', $zh ? '两步验证' : 'Two-factor'],
-            ['messages', $zh ? '站内消息' : 'Messages'],
-            ['connections', $zh ? '关联账户' : 'Linked accounts'],
-        ]],
-    ] : [
-        [$zh ? '域名与解析' : 'Names & DNS', [
-            ['index', $zh ? '概览' : 'Overview'],
-            ['nameservers', $zh ? '自有域名服务器' : 'Name servers'],
-            ['ddns', $zh ? '动态解析' : 'Dynamic DNS'],
-            ['shared', $zh ? '共享域名' : 'Shared names'],
-            ['transfers', $zh ? '域名转移' : 'Transfers'],
-        ]],
-        [$zh ? 'AI' : 'AI', [
-            ['https://nun.loc.cc', $zh ? 'AI 中转站（合作）' : 'AI Gateway (partner)', true, 'connections'],
-        ]],
-        [$zh ? '账号' : 'Account', [
-            ['profile', $zh ? '账号资料' : 'Details'],
-            ['password', $zh ? '密码' : 'Password'],
-            ['messages', $zh ? '站内消息' : 'Messages'],
-            ['security', $zh ? '两步验证' : 'Two-factor'],
-            ['connections', $zh ? '关联账户' : 'Linked accounts'],
-            ['api', $zh ? 'API 密钥' : 'API tokens'],
-            ['apps', $zh ? '开放平台' : 'Open platform'],
-            ['upgrade', $zh ? '永久配额' : 'Permanent quota'],
-            ['theme', $zh ? '界面' : 'Interface'],
-            ['close', $zh ? '数据与注销' : 'Data & closing'],
-        ]],
-        [$zh ? '更多' : 'More', [
-            ['prs.php', $zh ? 'PR 讨论' : 'PR discussions', false, 'prs', true],
-            ['shop', $zh ? 'STAR 商城' : 'STAR shop'],
-            ['redeem', $zh ? '兑换中心' : 'Redeem a code'],
-            ['servers', $zh ? '云服务器' : 'Servers'],
-            ['market', $zh ? '市场' : 'Market'],
-        ]],
-    ];
+    $fdRailUser = function_exists('current_user') ? current_user() : null;
+    $merchant = $fdRailUser !== null && function_exists('user_is_merchant') && user_is_merchant($fdRailUser);
+    $groups = fd_panel_menu_groups($zh, $merchant);
     $here = basename((string)($_SERVER['SCRIPT_NAME'] ?? ''), '.php');
     if ($here === 'manage') {
         $here = 'index';            // the record editor belongs to "my names"
@@ -802,7 +748,7 @@ function vc_app_open(string $siteTitle, string $title): string
     $zh   = function_exists('lang') && is_zh();
     $user = function_exists('current_user') ? current_user() : null;
     $name = $user !== null ? (string)($user['username'] ?? '') : '';
-    $merchant = function_exists('fd_merchant_host') && fd_merchant_host();
+    $merchant = $user !== null && function_exists('user_is_merchant') && user_is_merchant($user);
 
     $out = '<div class="vc-app"><a class="fd-skip-workspace" href="#fd-member-main">' . h(t('member.skip_workspace')) . '</a>';
     $out .= '<input type="checkbox" id="vc-nav-state" class="vc-nav-state" aria-hidden="true">';
@@ -858,12 +804,8 @@ function vc_app_open(string $siteTitle, string $title): string
         . '<span class="vc-topbar-title">' . h($title) . '</span>'
         . '<span class="vc-topbar-right">'
         . (function_exists('site_message_bell_html') ? site_message_bell_html() : '')
-        . ($merchant
-            ? '<a href="' . h(fd_main_site_url()) . '">' . h($zh ? '返回主站' : 'Main site') . '</a>'
-            : '<a href="' . h(url('index.php')) . '">' . h($zh ? '注册局首页' : 'Registry home') . '</a>')
-        . ($merchant
-            ? '<a href="' . h(fd_main_site_url('doc.php')) . '">' . h($zh ? '文档' : 'Docs') . '</a>'
-            : '<a href="' . h(url('doc.php')) . '">' . h($zh ? '文档' : 'Docs') . '</a>')
+        . '<a href="' . h(url('index.php')) . '">' . h($zh ? '注册局首页' : 'Registry home') . '</a>'
+        . '<a href="' . h(url('doc.php')) . '">' . h($zh ? '文档' : 'Docs') . '</a>'
         . '<details class="site-lang vc-topbar-lang"><summary aria-label="' . h($zh ? '语言' : 'Language') . '">'
         . (function_exists('vcs_icon') ? vcs_icon('globe', 'vc-topbar-lang-ico') : '')
         . '<span>' . h(function_exists('lang_label') ? lang_label(lang()) : strtoupper(lang())) . '</span></summary>'

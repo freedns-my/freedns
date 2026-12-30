@@ -6,9 +6,6 @@ $GLOBALS['FD_EXTRA_CSS'][] = 'assets/auth-flow.css';
 
 function auth_flow_providers(bool $signup = false): void
 {
-    if (fd_merchant_host()) {
-        return;
-    }
     $providers = [];
     if (github_available() && (!$signup || setting_bool('github_allow_signup', true))) {
         $providers[] = ['GitHub', 'account/github.php', null];

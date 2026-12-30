@@ -92,18 +92,16 @@ function require_user(): array
         redirect(url('account/login.php'));
     }
 
-    if (function_exists('fd_merchant_host')) {
-        if (fd_merchant_host() && !user_is_merchant($user)) {
-            // Strict isolation: a normal account never opens the merchant console.
-            user_logout();
-            redirect(url('account/login.php?notmerchant=1'));
-        }
-        if (!fd_merchant_host() && user_is_merchant($user)) {
-            // A merchant account belongs on dash.freedns.my, not in the consumer console.
-            redirect(fd_merchant_url('account/index.php'));
+    // Unified panel: the role decides which pages open (capability table in inc/merchant.php).
+    // merchant_guard_request() already bounced consumer-only pages for merchants; repeat the
+    // check here so a page that only calls require_user() cannot skip it.
+    if (function_exists('fd_panel_page_allowed')) {
+        $fdPage = basename(str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '')), '.php');
+        if (!fd_panel_page_allowed($fdPage, $user)) {
+            redirect(url('account/index.php'));
         }
     }
-    
+
     console_session_guard($user, true);
 
     if (function_exists('fd_console_preview_guard')) {

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-/** Console and merchant sign-in. Keep the two hosts and their sessions separate. */
+/** Unified sign-in: ordinary and merchant accounts share freedns.my/account (dash redirects here). */
 require dirname(__DIR__) . '/inc/bootstrap.php';
 require_once dirname(__DIR__) . '/inc/auth-flow.php';
 
@@ -13,20 +13,11 @@ if (!function_exists('zerexa_login_available')) {
 
 fd_start_session();
 
-$merchantHost = function_exists('fd_merchant_host') && fd_merchant_host();
+/* Arriving from an old dash bookmark (?merchant=1) only changes the wording; the form,
+ * session and destination are the same for every account. */
+$merchantHost = isset($_GET['merchant']) || isset($_GET['notmerchant']);
 
-if (($fdCu = current_user()) !== null) {
-    if ($merchantHost) {
-        if (function_exists('user_is_merchant') && user_is_merchant($fdCu)) {
-            redirect(url('account/index.php'));
-        }
-        // Strict isolation: a normal freedns.my session never opens the merchant console.
-        user_logout();
-        redirect(url('account/login.php?notmerchant=1'));
-    }
-    if (function_exists('user_is_merchant') && user_is_merchant($fdCu)) {
-        redirect(fd_merchant_url('account/login.php?merchant=1'));
-    }
+if (current_user() !== null) {
     redirect(url('account/index.php'));
 }
 
@@ -42,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'resend') {
         $email = trim((string)($_POST['email'] ?? ''));
-        if (!$merchantHost && users_table_ready() && user_mail_request_allowed('verify') && valid_email_addr($email)) {
+        if (users_table_ready() && user_mail_request_allowed('verify') && valid_email_addr($email)) {
             $user = user_by_login($email);
             if ($user !== null && (string)$user['status'] === 'pending') {
                 user_verify_send($user, true);
@@ -61,35 +52,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $result = user_login($login, $password);
         if (!empty($result['ok'])) {
-            $fdLogged = current_user();
-            if ($merchantHost) {
-                if ($fdLogged === null || !function_exists('user_is_merchant') || !user_is_merchant($fdLogged)) {
-                    user_logout();
-                    $errors[] = t('authflow.not_merchant');
-                } else {
-                    $target = safe_relative_url((string)($_SESSION['after_user_login'] ?? ''), url('account/index.php'));
-                    unset($_SESSION['after_user_login']);
-                    flash(t('account.welcome_back'), 'ok');
-                    redirect($target);
-                }
-            } elseif ($fdLogged !== null && function_exists('user_is_merchant') && user_is_merchant($fdLogged)) {
-                /* An OAuth consent flow started on the main site needs the merchant's main-site session to
-                 * finish; the console itself still sends merchants to dash.freedns.my through require_user(). */
-                $oauthReturn = safe_relative_url((string)($_SESSION['after_user_login'] ?? ''), '');
-                if (preg_match('#^/(?:[a-z]{2}(?:-[a-z]{2,4})?/)?oauth/authorize\.php(?:\?|$)#', $oauthReturn) === 1) {
-                    unset($_SESSION['after_user_login']);
-                    flash(t('account.welcome_back'), 'ok');
-                    redirect($oauthReturn);
-                }
-                // Merchants belong on dash.freedns.my; the two consoles keep separate host-only sessions.
-                user_logout();
-                redirect(fd_merchant_url('account/login.php?merchant=1'));
-            } else {
-                $target = safe_relative_url((string)($_SESSION['after_user_login'] ?? ''), url('account/index.php'));
-                unset($_SESSION['after_user_login']);
-                flash(t('account.welcome_back'), 'ok');
-                redirect($target);
-            }
+            $target = safe_relative_url((string)($_SESSION['after_user_login'] ?? ''), url('account/index.php'));
+            unset($_SESSION['after_user_login']);
+            flash(t('account.welcome_back'), 'ok');
+            redirect($target);
         }
 
         if (empty($result['ok'])) {
@@ -101,7 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$showResend = !$merchantHost && $showResend;
+
 page_header($showResend ? t('account.verify_resend') : ($merchantHost ? t('authflow.merchant') : t('account.login_heading')));
 ?>
 <div class="auth-flow">
@@ -122,7 +88,7 @@ page_header($showResend ? t('account.verify_resend') : ($merchantHost ? t('authf
   <?php endif; ?>
   <?= error_list($errors) ?>
   <?php if (!users_table_ready()): ?><div class="msg error"><?= h(t('val.user_no_table')) ?></div><?php endif; ?>
-  <?php if ($resendFor !== null && !$merchantHost): ?>
+  <?php if ($resendFor !== null): ?>
     <div class="msg info">
       <p><?= t('account.pending_notice', h($resendFor)) ?></p>
       <form method="post" action="<?= h(url('account/login.php')) ?>">
@@ -145,15 +111,14 @@ page_header($showResend ? t('account.verify_resend') : ($merchantHost ? t('authf
     <input type="password" id="password" name="password" maxlength="200" autocomplete="current-password" required>
     <p><input type="submit" class="af-primary" value="<?= h(t('account.login_submit')) ?>"></p>
   </form>
-  <?php if (!$merchantHost):
+  <?php
       auth_flow_providers();
       auth_flow_links([
           [url('account/register.php'), t('account.no_account')],
           [url('account/login.php?resend=1'), t('account.verify_resend')],
           [url('manage.php'), t('authflow.request_code')],
-          [fd_merchant_url(), t('authflow.merchant')],
       ]);
-  endif; ?>
+  ?>
 <?php endif; ?>
 </div>
 <?php page_footer(); ?>

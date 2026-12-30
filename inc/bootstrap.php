@@ -200,8 +200,8 @@ require_once FD_INC . '/spamlist.php';
 require_once FD_INC . '/welcome-vouchers.php';
 
 /*
- * Merchant console host rules (dash.freedns.my): merchant-only accounts, no registration, and a merchant
- * signed in on the main site is sent to the merchant console. Runs after every include and before page code.
+ * Single-entry panel rules: merchants and ordinary accounts share freedns.my/account (role decides
+ * menu/pages); dash.freedns.my panel requests redirect there, its API routes keep working.
  */
 merchant_guard_request();
 

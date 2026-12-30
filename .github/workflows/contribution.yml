@@ -57,6 +57,7 @@ jobs:
           php tools/tests/portfolio.php
           php tools/tests/blog-archive.php
           php tools/tests/admin-render.php
+          php tools/tests/panel-capabilities.php
       - name: Create schema in this job's disposable database
         run: php -r '$db = new PDO("mysql:host=127.0.0.1;dbname=fd_test_pr", getenv("FD_TEST_DB_USER"), getenv("FD_TEST_DB_PASS")); $db->exec(file_get_contents("schema.sql"));'
       - name: Test the registration site on loopback

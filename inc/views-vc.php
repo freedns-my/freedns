@@ -411,10 +411,10 @@ function vcs_site_header(string $siteTitle): string
         ['href' => vcs_url('doc.php'), 'label' => t('public.docs'), 'match' => ['/doc.php']],
         ['href' => vcs_url('whois.php'), 'label' => t('nav.whois'), 'match' => ['/whois.php']],
     ];
-    if (function_exists('fd_merchant_url')) {
+    if ($merchantUser) {
         $items[] = [
-            'href' => fd_merchant_url($merchantUser ? 'account/index.php' : ''),
-            'label' => t($merchantUser ? 'public.merchant_console' : 'public.merchant'),
+            'href' => vcs_url('account/index.php'),
+            'label' => t('public.merchant_console'),
             'match' => [],
         ];
     }
@@ -429,9 +429,7 @@ function vcs_site_header(string $siteTitle): string
     }
 
     if ($user !== null) {
-        $accountHref = ($merchantUser && function_exists('fd_merchant_url'))
-            ? fd_merchant_url('account/index.php')
-            : vcs_url('account/index.php');
+        $accountHref = vcs_url('account/index.php');
         $account = '<a class="btn btn-outline btn-sm" href="' . h($accountHref) . '">'
             . h(t('public.console')) . '</a>';
     } else {
@@ -1139,9 +1137,7 @@ function vcs_footer(string $siteTitle): string
         ['href' => vcs_url('account/new-domain.php'),'zh' => '新域名',   'en' => 'Get a name'],
         ['href' => vcs_url('domains.php'),          'zh' => '已注册域名', 'en' => 'Browse names'],
     ];
-    if (function_exists('fd_merchant_url')) {
-        $product[] = ['href' => fd_merchant_url(), 'zh' => '商户登录', 'en' => 'Merchant sign-in'];
-    }
+    $product[] = ['href' => vcs_url('account/login.php?merchant=1'), 'zh' => '商户登录', 'en' => 'Merchant sign-in'];
     $registry = [
         ['href' => vcs_url('whois.php'),            'zh' => 'WHOIS',    'en' => 'WHOIS'],
         ['href' => vcs_url('doc.php'),              'zh' => '说明文件', 'en' => 'Docs'],
@@ -1218,7 +1214,7 @@ function vcs_footer(string $siteTitle): string
 function vcs_auth_open(string $title, string $subtitle = '', string $kicker = ''): string
 {
     $site = vcs_site_title();
-    $merchant = function_exists('fd_merchant_host') && fd_merchant_host();
+    $merchant = isset($_GET['merchant']) || isset($_GET['notmerchant']);
     $context = t($merchant ? 'authflow.merchant' : 'authflow.workspace');
     $out = '<div class="auth-split af-shell"><aside class="auth-visual">'
         . '<div class="auth-visual-top">' . vcs_logo($site) . '</div>'
@@ -1239,10 +1235,10 @@ function vcs_auth_open(string $title, string $subtitle = '', string $kicker = ''
 
 function vcs_auth_close(): string
 {
-    $merchant = function_exists('fd_merchant_host') && fd_merchant_host();
-    $out = '</div><footer class="af-foot"><a href="' . h($merchant ? fd_main_site_url() : vcs_url('index.php')) . '">'
-        . h(t('nav.home')) . '</a><a href="' . h($merchant ? fd_main_site_url('account/login.php') : vcs_url('doc.php')) . '">'
-        . h(t($merchant ? 'authflow.main_login' : 'nav.doc')) . '</a>';
+    $merchant = isset($_GET['merchant']) || isset($_GET['notmerchant']);
+    $out = '</div><footer class="af-foot"><a href="' . h(vcs_url('index.php')) . '">'
+        . h(t('nav.home')) . '</a><a href="' . h(vcs_url('doc.php')) . '">'
+        . h(t('nav.doc')) . '</a>';
     if (!$merchant && function_exists('chat_enabled') && chat_enabled()) {
         $out .= '<a href="' . h(vcs_url('chat.php')) . '">' . h(t('chat.heading')) . '</a>';
     }

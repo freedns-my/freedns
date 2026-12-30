@@ -2,10 +2,10 @@
 declare(strict_types=1);
 
 /**
- * freedns.my - merchant accounts and the merchant console (dash.freedns.my).
+ * freedns.my - merchant accounts in the unified panel (freedns.my/account; dash.freedns.my keeps the API).
  *
  * A merchant is an ordinary users row with is_merchant = 1. Operators create or promote these accounts
- * in the back office; there is no public merchant registration. Merchants get the merchant host only,
+ * in the back office; there is no public merchant registration. Merchants get the merchant workspace in the same console,
  * unlimited/permanent names and the API rate limit (global default + a per-account override).
  *
  * The API limiter is a fixed one-minute window per account. It is shared by /api.php and the open
@@ -246,76 +246,173 @@ function fd_api_rate_gate_open(array $user): void
 }
 
 /**
- * Host rules for the merchant console and the main site.
+ * Panel capability table: the single source for which role may open each /account/ page.
+ * 'both' = ordinary and merchant accounts, 'user' = consumer-only (merchants are sent to the
+ * overview), 'auth' = sign-in flow pages anyone may open. Menus and guards both read this table,
+ * so a page added here is gated and listed consistently. Pages not listed default to 'both'.
  *
- *   dash.freedns.my - only merchant accounts may open /account/* (apart from sign-in, password reset,
- *                     verification and sign-out); registration and the OAuth sign-up/sign-in callbacks
- *                     are closed because operators create merchant accounts in the back office.
- *   freedns.my      - a merchant account never lands in the consumer console; it is sent to dash.
- *                     Ordinary accounts keep the normal site unchanged.
+ * @return array<string,string>
+ */
+function fd_panel_capabilities(): array
+{
+    return [
+        // Sign-in flow.
+        'login' => 'auth', 'forgot' => 'auth', 'reset' => 'auth', 'logout' => 'auth',
+        'verify' => 'auth', 'register' => 'auth',
+        'github' => 'auth', 'nodeloc' => 'auth', 'nodeloc-callback' => 'auth',
+        'vcci' => 'auth', 'vcci-callback' => 'auth', 'cloudflare-callback' => 'auth',
+        'zerexa-callback' => 'auth',
+        // Consumer-only: STAR shop, market, mail forwarding, quota upgrades and friends stay
+        // out of the merchant workspace (merchants already have unlimited/permanent names).
+        'ads' => 'user', 'bonus' => 'user', 'close' => 'user', 'email' => 'user',
+        'forward' => 'user', 'forwarding' => 'user', 'market' => 'user', 'notify' => 'user',
+        'redeem' => 'user', 'server' => 'user', 'servers' => 'user', 'shared' => 'user',
+        'shop' => 'user', 'theme' => 'user', 'upgrade' => 'user',
+    ];
+}
+
+/** Role of an account in the unified panel: 'merchant', 'user' or 'guest'. */
+function fd_panel_role(?array $user): string
+{
+    if ($user === null) {
+        return 'guest';
+    }
+
+    return user_is_merchant($user) ? 'merchant' : 'user';
+}
+
+/** May this account open the given /account/ page (basename without .php)? */
+function fd_panel_page_allowed(string $page, ?array $user): bool
+{
+    $cap = fd_panel_capabilities()[$page] ?? 'both';
+    if ($cap === 'auth' || $cap === 'both') {
+        return true;
+    }
+
+    return fd_panel_role($user) !== 'merchant';
+}
+
+/**
+ * Console menu groups for a role, generated from the capability table: every item is checked
+ * against fd_panel_capabilities() so the menu can never link a page the guard would bounce.
+ *
+ * @return array<int,array{0:string,1:array<int,array>}>
+ */
+function fd_panel_menu_groups(bool $zh, bool $merchant): array
+{
+    $groups = $merchant ? [
+        [$zh ? '商户' : 'Merchant', [
+            ['index', $zh ? '商户概览' : 'Overview'],
+        ]],
+        [$zh ? '域名与解析' : 'Names & DNS', [
+            ['domains', $zh ? '我的域名' : 'Domains'],
+            ['nameservers', $zh ? '自有域名服务器' : 'Name servers'],
+            ['ddns', $zh ? '动态解析' : 'Dynamic DNS'],
+            ['transfers', $zh ? '域名转移' : 'Transfers'],
+        ]],
+        [$zh ? 'API 与开放平台' : 'API & open platform', [
+            ['api', $zh ? 'API 密钥' : 'API tokens'],
+            ['apps', $zh ? '开放平台' : 'Open platform'],
+            ['developer', $zh ? '开发者记录' : 'Developer records'],
+        ]],
+        [$zh ? '社区' : 'Community', [
+            ['prs.php', $zh ? 'PR 讨论' : 'PR discussions', false, 'prs', true],
+        ]],
+        [$zh ? '账号' : 'Account', [
+            ['profile', $zh ? '账号资料' : 'Details'],
+            ['password', $zh ? '密码' : 'Password'],
+            ['security', $zh ? '两步验证' : 'Two-factor'],
+            ['messages', $zh ? '站内消息' : 'Messages'],
+            ['connections', $zh ? '关联账户' : 'Linked accounts'],
+        ]],
+    ] : [
+        [$zh ? '域名与解析' : 'Names & DNS', [
+            ['index', $zh ? '概览' : 'Overview'],
+            ['nameservers', $zh ? '自有域名服务器' : 'Name servers'],
+            ['ddns', $zh ? '动态解析' : 'Dynamic DNS'],
+            ['shared', $zh ? '共享域名' : 'Shared names'],
+            ['transfers', $zh ? '域名转移' : 'Transfers'],
+        ]],
+        [$zh ? 'AI' : 'AI', [
+            ['https://nun.loc.cc', $zh ? 'AI 中转站（合作）' : 'AI Gateway (partner)', true, 'connections'],
+        ]],
+        [$zh ? '账号' : 'Account', [
+            ['profile', $zh ? '账号资料' : 'Details'],
+            ['password', $zh ? '密码' : 'Password'],
+            ['messages', $zh ? '站内消息' : 'Messages'],
+            ['security', $zh ? '两步验证' : 'Two-factor'],
+            ['connections', $zh ? '关联账户' : 'Linked accounts'],
+            ['api', $zh ? 'API 密钥' : 'API tokens'],
+            ['apps', $zh ? '开放平台' : 'Open platform'],
+            ['upgrade', $zh ? '永久配额' : 'Permanent quota'],
+            ['theme', $zh ? '界面' : 'Interface'],
+            ['close', $zh ? '数据与注销' : 'Data & closing'],
+        ]],
+        [$zh ? '更多' : 'More', [
+            ['prs.php', $zh ? 'PR 讨论' : 'PR discussions', false, 'prs', true],
+            ['shop', $zh ? 'STAR 商城' : 'STAR shop'],
+            ['redeem', $zh ? '兑换中心' : 'Redeem a code'],
+            ['servers', $zh ? '云服务器' : 'Servers'],
+            ['market', $zh ? '市场' : 'Market'],
+        ]],
+    ];
+
+    $caps = fd_panel_capabilities();
+    foreach ($groups as $gi => [$title, $items]) {
+        $groups[$gi][1] = array_values(array_filter($items, static function (array $item) use ($caps, $merchant): bool {
+            $page = (string)($item[0] ?? '');
+            if (!empty($item[2]) || !empty($item[4])) {
+                return true; // external / root links are not panel pages
+            }
+
+            return !$merchant || ($caps[$page] ?? 'both') !== 'user';
+        }));
+    }
+
+    return $groups;
+}
+
+/**
+ * Single-entry panel rules.
+ *
+ *   freedns.my/account - the one console for ordinary and merchant accounts alike. The role
+ *                        (is_merchant) decides the menu and which pages open, per the capability
+ *                        table above; there is no host-based isolation any more.
+ *   dash.freedns.my    - kept for the API (/api.php, /open/* and other non-panel routes keep
+ *                        working untouched, so existing integrations do not break). Panel and
+ *                        root requests redirect to the same path on the main site; merchants
+ *                        sign in there once (the old host-only dash session does not carry
+ *                        over, by design - see the migration note in the PR).
  */
 function merchant_guard_request(): void
 {
     $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '/index.php'));
     $base   = basename($script, '.php');
     $inAccount = str_contains($script, '/account/');
-    $authPages = ['login', 'forgot', 'reset', 'logout', 'verify'];
-    $closedPages = ['register', 'github', 'nodeloc', 'nodeloc-callback', 'vcci', 'vcci-callback',
-                    'cloudflare-callback', 'zerexa-callback'];
 
     if (fd_merchant_host()) {
-        if ($inAccount) {
-            if (in_array($base, $authPages, true)) {
-                return;
+        $path = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
+        $isRoot = $path === '/' || $path === '/index.php'
+            || preg_match('#^/(?:[a-z]{2}(?:-[a-z]{2,4})?/)?(?:index\.php)?$#', $path) === 1;
+        if ($inAccount || $isRoot) {
+            $target = $isRoot && !$inAccount
+                ? fd_main_site_url('account/index.php')
+                : fd_main_site_url(ltrim((string)($_SERVER['REQUEST_URI'] ?? '/account/index.php'), '/'));
+            // 307 keeps the method/body for a form posted to an old dash bookmark.
+            if (!headers_sent()) {
+                header('Location: ' . str_replace(["\r", "\n", "\0"], '', $target), true, 307);
             }
-            if (in_array($base, $closedPages, true)) {
-                redirect(fd_merchant_url('account/login.php?no_register=1'));
-            }
-            /* Consumer-only pages stay off the merchant console (and out of its menu). */
-            $merchantHidden = ['ads', 'bonus', 'close', 'email', 'forward', 'forwarding', 'market',
-                               'notify', 'redeem', 'server', 'servers', 'shared', 'shop', 'theme', 'upgrade'];
-            if (in_array($base, $merchantHidden, true)) {
-                redirect(fd_merchant_url('account/index.php'));
-            }
-            $user = function_exists('current_user') ? current_user() : null;
-            if ($user === null) {
-                if (function_exists('fd_start_session')) {
-                    fd_start_session();
-                }
-                $target = safe_relative_url((string)($_SERVER['REQUEST_URI'] ?? ''), '/account/index.php');
-                $_SESSION['after_user_login'] = $target;
-                redirect(fd_merchant_url('account/login.php'));
-            }
-            if (!user_is_merchant($user)) {
-                if (function_exists('user_logout')) {
-                    user_logout();
-                }
-                redirect(fd_merchant_url('account/login.php?notmerchant=1'));
-            }
-
-            return;
+            exit;
         }
 
-        // Only the merchant sign-in/dashboard lives at the root of this host. Other public pages
-        // (documentation, WHOIS, ...) keep working if somebody opens them directly.
-        $path = strtolower((string)parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH));
-        if ($path === '/index.php' || preg_match('#^/(?:[a-z]{2}(?:-[a-z]{2,4})?/)?$#', $path)
-            || preg_match('#^/(?:[a-z]{2}(?:-[a-z]{2,4})?/)?index\.php$#', $path)) {
-            $user = function_exists('current_user') ? current_user() : null;
-            if ($user !== null && user_is_merchant($user)) {
-                redirect(fd_merchant_url('account/index.php'));
-            }
-            redirect(fd_merchant_url('account/login.php'));
-        }
-
-        return;
+        return; // API and public routes on dash keep working.
     }
 
-    if (!$inAccount || in_array($base, $authPages, true) || in_array($base, $closedPages, true)) {
+    if (!$inAccount) {
         return;
     }
     $user = function_exists('current_user') ? current_user() : null;
-    if ($user !== null && user_is_merchant($user)) {
-        redirect(fd_merchant_url('account/index.php'));
+    if ($user !== null && !fd_panel_page_allowed($base, $user)) {
+        redirect(url('account/index.php'));
     }
 }
