@@ -1234,7 +1234,7 @@ function detected_base_url(): string
     return ($https ? 'https' : 'http') . '://' . $host . $dir;
 }
 
-/** Base URL of the merchant console (dash.freedns.my unless config.php overrides it). */
+/** Base URL of the legacy merchant host (dash.freedns.my): API only, panel redirects to main. */
 function fd_merchant_dash_base(): string
 {
     $cfg = config('site', []);
@@ -1272,7 +1272,7 @@ function fd_merchant_host(): bool
     return $host !== '' && strcasecmp($host, fd_merchant_host_name()) === 0;
 }
 
-/** Absolute URL on the merchant console. */
+/** Absolute URL on the legacy merchant host (API routes only). */
 function fd_merchant_url(string $path = ''): string
 {
     $path = ltrim($path, '/');
@@ -1295,11 +1295,7 @@ function fd_main_site_url(string $path = ''): string
 
 function app_base_url(): string
 {
-    // The merchant console is a separate host: every link and redirect it generates must stay there.
-    if (fd_merchant_host()) {
-        return fd_merchant_dash_base();
-    }
-
+    // Single entry: panel links always point at the main site, even for API requests on dash.
     $cfg  = config('site', []);
     $base = trim((string)($cfg['base_url'] ?? ''));
     if ($base === '') {

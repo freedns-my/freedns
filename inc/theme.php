@@ -96,9 +96,12 @@ function theme_active(): string
         return 'vc';
     }
 
-    /* The merchant console is a dedicated Modern UI host; a classic choice does not apply there. */
-    if (function_exists('fd_merchant_host') && fd_merchant_host()) {
-        return 'vc';
+    /* Merchant accounts keep the Modern UI workspace they had on dash; classic does not apply. */
+    if (function_exists('current_user') && function_exists('user_is_merchant')) {
+        $fdThemeUser = current_user();
+        if ($fdThemeUser !== null && user_is_merchant($fdThemeUser)) {
+            return 'vc';
+        }
     }
 
     /* The Preview console is a Modern UI shell; its pages always wear the vc skin. */

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * freedns.my - back office: merchant accounts for dash.freedns.my.
+ * freedns.my - back office: merchant accounts for the unified panel.
  *
  * Merchants cannot register themselves. An owner creates an account here (or promotes an existing one);
  * the account gets unlimited domains, permanent names and the merchant console login. The API limit is
@@ -183,11 +183,11 @@ page_header($zh ? '商户账号' : 'Merchant accounts');
 <h1><?= h($zh ? '商户账号' : 'Merchant accounts') ?></h1>
 <p class="hint">
   <?= h($zh
-      ? '商户账号只能从 dash.freedns.my 登录；不能自行注册。商户享有无限域名、永久有效、开放平台应用自动通过，按账号的 API 限额默认 5000 次/分钟。'
-      : 'Merchant accounts sign in at dash.freedns.my only and cannot register themselves. They get unlimited domains, permanent names, auto-approved open-platform applications, and 5000 API requests/minute by default.') ?>
+      ? '商户账号从 freedns.my/account 登录（与普通用户同一入口，登录后自动进入商户工作区）；不能自行注册。旧 dash.freedns.my 面板地址会自动跳转，API 地址不变。商户享有无限域名、永久有效、开放平台应用自动通过，按账号的 API 限额默认 5000 次/分钟。'
+      : 'Merchant accounts sign in at freedns.my/account (same entry as everyone; the merchant workspace opens after sign-in) and cannot register themselves. Old dash.freedns.my panel links redirect there; API URLs are unchanged. They get unlimited domains, permanent names, auto-approved open-platform applications, and 5000 API requests/minute by default.') ?>
 </p>
 <p class="small">
-  <?= h($zh ? '商户入口：' : 'Merchant console: ') ?><a href="<?= h(fd_merchant_url()) ?>" target="_blank" rel="noopener"><?= h(fd_merchant_url()) ?></a>
+  <?= h($zh ? '商户入口：' : 'Merchant console: ') ?><a href="<?= h(fd_main_site_url('account/login.php?merchant=1')) ?>" target="_blank" rel="noopener"><?= h(fd_main_site_url('account/login.php?merchant=1')) ?></a>
   &middot; <?= h($zh ? '全局 API 限额：' : 'Global API limit: ') ?><strong><?= (int)$globalLimit ?></strong>/min
   (<a href="settings.php"><?= h($zh ? '在设置中修改' : 'change in Settings') ?></a>)
 </p>
@@ -204,7 +204,7 @@ page_header($zh ? '商户账号' : 'Merchant accounts');
 <?php if ($created !== null): ?>
 <div class="msg ok">
   <strong><?= h($zh ? '商户账号已创建（密码只显示这一次，请现在复制）：' : 'Merchant account created (the password is shown once - copy it now):') ?></strong><br>
-  <?= h($zh ? '商户入口：' : 'Merchant console: ') ?><code><?= h(fd_merchant_url()) ?></code><br>
+  <?= h($zh ? '商户入口：' : 'Merchant console: ') ?><code><?= h(fd_main_site_url('account/login.php?merchant=1')) ?></code><br>
   <?= h($zh ? '用户名：' : 'User: ') ?><code><?= h((string)$created['username']) ?></code>
   &nbsp; <?= h($zh ? '邮箱：' : 'E-mail: ') ?><code><?= h((string)$created['email']) ?></code>
   &nbsp; <?= h($zh ? '初始密码：' : 'Password: ') ?><code><?= h((string)$created['password']) ?></code>
@@ -266,8 +266,8 @@ page_header($zh ? '商户账号' : 'Merchant accounts');
   <p><input type="submit" class="btn btn-primary" value="<?= h($zh ? '创建商户账号' : 'Create merchant account') ?>"></p>
 </form>
 <p class="hint"><?= h($zh
-    ? '创建后账号立即为 active 状态，邮箱视为已验证；商户只能从 dash.freedns.my 登录，请线下把入口、账号和初始密码交给商户。'
-    : 'The account is active and treated as confirmed immediately. It can sign in only at dash.freedns.my; pass the address, account and initial password to the merchant yourself.') ?></p>
+    ? '创建后账号立即为 active 状态，邮箱视为已验证；商户从 freedns.my/account 登录，请线下把入口、账号和初始密码交给商户。'
+    : 'The account is active and treated as confirmed immediately. It signs in at freedns.my/account; pass the address, account and initial password to the merchant yourself.') ?></p>
 <?php endif; ?>
 
 <h2><?= h($zh ? '把已有账号升级为商户' : 'Promote an existing account') ?></h2>
