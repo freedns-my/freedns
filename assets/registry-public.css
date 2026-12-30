@@ -14,13 +14,23 @@ body.theme-vc .site-header .site-lang-menu a,
 body.theme-vc .site-header .site-theme-menu a { padding: 6px 9px; }
 body.theme-vc .site-main { scroll-margin-top: 4.5rem; }
 body.theme-vc .registry-hero {
-    position: relative; isolation: isolate; background: var(--surface-2); border-block-end: 1px solid var(--line);
+    position: relative; isolation: isolate; overflow: hidden;
+    /* Restore the old hero gradient (--hero-from/--hero-to, theme-aware) that the
+       flat surface colour replaced. */
+    background: linear-gradient(180deg, var(--hero-from) 0%, var(--hero-to) 100%);
+    border-block-end: 1px solid var(--line);
 }
 body.theme-vc .registry-hero::before {
-    content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none;
-    background-image: radial-gradient(var(--line) 1px, transparent 1px);
-    background-size: 20px 20px;
-    mask-image: linear-gradient(135deg, transparent 22%, black);
+    content: ""; position: absolute; z-index: -1; inset: -25%; pointer-events: none;
+    /* Same aurora glow as the auth panel, softened for the light public page,
+       over the dot grid. */
+    background-image:
+        radial-gradient(42% 58% at 12% 0%, rgba(224,0,77,.16), transparent 62%),
+        radial-gradient(46% 62% at 88% 18%, rgba(37,99,235,.20), transparent 62%),
+        radial-gradient(52% 66% at 52% 42%, rgba(98,42,168,.13), transparent 70%),
+        radial-gradient(var(--line) 1px, transparent 1px);
+    background-size: auto, auto, auto, 20px 20px;
+filter: none;
 }
 body.theme-vc .registry-hero .registry-hero-grid {
     display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(0, .96fr);

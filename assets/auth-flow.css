@@ -24,9 +24,15 @@ body.theme-vc .af-shell { grid-template-columns: minmax(19rem, .9fr) minmax(0, 1
 body.theme-vc .af-shell .auth-panel-inner { max-width: 30rem; }
 body.theme-vc .af-shell .auth-panel { padding: clamp(1.5rem,5vw,4.5rem); min-width: 0; }
 body.theme-vc .af-shell .auth-card h1 { font-size: clamp(1.65rem, 3vw, 2.4rem); line-height: 1.15; letter-spacing: -.035em; text-wrap: balance; overflow-wrap: anywhere; hyphens: auto; }
-body.theme-vc .af-shell .auth-visual { padding: clamp(1.75rem,4.2vw,4.25rem); background: #132238; }
-body.theme-vc .af-shell .auth-visual::before { inset: 0; background: linear-gradient(90deg,rgba(194,214,246,.055) 1px,transparent 1px),linear-gradient(0deg,rgba(194,214,246,.055) 1px,transparent 1px); background-size: 3rem 3rem; animation: none; }
-body.theme-vc .af-shell .auth-visual::after { display: none; }
+body.theme-vc .af-shell .auth-visual { padding: clamp(1.75rem,4.2vw,4.25rem); background: #0b1220; }
+/* Restore the pre-modern-registry aurora backdrop (pink/blue/purple glow + diagonal
+   sheen from theme-vc-site.css) instead of the flat grid that replaced it. */
+body.theme-vc .af-shell .auth-visual::before { inset: -25%; background:
+  radial-gradient(58% 52% at 16% 10%, rgba(224,0,77,.42), transparent 62%),
+  radial-gradient(55% 58% at 88% 82%, rgba(37,99,235,.42), transparent 62%),
+  radial-gradient(70% 70% at 50% 46%, rgba(98,42,168,.34), transparent 70%);
+  filter: blur(14px); animation: none; }
+body.theme-vc .af-shell .auth-visual::after { display: block; }
 body.theme-vc .af-shell .auth-slogan { max-width: 15ch; font-size: clamp(2.2rem,4.5vw,4.75rem); line-height: 1.08; letter-spacing: -.045em; text-wrap: balance; }
 body.theme-vc .af-shell .auth-slogan-sub { max-width: 37ch; color: #ccd7e8; }
 body.theme-vc .af-shell .auth-visual-foot { color: #bfccdd; }

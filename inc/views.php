@@ -1187,19 +1187,29 @@ function vc_admin_nav(): string
     $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
     $out = '<nav class="adw-directory-grid" aria-label="' . h($zh ? '所有管理栏目' : 'All administration sections') . '">';
     foreach (nav_admin_groups() as $group => $links) {
-        $out .= '<div class="adw-nav-group"><p>' . h($zh ? admin_group_zh($group) : $group) . '</p><ul>';
+        $groupCurrent = false;
+        foreach (array_keys($links) as $groupKey) {
+            $groupPath = str_starts_with((string)$groupKey, '/') ? ltrim((string)$groupKey, '/') : 'admin/' . $groupKey;
+            if (str_ends_with($script, '/' . $groupPath)
+                && (!str_contains($script, '/blog/admin/') || str_starts_with($groupPath, 'blog/'))) {
+                $groupCurrent = true;
+                break;
+            }
+        }
+        $out .= '<details class="adw-nav-group"' . ($groupCurrent ? ' open' : '') . '><summary>'
+            . h($zh ? admin_group_zh($group) : $group) . '</summary><ul>';
         foreach ($links as $key => $label) {
             $path = str_starts_with($key, '/') ? ltrim($key, '/') : 'admin/' . $key;
             $current = str_ends_with($script, '/' . $path) && (!str_contains($script, '/blog/admin/') || str_starts_with($path, 'blog/'));
             $out .= '<li><a href="' . h(app_base_url() . '/' . $path) . '"' . ($current ? ' aria-current="page"' : '') . '>'
                 . h((string)($zhNames[$key] ?? $label)) . '</a></li>';
         }
-        $out .= '</ul></div>';
+        $out .= '</ul></details>';
     }
     return $out . '</nav>';
 }
 
-/** A compact, progressively enhanced shell. Every admin link and control works without JavaScript. */
+/** Left-menu operator shell: grouped sidebar navigation, thin top bar, workspace content. */
 function vc_admin_open(string $siteTitle, string $title): string
 {
     $zh = is_zh();
@@ -1217,34 +1227,33 @@ function vc_admin_open(string $siteTitle, string $title): string
     }
 
     $owner = (int)$admin['is_owner'] === 1;
-    $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
-    $quick = array_intersect_key(nav_admin(), array_flip(['index.php', 'domains.php', 'users.php', 'logs.php']));
-    $zhNames = $zh ? admin_nav_zh() : [];
-    $out = '<div class="adw-shell"><a class="adw-skip" href="#adw-content">' . h($zh ? '跳至正文' : 'Skip to content') . '</a>'
-        . '<header class="adw-header"><div class="adw-mast"><div class="adw-width adw-mast-inner">'
-        . '<div class="adw-brand">' . $logo . '<span>' . h($zh ? '注册局后台' : 'Registry operations') . '</span></div>'
+    $out = '<div class="vc-app vc-admin-app adw-shell adw-side-shell"><a class="adw-skip" href="#adw-content">'
+        . h($zh ? '跳至正文' : 'Skip to content') . '</a>'
+        . '<input type="checkbox" id="vc-nav-state" class="vc-nav-state" aria-hidden="true">'
+        . '<aside class="vc-side adw-side">' . $logo
+        . '<p class="adw-side-role">' . h($zh ? '注册局后台' : 'Registry operations') . '</p>'
+        . '<div class="adw-search-nav" hidden><label for="adw-find">'
+        . h($zh ? '查找管理栏目' : 'Find a section') . '</label><input type="search" id="adw-find" autocomplete="off"'
+        . ' aria-controls="adw-nav-results"></div>'
+        . '<div class="vc-rail" id="adw-nav-results">' . vc_admin_nav() . '</div>'
+        . '<p class="adw-nav-empty" role="status" hidden>' . h($zh ? '没有匹配的栏目。' : 'No matching sections.') . '</p>'
+        . '<a class="vc-signout" href="' . h(app_base_url() . '/admin/logout.php?t=' . rawurlencode(logout_token())) . '">'
+        . h($zh ? '退出后台' : 'Sign out') . '</a></aside>'
+        . '<label for="vc-nav-state" class="vc-nav-overlay" aria-hidden="true"></label>'
+        . '<div class="vc-main"><div class="vc-topbar">'
+        . '<label for="vc-nav-state" class="vc-menu-btn" aria-label="' . h($zh ? '打开菜单' : 'Open menu') . '">&#9776;</label>'
+        . '<span class="vc-topbar-title">' . h($title) . '</span>'
+        . '<span class="vc-topbar-right"><span class="vc-admin-badge">' . h($zh ? '后台' : 'Admin') . '</span>'
         . '<details class="adw-account"><summary><span class="adw-account-icon" aria-hidden="true">'
-        . vc_rail_icon('profile') . '</span><span>' . h($zh ? '操作员菜单' : 'Operator menu') . '</span></summary>'
+        . vc_rail_icon('profile') . '</span><span>' . h((string)$admin['username']) . '</span></summary>'
         . '<div class="adw-account-panel"><p><strong>' . admin_literal((string)$admin['username']) . '</strong><br>'
         . h($owner ? ($zh ? '所有者' : 'Owner') : ($zh ? '审核员' : 'Reviewer')) . '</p>'
         . admin_lang_switcher() . '<a href="' . h(url('account/index.php')) . '">' . h($zh ? '用户控制台' : 'User console') . '</a>'
         . '<a href="' . h(url('index.php')) . '">' . h($zh ? '站点首页' : 'Public site') . '</a>'
         . '<a href="' . h(app_base_url() . '/admin/logout.php?t=' . rawurlencode(logout_token())) . '">' . h($zh ? '退出后台' : 'Sign out') . '</a>'
-        . '</div></details></div></div><div class="adw-width adw-navband">'
-        . '<nav class="adw-shortcuts" aria-label="' . h($zh ? '常用页面' : 'Quick navigation') . '">';
-    foreach ($quick as $key => $label) {
-        $current = !str_contains($script, '/blog/admin/') && str_ends_with($script, '/admin/' . $key);
-        $out .= '<a href="' . h(app_base_url() . '/admin/' . $key) . '"' . ($current ? ' aria-current="page"' : '') . '>'
-            . h((string)($zhNames[$key] ?? $label)) . '</a>';
-    }
-    $out .= '</nav><details class="adw-directory"><summary>' . h($zh ? '所有栏目' : 'All sections') . '</summary>'
-        . '<div class="adw-section-panel"><div class="adw-search-nav" hidden><label for="adw-find">'
-        . h($zh ? '查找管理栏目' : 'Find a section') . '</label><input type="search" id="adw-find" autocomplete="off"'
-        . ' aria-controls="adw-nav-results"></div><div id="adw-nav-results">' . vc_admin_nav() . '</div>'
-        . '<p class="adw-nav-empty" role="status" hidden>' . h($zh ? '没有匹配的栏目。' : 'No matching sections.') . '</p>'
-        . '</div></details></div></header>'
+        . '</div></details></span></div>'
         . '<script defer src="' . h(app_base_url() . '/assets/admin-workspace.js?v=' . (int)filemtime(FD_ROOT . '/assets/admin-workspace.js')) . '"></script>'
-        . '<main id="adw-content" class="adw-width adw-main" tabindex="-1"><div class="vc-admin-body adw-content">'
+        . '<main id="adw-content" class="adw-main" tabindex="-1"><div class="vc-body vc-admin-body adw-content">'
         . '<div class="adw-pagehead"><p>' . h($zh ? '管理工作台' : 'Operator workspace') . '</p>'
         . '<h1>' . h($title) . '</h1></div>';
 
@@ -1253,7 +1262,7 @@ function vc_admin_open(string $siteTitle, string $title): string
 
 function vc_admin_close(): string
 {
-    return "</div></main></div>\n";
+    return "</div></main></div></div>\n";
 }
 
 function page_header(string $title): void
