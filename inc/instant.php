@@ -691,6 +691,139 @@ function instant_publish(int $domainId, ?string $expectedRequestCode = null): ar
     }
 }
 
+/* ------------------------------------------------------------------ *
+ * Opt-in periodic retry for pending registrations                     *
+ * ------------------------------------------------------------------ */
+
+function pending_retry_enabled(): bool
+{
+    return setting_bool('pending_retry_enabled', false);
+}
+
+function pending_retry_min_age_minutes(): int
+{
+    return max(1, min(1440, (int)setting('pending_retry_min_age_minutes', '10')));
+}
+
+function pending_retry_max_attempts(): int
+{
+    return max(1, min(100, (int)setting('pending_retry_max_attempts', '5')));
+}
+
+function pending_retry_batch_size(): int
+{
+    return max(1, min(50, (int)setting('pending_retry_batch_size', '5')));
+}
+
+/** How many automatic retry attempts this domain has already had (manual passes do not count). */
+function pending_retry_attempts(int $domainId): int
+{
+    try {
+        return (int)db_value(
+            "SELECT COUNT(*) FROM audit_log
+              WHERE target_type = 'domain' AND target_id = ? AND action = 'pending_retry_attempt'",
+            [$domainId],
+            0
+        );
+    } catch (Throwable $e) {
+        return 0;
+    }
+}
+
+function pending_retry_pending_count(): int
+{
+    try {
+        return (int)db_value(
+            "SELECT COUNT(*) FROM domains WHERE status = 'pending' AND admin_note LIKE 'publish pending:%'",
+            [],
+            0
+        );
+    } catch (Throwable $e) {
+        return 0;
+    }
+}
+
+/**
+ * Retry registrations whose immediate publish failed temporarily (admin_note starts with
+ * "publish pending:"). It never touches ordinary pending applications or rows marked
+ * "[instant:unconfirmed]" (those need operator reconciliation first).
+ *
+ * The switch is OFF by default. $force is for the manual "Retry pending now" button: it bypasses
+ * the switch, cooldown and attempt cap for that pass. Automatic passes obey all three.
+ *
+ * @return array{enabled:bool,attempted:int,published:int,still_pending:int,skipped:int,messages:string[]}
+ */
+function pending_retry_run(int $limit = 0, bool $force = false): array
+{
+    $out = [
+        'enabled'       => pending_retry_enabled(),
+        'attempted'     => 0,
+        'published'     => 0,
+        'still_pending' => 0,
+        'skipped'       => 0,
+        'messages'      => [],
+    ];
+    if (!$out['enabled'] && !$force) {
+        return $out;
+    }
+    if (!function_exists('instant_publish')) {
+        return $out;
+    }
+
+    $limit = $limit > 0 ? min(50, $limit) : pending_retry_batch_size();
+    $minAge = pending_retry_min_age_minutes();
+    $maxAttempts = pending_retry_max_attempts();
+    $cutoff = time() - $minAge * 60;
+    $rows = db_all(
+        "SELECT id, request_code, name, admin_note, updated_at
+           FROM domains
+          WHERE status = 'pending' AND admin_note LIKE 'publish pending:%'
+          ORDER BY updated_at ASC, id ASC
+          LIMIT 200"
+    );
+
+    foreach ($rows as $row) {
+        if ($out['attempted'] >= $limit) {
+            break;
+        }
+        $id = (int)$row['id'];
+        $attempts = pending_retry_attempts($id);
+        if (!$force && $attempts >= $maxAttempts) {
+            $out['skipped']++;
+            continue;
+        }
+        $updated = strtotime((string)$row['updated_at']);
+        if (!$force && $updated !== false && $updated > $cutoff) {
+            continue;
+        }
+
+        $out['attempted']++;
+        log_action(
+            'pending_retry_attempt',
+            'domain',
+            $id,
+            'automatic attempt ' . ($attempts + 1) . '/' . $maxAttempts . ': ' . (string)$row['name']
+        );
+        try {
+            $result = instant_publish($id, (string)$row['request_code']);
+        } catch (Throwable $e) {
+            $result = ['ok' => false, 'kind' => 'temporary', 'error' => limit_chars($e->getMessage(), 200)];
+        }
+        if (!empty($result['ok'])) {
+            $out['published']++;
+            log_action('pending_retry_result', 'domain', $id, 'published: ' . (string)$row['name']);
+        } else {
+            $out['still_pending']++;
+            $kind = (string)($result['kind'] ?? '');
+            $error = limit_chars((string)($result['error'] ?? ''), 180);
+            log_action('pending_retry_result', 'domain', $id, 'still pending (' . $kind . '): ' . $error);
+            $out['messages'][] = (string)$row['name'] . ': ' . $error;
+        }
+    }
+
+    return $out;
+}
+
 /**
  * A short quota line for the page: "2 of 10 names used for this address", or '' when quotas are off.
  */

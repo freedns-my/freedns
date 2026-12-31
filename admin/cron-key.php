@@ -36,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $key   = trim((string)setting('cf_cron_key', ''));
 $base  = rtrim(app_base_url(), '/');
 $tasks = [
-    ['DNS reconcile (records are pushed to the providers)', $base . '/admin/dns-cron.php?key=' . $key],
+    ['DNS reconcile (records pushed; pending registrations retried when enabled)', $base . '/admin/dns-cron.php?key=' . $key],
     ['Watchdog (published records + cloud server expiry)', $base . '/alert-cron.php?key=' . $key . '&limit=25'],
     ['Renewal cycle (warnings, suspension, deletion)', $base . '/renewal-cron.php?key=' . $key . '&limit=200'],
 ];

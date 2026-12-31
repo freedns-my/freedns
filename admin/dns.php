@@ -302,6 +302,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
+    if ($action === 'pending_retry_toggle') {
+        $enable = !pending_retry_enabled();
+        set_setting('pending_retry_enabled', $enable ? '1' : '0');
+        log_action('settings_updated', 'settings', null,
+            'pending retry: automatic retry ' . ($enable ? 'enabled' : 'disabled'));
+        flash($enable
+            ? 'Automatic retry for pending registrations is now ON.'
+            : 'Automatic retry for pending registrations is now OFF.', 'ok');
+        redirect('dns.php');
+    }
+
+    if ($action === 'pending_retry_now') {
+        $pendingRetry = pending_retry_run(10, true);
+        $notices[] = 'Pending retry pass: ' . $pendingRetry['attempted'] . ' attempted, '
+            . $pendingRetry['published'] . ' published, ' . $pendingRetry['still_pending']
+            . ' still pending' . ($pendingRetry['skipped'] > 0 ? ', ' . $pendingRetry['skipped'] . ' skipped' : '') . '.';
+        foreach ($pendingRetry['messages'] as $message) {
+            $errors[] = $message;
+        }
+        log_action('pending_retry_manual', 'settings', null,
+            'manual retry pass: attempted ' . $pendingRetry['attempted']
+            . ', published ' . $pendingRetry['published']
+            . ', still pending ' . $pendingRetry['still_pending']);
+    }
+
     if ($action === 'sync_one' || $action === 'withdraw_one') {
         $domain = domain_by_id((int)($_POST['id'] ?? 0));
         if ($domain === null) {
@@ -474,6 +499,30 @@ registry never accepts a name it could not verify.
   <?= csrf_field() ?>
   <input type="hidden" name="action" value="reconcile">
   <input type="submit" value="Sync everything now">
+</form>
+<h2>Pending registrations</h2>
+<p class="hint">
+A registration whose first publish fails temporarily stays <strong>PENDING</strong> with the note
+<code>publish pending: …</code>. Automatic retry sends only those rows back through the normal publish
+path: after a <?= (int)pending_retry_min_age_minutes() ?>-minute cooldown, up to
+<?= (int)pending_retry_max_attempts() ?> automatic attempts, in batches of
+<?= (int)pending_retry_batch_size() ?>. Ordinary pending applications and rows marked
+<code>[instant:unconfirmed]</code> are never auto-retried. The switch is <strong>off by default</strong>;
+the existing <code>admin/dns-cron.php</code> job performs the passes when it is on.
+</p>
+<p>
+Automatic retry: <strong><?= pending_retry_enabled() ? 'ON' : 'OFF' ?></strong>
+&middot; rows with <code>publish pending:</code> note: <strong><?= (int)pending_retry_pending_count() ?></strong>
+</p>
+<form method="post" action="dns.php" class="inline">
+  <?= csrf_field() ?>
+  <input type="hidden" name="action" value="pending_retry_toggle">
+  <input type="submit" value="<?= pending_retry_enabled() ? 'Disable automatic retry' : 'Enable automatic retry' ?>">
+</form>
+<form method="post" action="dns.php" class="inline">
+  <?= csrf_field() ?>
+  <input type="hidden" name="action" value="pending_retry_now">
+  <input type="submit" value="Retry pending now">
 </form>
 <form method="post" action="dns.php" class="inline">
   <?= csrf_field() ?>
