@@ -792,11 +792,11 @@ return [
     'account.nothing_changed' => '変更はありません。',
     'account.save'            => '保存',
     'account.delete_heading'  => 'アカウントの削除',
-    'account.delete_warning'  => 'アカウントは削除されます。下の %d 件のドメインは残り、申請番号で引き続き管理'
-        . 'できます。この操作は取り消せません。',
-    'account.delete_confirm'  => 'アカウントの削除を確認します',
+'account.delete_warning'  => 'アカウントを削除すると、所有する %d 件のドメイン（pending を含む）とその DNS レコードも'
+. 'すべて削除され、プロバイダー側のリソースも可能な限り削除されます。この操作は取り消せません。',
+'account.delete_confirm'  => 'アカウントとすべてのドメインの削除を確認します',
     'account.delete_submit'   => 'アカウントを削除',
-    'account.deleted'         => 'アカウントを削除しました。ドメインは残っています。',
+'account.deleted'         => 'アカウントを削除しました。所有するドメインとレコードもすべて削除されました。',
     'account.signed_out'      => 'コンソールからログアウトしました。',
     'account.please_sign_in'  => '先にコンソールにログインしてください。',
     'account.export_heading'  => '私のデータを書き出す',
