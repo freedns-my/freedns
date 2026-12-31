@@ -25,6 +25,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -401,8 +402,14 @@ def has_starred(login: str):
 
 
 def last_verdict(number: int):
-    """(fingerprint, comment text) of the newest verdict, or ("", "") when there is none yet."""
-    for comment in api("GET", "/repos/%s/issues/%s/comments?per_page=100" % (REPO, number))[1] or []:
+    """(fingerprint, comment text) of the newest verdict, or ("", "") when there is none yet.
+
+    The comments endpoint returns oldest first by default, so ask for newest first explicitly:
+    taking the first match of the default order reads the OLDEST verdict, and a later verdict
+    (for example "approved, but the code could not be sent") would never be seen.
+    """
+    path = "/repos/%s/issues/%s/comments?per_page=100&sort=created&direction=desc" % (REPO, number)
+    for comment in api("GET", path)[1] or []:
         text = comment.get("body") or ""
         if "freedns-invite-bot" not in text:
             continue
@@ -413,15 +420,19 @@ def last_verdict(number: int):
 
 def last_checked_hash(number: int) -> str:
     """The fingerprint stored in the newest verdict comment, or "" when there is none yet."""
-    for comment in api("GET", "/repos/%s/issues/%s/comments?per_page=100" % (REPO, number))[1] or []:
-        text = comment.get("body") or ""
-        if "freedns-invite-bot" not in text:
-            continue
-        match = re.search(r"freedns-invite-bot sha=([0-9a-f]{6,40})", text)
-        if match:
-            return match.group(1)
-        return "old"   # a comment from before the hash existed
-    return ""
+    return last_verdict(number)[0]
+
+
+def retryable_verdict(text: str) -> bool:
+    """True when the newest verdict may be re-checked on a plain comment, text unchanged.
+
+    Two verdicts depend on something outside the form text: the missing star (starring is not
+    an issue event, so the requester comments to trigger a re-check) and a failed code delivery
+    (the registry call can fail transiently, e.g. an edge 403 that never reaches the site).
+    De-duplicating those by text hash would strand an approved request until somebody edits
+    the issue or a maintainer waves it through, so both stay retryable by commenting.
+    """
+    return "has not starred" in text or "the code could not be sent" in text
 
 
 def load_event_issue():
@@ -501,15 +512,15 @@ def process_issue(issue, force: bool = False) -> int:
     # start a loop with itself by editing its own labels.
     fingerprint = body_hash(body)
     previous, previous_text = last_verdict(number)
-    # Starring the repository is not an issue event, so a request that failed only because of the missing
-    # star has to be checked again even though the text did not change: the person was told to star it and
-    # comment, and commenting is what triggers this run.
-    star_changed = "has not starred" in previous_text
+    # Starring the repository is not an issue event, and a failed code delivery is not fixed by
+    # editing the form either, so both verdicts have to be checked again even though the text did
+    # not change: the person was told to comment, and commenting is what triggers this run.
+    retryable = retryable_verdict(previous_text)
     print("text hash: %s (last verdict: %s)%s%s" % (
         fingerprint, previous or "none", "  forced" if force else "",
-        "  re-check: star" if star_changed else ""))
+        "  re-check: retryable verdict" if retryable else ""))
 
-    if not force and not bypass and previous == fingerprint and not star_changed:
+    if not force and not bypass and previous == fingerprint and not retryable:
         if LABEL_OK.lower() in labels:
             print("already approved for this text; nothing to do")
         else:
@@ -631,7 +642,9 @@ def process_issue(issue, force: bool = False) -> int:
             label, title = LABEL_HUMAN, "Approved - code not sent"
             text = (BOT_MARKER_PREFIX + fingerprint + " -->\n" + "### Checks passed, the code could not be sent\n\n"
                     + "`" + str(result.get("error") or "unknown error") + "`\n\n"
-                      "A human will sort this out and mail the code by hand.\n")
+                      "This is usually transient: add a short comment here (for example: retry) and the "
+                      "bot will try sending the code again. If it keeps failing, a human will mail the "
+                      "code by hand.\n")
             print("registry call failed:", result)
 
     # labels (create them when the repository has none yet)
@@ -655,20 +668,31 @@ def call_registry(issue, author, email, purpose):
         "purpose": purpose[:500],
     }).encode()
     signature = "sha256=" + hmac.new(BOT_SECRET.encode(), payload, hashlib.sha256).hexdigest()
-    req = urllib.request.Request(BOT_ENDPOINT, data=payload, method="POST")
-    req.add_header("Content-Type", "application/json")
-    req.add_header("X-Hub-Signature-256", signature)
-    req.add_header("User-Agent", "freedns-invite-bot")
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            return json.loads(resp.read().decode("utf-8", "replace") or "{}")
-    except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", "replace")
-        print("registry HTTP", exc.code, detail[:300])
-        return {"ok": False, "error": "registry answered HTTP %s" % exc.code}
-    except Exception as exc:  # noqa: BLE001
-        print("registry call failed: %r" % exc)
-        return {"ok": False, "error": "registry unreachable"}
+    # The endpoint de-duplicates by issue and by address, so retrying can never mint a second
+    # code. Retry transient answers (an edge 403/429 that never reaches the site, a 5xx, a
+    # dropped connection) a few times before giving up and asking for a comment-triggered retry
+    # on a fresh runner.
+    last_error = "registry unreachable"
+    for attempt in range(3):
+        if attempt:
+            time.sleep(2 * attempt)
+        req = urllib.request.Request(BOT_ENDPOINT, data=payload, method="POST")
+        req.add_header("Content-Type", "application/json")
+        req.add_header("X-Hub-Signature-256", signature)
+        req.add_header("User-Agent", "freedns-invite-bot")
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                return json.loads(resp.read().decode("utf-8", "replace") or "{}")
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", "replace")
+            print("registry HTTP", exc.code, detail[:300])
+            last_error = "registry answered HTTP %s" % exc.code
+            if exc.code not in (403, 429) and exc.code < 500:
+                break
+        except Exception as exc:  # noqa: BLE001
+            print("registry call failed: %r" % exc)
+            last_error = "registry unreachable"
+    return {"ok": False, "error": last_error}
 
 
 def main() -> int:
