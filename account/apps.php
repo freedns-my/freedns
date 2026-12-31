@@ -144,8 +144,8 @@ page_header($zh ? '开放平台' : 'Open platform');
   <div>
     <h1><?= h($zh ? '开放平台' : 'Open platform') ?></h1>
     <p class="sub"><?= h($zh
-      ? '让别的网站用「freedns.my 账号登录」，并读取你允许的域名、解析记录或邮箱。你的密码永远不会交给对方，授权也可以随时断开。'
-      : 'Sign in to other sites with your freedns.my account, and let them read only the names, records or mailboxes you allow. Your password is never shared and access can be revoked here.') ?></p>
+      ? '让别的网站用「freedns.my 账号登录」，并读取你允许的域名与解析记录。你的密码永远不会交给对方，授权也可以随时断开。'
+      : 'Sign in to other sites with your freedns.my account, and let them read only the names and records you allow. Your password is never shared and access can be revoked here.') ?></p>
   </div>
   <div class="actions">
     <a class="btn btn-primary" href="<?= h(url('developers.php')) ?>"><?= h($zh ? '开发者文档' : 'Developer docs') ?></a>
@@ -310,7 +310,7 @@ page_header($zh ? '开放平台' : 'Open platform');
       ? '文档包含 OAuth 授权码 + PKCE 流程、令牌换取、各接口参数和错误码。'
       : 'The documentation covers the OAuth authorisation-code + PKCE flow, token exchange, every endpoint parameter and the error codes.' ?></p>
     <div class="fd-endpoint-list">
-      <?php foreach (['/oauth/authorize.php','/oauth/token.php','/oauth/userinfo.php','/open/v1/domains.php','/open/v1/records.php','/open/v1/mailboxes.php','/open/v1/applications.php'] as $ep): ?>
+      <?php foreach (['/oauth/authorize.php','/oauth/token.php','/oauth/userinfo.php','/open/v1/domains.php','/open/v1/records.php','/open/v1/applications.php'] as $ep): ?>
         <code class="fd-endpoint"><?= h($ep) ?></code>
       <?php endforeach; ?>
     </div>

@@ -55,7 +55,6 @@ jobs:
           php tools/tests/i18n.php
           php tools/tests/public-registry.php
           php tools/tests/portfolio.php
-          php tools/tests/blog-archive.php
           php tools/tests/admin-render.php
           php tools/tests/panel-capabilities.php
       - name: Create schema in this job's disposable database

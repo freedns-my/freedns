@@ -313,7 +313,7 @@ their own from <code>/account/apps.php</code>.</p>
 <ul class="small">
   <li><code>/oauth/authorize.php</code> - the consent screen the user sees.</li>
   <li><code>/oauth/token.php</code> - code for tokens, and refresh.</li>
-  <li><code>/oauth/userinfo.php</code> and <code>/open/v1/domains|records|mailboxes|applications</code> - the data,
+  <li><code>/oauth/userinfo.php</code> and <code>/open/v1/domains|records|applications</code> - the data,
       each behind its own scope.</li>
   <li><code>/account/apps.php</code> - where a holder submits an application and sees who is connected, with a
       "disconnect" button.</li>

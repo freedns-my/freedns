@@ -17,12 +17,11 @@ function is_admin_area(): bool
 
 function nav_public(): array
 {
-    /* The front page menu, deliberately five entries: the registry asked for exactly this shape.
+    /* The front page menu, deliberately four entries: the registry asked for exactly this shape.
      * Everything else lives one click deeper - the console groups the per-holder pages, and the
      * domain page carries the request/WHOIS links in its own sub-bar. */
     return [
         url('index.php')        => t('nav.home'),
-        url('blog/')            => (function_exists('lang') && is_zh() ? '博客' : 'Blog'),
         url('domains.php')      => (function_exists('lang') && is_zh() ? '域名' : 'Domains'),
         url('abuse.php')        => (function_exists('lang') && is_zh() ? '举报' : 'Report'),
         url('account/index.php') => (function_exists('lang') && is_zh() ? '控制台' : 'Console'),
@@ -83,16 +82,11 @@ function nav_admin(): array
 
         'mail.php'             => 'Mail',
         'mail-accounts.php'    => 'Sending mailboxes',
-        'email.php'            => 'Mailboxes',
-        'vault.php'            => 'Mail vault',
-        'legacy-mail.php'      => 'Legacy mail migration',
-        'forward-requests.php' => 'Mail forwarding',
 
         'servers.php'          => 'Cloud servers',
         'holds.php'            => 'Holding page',
 
         'finance.php'          => 'About us and the money',
-        'ads.php'              => 'Advertising',
         'shop.php'             => 'STAR shop',
         'redeem-codes.php'     => 'Redeem codes',
         'messages.php'         => 'Site messages',
@@ -114,10 +108,6 @@ function nav_admin(): array
         'faq.php'              => 'FAQ',
         'faq-i18n.php'         => 'FAQ translations',
 
-        '/blog/admin/index.php'    => 'Blog posts',
-        '/blog/admin/comments.php' => 'Blog comments',
-        '/blog/admin/authors.php'  => 'Blog authors',
-        '/blog/admin/message.php'  => 'Blog messages',
         'pr-comments.php'          => 'PR comments',
     ];
 }
@@ -137,14 +127,12 @@ function nav_admin_groups(): array
         'Domains'  => ['domains.php', 'safety.php', 'request-alerts.php', 'email-names.php', 'names-import.php', 'batch-requests.php', 'dnshe-bind.php', 'stats.php', 'home-stats.php', 'demo-data.php', 'zones.php', 'reserved.php', 'nameservers.php', 'dns.php',
                        'bulk.php', 'verify.php', 'limits.php'],
         'People'   => ['users.php', 'merchants.php', 'verify-users.php', 'emails.php', 'invites.php', 'invite-send.php', 'blocklist.php', 'abuse-scan.php', 'admins.php', 'tickets.php', 'abuse.php', 'chat.php'],
-        'Mail'     => ['mail.php', 'mail-accounts.php', 'email.php', 'vault.php', 'legacy-mail.php', 'forward-requests.php'],
+        'Mail'     => ['mail.php', 'mail-accounts.php'],
         'Servers'  => ['servers.php', 'holds.php'],
-        'Money'    => ['finance.php', 'ads.php', 'shop.php', 'redeem-codes.php', 'market.php', 'partners.php', 'reviews.php'],
+        'Money'    => ['finance.php', 'shop.php', 'redeem-codes.php', 'market.php', 'partners.php', 'reviews.php'],
         'Platform' => ['openplatform.php', 'messages.php', 'settings.php', 'logs.php', 'export.php', 'ui-browser.php'],
         'Extras'   => ['dns-providers.php', 'vcci.php', 'cloudflare-login.php',
                        'zerexa.php', 'zerexa-login.php', 'developers.php', 'faq.php', 'faq-i18n.php'],
-        'Blog'     => ['/blog/admin/index.php', '/blog/admin/comments.php',
-                       '/blog/admin/authors.php', '/blog/admin/message.php'],
         'Community' => ['pr-comments.php'],
     ];
 
@@ -1132,8 +1120,7 @@ function vc_admin_nav(): string
         $groupCurrent = false;
         foreach (array_keys($links) as $groupKey) {
             $groupPath = str_starts_with((string)$groupKey, '/') ? ltrim((string)$groupKey, '/') : 'admin/' . $groupKey;
-            if (str_ends_with($script, '/' . $groupPath)
-                && (!str_contains($script, '/blog/admin/') || str_starts_with($groupPath, 'blog/'))) {
+            if (str_ends_with($script, '/' . $groupPath)) {
                 $groupCurrent = true;
                 break;
             }
@@ -1142,7 +1129,7 @@ function vc_admin_nav(): string
             . h($zh ? admin_group_zh($group) : $group) . '</summary><ul>';
         foreach ($links as $key => $label) {
             $path = str_starts_with($key, '/') ? ltrim($key, '/') : 'admin/' . $key;
-            $current = str_ends_with($script, '/' . $path) && (!str_contains($script, '/blog/admin/') || str_starts_with($path, 'blog/'));
+            $current = str_ends_with($script, '/' . $path);
             $out .= '<li><a href="' . h(app_base_url() . '/' . $path) . '"' . ($current ? ' aria-current="page"' : '') . '>'
                 . h((string)($zhNames[$key] ?? $label)) . '</a></li>';
         }
@@ -1269,9 +1256,8 @@ function page_header(string $title): void
         $fdDesc = trim((string)setting_lang('meta_description'));
         if ($fdDesc === '') {
             $fdDesc = function_exists('lang') && is_zh()
-                ? 'freedns.my 免费二级域名注册局：免费申请域名、免费 DNS 解析，并提供自建邮件服务，注册即可使用。'
-                : 'freedns.my is a free second level domain registry: free names, free DNS hosting and a mail '
-                  . 'service of its own, ready as soon as you register.';
+                ? 'freedns.my 免费二级域名注册局：免费申请域名、免费 DNS 解析，注册即可使用。'
+                : 'freedns.my is a free second level domain registry: free names and free DNS hosting, ready as soon as you register.';
         }
         $fdTitle = trim((string)$title);
         if ($fdTitle !== '') {
@@ -1377,15 +1363,6 @@ function page_header(string $title): void
     } else {
         echo "<div class=\"wrap\">\n";
 
-        // Preserve the live site's inline-ad buffer for the classic interface.
-        $GLOBALS['FD_BODY_BUFFER'] = true;
-        ob_start();
-
-        // The two advertising rails: wide screens only, never in the back office.
-        if (function_exists('ad_rails') && !is_admin_area()) {
-            echo ad_rails();
-        }
-
         /*
          * One <h1> per page, and it says what the page is about. On the home page that is the site name; on every
          * other page the page title becomes the h1 and the site name moves to the line underneath.
@@ -1471,11 +1448,6 @@ function page_footer(): void
         return;
     }
 
-    if (!empty($GLOBALS['FD_BODY_BUFFER'])) {
-        $fdBody = (string)ob_get_clean();
-        $GLOBALS['FD_BODY_BUFFER'] = false;
-        echo function_exists('ad_inline_inject') ? ad_inline_inject($fdBody) : $fdBody;
-    }
     $contact   = trim((string)setting('contact_email', ''));
     $siteTitle = setting_lang('site_title');
     if ($siteTitle === '') {
@@ -1496,16 +1468,6 @@ function page_footer(): void
             }
         }
     } else {
-        /*
-         * The advertisement under the application form. It is printed from here rather than from request.php so the
-         * page itself does not have to be touched: this runs on every page, and only the application page gets it.
-         */
-        if (function_exists('ad_request_bottom')
-            && in_array(basename((string)($_SERVER['SCRIPT_NAME'] ?? '')), ['request.php', 'new-domain.php'], true)
-            && !is_admin_area()) {
-            echo ad_request_bottom();
-        }
-
         echo "<hr>\n<p class=\"small\">";
         echo t('footer.tagline', h($siteTitle));
         if ($contact !== '') {

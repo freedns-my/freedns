@@ -201,7 +201,7 @@ function theme_files_for_page(string $active, ?string $publicRoute = null): arra
     }
 
     $known = ['/', '/index.php', '/home.php', '/domains.php', '/whois.php', '/doc.php', '/faq.php',
-        '/partners.php', '/status.php', '/market.php', '/blog', '/blog/', '/blog/index.php', '/language.php'];
+        '/partners.php', '/status.php', '/market.php', '/language.php'];
     if (in_array($publicRoute, $known, true)) {
         $omit = ['assets/theme-vc-app.css', 'assets/theme-vc-preview.css'];
         if (!in_array($publicRoute, ['/', '/index.php', '/home.php', '/partners.php'], true)) {

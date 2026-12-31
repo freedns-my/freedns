@@ -23,7 +23,7 @@ $check(fd_panel_role($user) === 'user', 'user role');
 $check(fd_panel_role(null) === 'guest', 'guest role');
 
 // Consumer-only pages stay closed to merchants, open to ordinary accounts.
-foreach (['shop', 'market', 'forward', 'upgrade', 'theme', 'close'] as $page) {
+foreach (['shop', 'market', 'upgrade', 'theme', 'close'] as $page) {
     $check(!fd_panel_page_allowed($page, $merchant), "merchant blocked from $page");
     $check(fd_panel_page_allowed($page, $user), "user allowed $page");
 }

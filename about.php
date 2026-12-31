@@ -7,39 +7,14 @@ declare(strict_types=1);
  * One page rather than two: what this registry is, and how it is paid for. Nobody has to pay to use it, so the
  * honest answer to "how does it keep running" belongs on the same page as the introduction.
  *
- * Advertising income is counted by the site itself (only orders that were really paid for), so that figure
- * cannot drift away from reality. Donations and expenses happen outside the site, so the registry writes them
- * down by hand in the back office (Back office -> Finance), one line per entry, in any currency - foreign
- * donations are recorded with the amount in yuan at the rate of the day.
+ * Donations and expenses happen outside the site, so the registry writes them down by hand in the back office
+ * (Back office -> Finance), one line per entry, in any currency - foreign donations are recorded with the
+ * amount in yuan at the rate of the day.
  */
 
 require __DIR__ . '/inc/bootstrap.php';
 
 $zh = function_exists('lang') && is_zh();
-
-/** The advertising money that actually arrived. */
-function about_ad_income(): array
-{
-    $out = ['total' => 0, 'count' => 0, 'since' => '', 'currency' => trim((string)setting('ad_currency', 'CNY'))];
-    try {
-        $row = db_one("SELECT COUNT(*) AS n, COALESCE(SUM(amount), 0) AS total, MIN(paid_at) AS first_paid
-                       FROM ad_orders WHERE status IN ('paid', 'active', 'expired')");
-        if ($row !== null) {
-            $out['total'] = (int)$row['total'];
-            $out['count'] = (int)$row['n'];
-            $out['since'] = trim((string)($row['first_paid'] ?? ''));
-        }
-    } catch (Throwable $e) {
-        // Table not imported yet, or the database is away: the rest of the page still works.
-    }
-
-    return $out;
-}
-
-function about_money(int $amount, string $currency): string
-{
-    return ($currency === 'CNY' ? '¥' : $currency . ' ') . number_format($amount, 2, '.', ',');
-}
 
 /** A block the registry wrote in the back office: plain text, line breaks kept. */
 function about_block(string $key): string
@@ -47,7 +22,6 @@ function about_block(string $key): string
     return trim((string)setting_lang($key));
 }
 
-$ads       = about_ad_income();
 $intro     = about_block('about_intro');
 $donations = about_block('finance_donations');
 $expenses  = about_block('finance_expenses');
@@ -59,9 +33,9 @@ $crypto    = about_block('finance_crypto');
 page_header($zh ? '关于我们' : 'About us');
 ?>
 <p><?= $zh
-    ? 'freedns.my 是一个免费二级域名注册局：注册域名、DNS 解析、邮箱都不收费，也不需要绑卡。它由志愿者维护，靠捐赠与少量广告收入维持。'
-    : 'freedns.my is a free second level domain registry: names, DNS and mailboxes cost nothing and need no card. '
-      . 'It is run by volunteers and kept alive by donations and a small amount of advertising.' ?></p>
+    ? 'freedns.my 是一个免费二级域名注册局：注册域名与 DNS 解析都不收费，也不需要绑卡。它由志愿者维护，靠捐赠维持。'
+    : 'freedns.my is a free second level domain registry: names and DNS hosting cost nothing and need no card. '
+      . 'It is run by volunteers and kept alive by donations.' ?></p>
 
 <?php if ($intro !== ''): ?>
 <div style="white-space:pre-wrap"><?= h($intro) ?></div>
@@ -69,32 +43,11 @@ page_header($zh ? '关于我们' : 'About us');
 
 <h2><?= $zh ? '免费的东西，钱从哪来' : 'It is free, so where does the money come from' ?></h2>
 <p><?= $zh
-    ? '域名本身免费，但注册局不是：域名托管、DNS 解析、服务器、邮件服务与备份都要花钱，还有维护它所需的时间。'
+    ? '域名本身免费，但注册局不是：域名托管、DNS 解析、服务器与备份都要花钱，还有维护它所需的时间。'
       . '我们没有付费套餐，也不打算把用户数据拿去变现。'
-    : 'The names are free, but running a registry is not: registration, DNS service, servers, the mail service and '
+    : 'The names are free, but running a registry is not: registration, DNS service, servers and '
       . 'backups all cost money, and so does the time it takes to keep them working. There is no paid tier here, '
       . 'and no plan to turn anybody\'s data into income.' ?></p>
-
-<h2><?= $zh ? '广告收入（本站自动统计）' : 'Advertising income (counted by the site itself)' ?></h2>
-<table>
-  <tr><th><?= $zh ? '项目' : 'Item' ?></th><th><?= $zh ? '数值' : 'Figure' ?></th></tr>
-  <tr>
-    <td><?= $zh ? '已收到的广告费合计' : 'Advertising paid for, in total' ?></td>
-    <td><strong><?= h(about_money($ads['total'], $ads['currency'])) ?></strong>
-      <?= $zh ? '（' . (int)$ads['count'] . ' 笔订单）' : '(' . (int)$ads['count'] . ' order(s))' ?></td>
-  </tr>
-  <?php if ($ads['since'] !== ''): ?>
-  <tr><td><?= $zh ? '最早一笔收款时间' : 'First payment received' ?></td><td><?= h($ads['since']) ?></td></tr>
-  <?php endif; ?>
-  <tr>
-    <td><?= $zh ? '广告位与价格' : 'Slots and prices' ?></td>
-      &middot; <a href="<?= h(url('jobs.php')) ?>"><?= $zh ? '加入我们' : 'Work with us' ?></a></td>
-  </tr>
-</table>
-<p class="hint"><?= $zh
-    ? '这个数字由系统统计：只有状态为「已收款 / 投放中 / 已到期」的订单会被计入，所以它不会与实际收款脱节。'
-    : 'This figure comes from the site: only orders that were really paid for (paid, running, or finished) are '
-      . 'counted, so it cannot drift away from what was actually received.' ?></p>
 
 <h2><?= $zh ? '捐赠明细' : 'Donations, one by one' ?></h2>
 <?php if ($donations !== ''): ?>
@@ -144,22 +97,19 @@ page_header($zh ? '关于我们' : 'About us');
 
 <h2><?= $zh ? '我们承诺什么' : 'What we promise about this page' ?></h2>
 <ul>
-  <li><?= $zh ? '数字如实：广告收入由系统统计，捐赠与支出由维护者手工逐笔记录，多币种按当时汇率折算，有错我们会更正。'
-               : 'The figures are honest: advertising income is counted by the site, donations and expenses are '
+  <li><?= $zh ? '数字如实：捐赠与支出由维护者手工逐笔记录，多币种按当时汇率折算，有错我们会更正。'
+               : 'The figures are honest: donations and expenses are '
                  . 'written down by hand one by one, foreign amounts are converted at the rate of the day, and a '
                  . 'mistake is ours to correct.' ?></li>
   <li><?= $zh ? '捐赠不换取特权：不会因此优先发布、优先分配服务器或影响任何处理结论。'
                : 'A donation buys no privileges: no faster publishing, no preferred server, no influence on any '
                  . 'decision.' ?></li>
-  <li><?= $zh ? '广告与处理分离：广告主同样遵守规则，违规照样下架；广告不会影响任何域名的处理。'
-               : 'Advertising is kept apart from decisions: an advertiser follows the same rules and is taken down '
-                 . 'like anybody else, and advertising never influences a decision about a name.' ?></li>
   <li><?= $zh ? '数据不卖：我们不出售、不交换用户数据，本站也不运行第三方追踪代码。'
                : 'Data is not for sale: user data is not sold or traded, and this site runs no third-party '
                  . 'tracking code.' ?></li>
-  <li><?= $zh ? '有结余就留着：结余用于下一年的域名、服务器与邮件服务，不用于分红。'
-               : 'A surplus stays in the project: it goes towards next year\'s registration, servers and mail '
-                 . 'service, never to anybody\'s pocket.' ?></li>
+  <li><?= $zh ? '有结余就留着：结余用于下一年的域名、服务器与备份，不用于分红。'
+               : 'A surplus stays in the project: it goes towards next year\'s registration, servers and '
+                 . 'backups, never to anybody\'s pocket.' ?></li>
 </ul>
 <p class="hint"><?= $zh
     ? '记录有疑问（金额、时间、用途）请通过页脚的邮箱联系我们，我们会核对并更正。'

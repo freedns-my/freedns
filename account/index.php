@@ -381,8 +381,8 @@ $fdNlOn = trim((string)($fdConn['nodeloc_id'] ?? '')) !== '';
 
 <h2><?= h($fdZh ? '开放平台' : 'Open platform') ?></h2>
 <p><?= h($fdZh
-    ? '让别的网站用「freedns.my 账号登录」，并读取你允许的域名、解析记录或邮箱。你的密码永远不会交给对方，你可以随时断开。'
-    : 'Let other sites sign users in with a freedns.my account, and read the names, records or mailboxes you '
+    ? '让别的网站用「freedns.my 账号登录」，并读取你允许的域名与解析记录。你的密码永远不会交给对方，你可以随时断开。'
+    : 'Let other sites sign users in with a freedns.my account, and read the names or records you '
       . 'allow. Your password is never handed over, and you can cut any of them off.') ?></p>
 <p><a href="<?= h(url('account/apps.php')) ?>"><?= h($fdZh ? '管理开放平台与已连接的应用' : 'Manage the open platform and connected applications') ?></a>
 &middot; <a href="<?= h(url('developers.php')) ?>"><?= h($fdZh ? '开发者文档（英文）' : 'Documentation for developers') ?></a></p>

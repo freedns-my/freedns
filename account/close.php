@@ -143,8 +143,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string)($_POST['action'] ?? '') ==
             }
         }
 
-        foreach (['market_listings' => 'user_id', 'shop_promos' => 'user_id', 'api_tokens' => 'user_id',
-            'mail_routes' => 'user_id'] as $table => $column) {
+        foreach (['market_listings' => 'user_id', 'shop_promos' => 'user_id', 'api_tokens' => 'user_id'] as $table => $column) {
             if ($tables($table)) {
                 db_query('DELETE FROM ' . $table . ' WHERE ' . $column . ' = ?', [(int)$user['id']]);
             }

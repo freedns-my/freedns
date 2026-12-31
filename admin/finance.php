@@ -6,8 +6,7 @@ declare(strict_types=1);
  *
  * Everything the public page shows that is not counted by the site itself is written here: the introduction,
  * the donations one by one, the expenses one by one, where the money goes, the totals, how to donate, and the
- * cryptocurrency addresses. Plain text, line breaks kept, any currency - the advertising income needs no
- * typing, the site adds that up by itself.
+ * cryptocurrency addresses. Plain text, line breaks kept, any currency.
  *
  * The back office is English-only, like the rest of it.
  */
@@ -49,32 +48,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$row = null;
-try {
-    $row = db_one("SELECT COUNT(*) AS n, COALESCE(SUM(amount), 0) AS total
-                   FROM ad_orders WHERE status IN ('paid', 'active', 'expired')");
-} catch (Throwable $e) {
-    $row = null;
-}
-
 page_header('About us and the money');
 ?>
 <p>
 The public page is <a href="<?= h(url('about.php')) ?>">/about.php</a> (Chinese: <code>/zh/about.php</code>).
-Advertising income is counted by the site; everything else on that page comes from the boxes below.
+Everything on that page's money section comes from the boxes below.
 </p>
-<?php if ($row !== null): ?>
-<div class="msg ok">Advertising income counted by the site right now:
-<strong><?= (int)$row['total'] ?></strong> in <?= (int)$row['n'] ?> paid order(s). It is added to the page
-automatically - do not type it into the totals below.</div>
-<?php else: ?>
-<div class="msg error">The advertising orders table is not there yet, so the income figure cannot be counted.
-Import <code>upgrade-all-in-one.sql</code> first.</div>
-<?php endif; ?>
 <p class="hint">Every box has an English and a Chinese version. Leave the English one empty to use only Chinese.
 Line breaks are kept, so write one entry per line, for example:<br>
 <code>2026-10-01  ¥50.00  匿名网友  服务器续费</code><br>
-<code>2026-10-03  $10.00 (≈¥72)  A. Someone  mail server</code></p>
+<code>2026-10-03  $10.00 (≈¥72)  A. Someone  server renewal</code></p>
 
 <?= error_list($errors) ?>
 

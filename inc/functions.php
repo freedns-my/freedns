@@ -525,8 +525,6 @@ function default_settings(): array
         'api_enabled'                   => '1',
         // Requests per account per minute for api.php and the open platform API. Merchants can override it.
         'api_rate_limit'                => '5000',
-        // Mail forwarding through Cloudflare Email Routing.
-        'mailroute_enabled'             => '1',
         // The changelog page; editable in the back office like the announcement.
         'changelog'                     => default_changelog_text(),
         'changelog_zh'                  => default_changelog_text_zh(),
@@ -679,7 +677,7 @@ function lang_request_page(): string
 function lang_switch_pages(): array
 {
     return [
-        'index.php' => ['suffix'], 'about.php' => [], 'abuse.php' => [], 'advertise.php' => [],
+        'index.php' => ['suffix'], 'about.php' => [], 'abuse.php' => [],
         'api.php' => [], 'changelog.php' => [], 'chat.php' => [], 'ddns.php' => [],
         'developers.php' => [], 'doc.php' => [], 'domains.php' => ['q', 'zone', 'letter', 'page'],
         'experimental.php' => [], 'faq.php' => [], 'health.php' => [], 'jobs.php' => [],
@@ -688,17 +686,16 @@ function lang_switch_pages(): array
         'partners.php' => ['q', 'scope'], 'rate-partner.php' => ['key'],
         'prs.php' => ['number', 'state', 'q', 'page'],
         'request.php' => [], 'reviews.php' => [], 'sitemap.php' => [], 'status.php' => [],
-        'whois.php' => ['domain'], 'blog/index.php' => ['q', 'page', 'view', 'y', 'm', 'category'],
-        'blog/post.php' => ['slug'], 'account/index.php' => [], 'account/login.php' => [],
+        'whois.php' => ['domain'], 'account/index.php' => [], 'account/login.php' => [],
         'account/forgot.php' => [], 'account/register.php' => [], 'account/domains.php' => ['q', 'status', 'page'],
         'account/manage.php' => ['id'], 'account/nameservers.php' => ['id', 'domain', 'zone'],
         'account/new-domain.php' => ['zone', 'label', 'name', 'done'], 'account/profile.php' => [], 'account/security.php' => [],
         'account/messages.php' => ['tab', 'page'], 'account/redeem.php' => [],
         'account/shared.php' => ['look', 'received_page', 'granted_page'],
         'account/transfers.php' => ['id'], 'account/api.php' => ['page'], 'account/ddns.php' => ['id'],
-        'account/ads.php' => [], 'account/apps.php' => [], 'account/bonus.php' => [],
-        'account/connections.php' => [], 'account/developer.php' => [], 'account/email.php' => [],
-        'account/forwarding.php' => [], 'account/market.php' => ['id', 'page', 'enquiries'], 'account/notify.php' => [],
+        'account/apps.php' => [], 'account/bonus.php' => [],
+        'account/connections.php' => [], 'account/developer.php' => [],
+        'account/market.php' => ['id', 'page', 'enquiries'],
         'account/password.php' => [], 'account/servers.php' => [], 'account/server.php' => ['id'],
         'account/shop.php' => [], 'account/theme.php' => [], 'account/upgrade.php' => [],
     ];

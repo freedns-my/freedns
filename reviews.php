@@ -60,10 +60,10 @@ $list  = review_list(30);
 page_header($zh ? '评价本站' : 'Rate this registry');
 ?>
 <p><?= $zh
-    ? '这里可以给 freedns.my 整体打分（1 到 5 星）：服务是否稳定、解析是否够快、邮箱好不好用、遇到问题时我们回得怎么样。'
+    ? '这里可以给 freedns.my 整体打分（1 到 5 星）：服务是否稳定、解析是否够快、遇到问题时我们回得怎么样。'
       . '每个账号一票，随时可以改。'
     : 'This is where you score freedns.my as a whole, from one to five stars: whether it stays up, whether DNS '
-      . 'answers quickly, whether the mailboxes are usable, and how we answer when something goes wrong. One '
+      . 'answers quickly, and how we answer when something goes wrong. One '
       . 'vote per account, changeable at any time.' ?></p>
 
 <h2><?= $zh ? '现在的评分' : 'The score so far' ?></h2>
@@ -160,8 +160,8 @@ page_header($zh ? '评价本站' : 'Rate this registry');
 <ul>
   <li><?= $zh ? '每个账号一票，可以随时修改，改完覆盖原来那条，不会重复计数。'
                : 'One vote per account. Changing it replaces the old one, so nothing is counted twice.' ?></li>
-  <li><?= $zh ? '评分不换取任何特权：给几星都不影响你的域名、邮箱或服务器，也不影响任何审核结论。'
-               : 'A score buys nothing: it has no effect on your names, mailboxes or servers, and none on any '
+  <li><?= $zh ? '评分不换取任何特权：给几星都不影响你的域名或服务器，也不影响任何审核结论。'
+               : 'A score buys nothing: it has no effect on your names or servers, and none on any '
                  . 'decision we make.' ?></li>
   <li><?= $zh ? '我们不会因为评价不好看就删掉它；只有广告、违法内容与人身攻击会被下架。'
                : 'An unflattering review is not removed. Advertising, unlawful content and personal attacks are.' ?></li>

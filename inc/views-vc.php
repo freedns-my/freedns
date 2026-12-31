@@ -991,8 +991,8 @@ function vcs_faq(int $limit = 6): string
             [
                 'q_zh' => '能用来做邮箱吗？',
                 'q_en' => 'Can I run mail on it?',
-                'a_zh' => '本站不再提供 @vc.ci 邮箱服务。VC.CI 已授权迁移到 Yunamo，邮箱请前往 https://yunamo.com/；域名解析仍支持 A、AAAA、CNAME、TXT、CAA。',
-                'a_en' => 'This registry no longer provides @vc.ci mailboxes. VC.CI migration is handled by Yunamo at https://yunamo.com/; DNS still supports A, AAAA, CNAME, TXT and CAA.',
+                'a_zh' => '本站不提供邮箱服务，可以通过 MX 记录使用外部邮箱服务。域名解析支持 A、AAAA、CNAME、TXT、CAA。',
+                'a_en' => 'This registry does not provide mailboxes; you can point MX records at an external mail provider. DNS supports A, AAAA, CNAME, TXT and CAA.',
             ],
             [
                 'q_zh' => '记录怎么修改？',
@@ -1148,7 +1148,6 @@ function vcs_footer(string $siteTitle): string
     $community = [
         ['href' => 'https://t.me/freednsmy', 'zh' => 'Telegram 群', 'en' => 'Telegram', 'external' => true],
         ['href' => 'https://qm.qq.com/cgi-bin/qm/qr?k=111812136', 'zh' => 'QQ 群', 'en' => 'QQ group', 'external' => true],
-        ['href' => vcs_url('blog/'),   'zh' => '博客',     'en' => 'Blog'],
         ['href' => vcs_url('prs.php'), 'zh' => 'PR 讨论',  'en' => 'PR discussions'],
         ['href' => vcs_url('about.php'), 'zh' => '关于我们', 'en' => 'About us'],
         ['href' => 'https://dnshe.com', 'zh' => 'DNSHE（新加坡公益平台）', 'en' => 'DNSHE (Singapore public-interest platform)', 'external' => true],

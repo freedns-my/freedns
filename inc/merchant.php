@@ -262,10 +262,10 @@ function fd_panel_capabilities(): array
         'github' => 'auth', 'nodeloc' => 'auth', 'nodeloc-callback' => 'auth',
         'vcci' => 'auth', 'vcci-callback' => 'auth', 'cloudflare-callback' => 'auth',
         'zerexa-callback' => 'auth',
-        // Consumer-only: STAR shop, market, mail forwarding, quota upgrades and friends stay
+        // Consumer-only: STAR shop, market, quota upgrades and friends stay
         // out of the merchant workspace (merchants already have unlimited/permanent names).
-        'ads' => 'user', 'bonus' => 'user', 'close' => 'user', 'email' => 'user',
-        'forward' => 'user', 'forwarding' => 'user', 'market' => 'user', 'notify' => 'user',
+        'bonus' => 'user', 'close' => 'user',
+        'market' => 'user',
         'redeem' => 'user', 'server' => 'user', 'servers' => 'user', 'shared' => 'user',
         'shop' => 'user', 'theme' => 'user', 'upgrade' => 'user',
     ];

@@ -104,7 +104,7 @@ foreach (['', '/registry', '/sites/registry'] as $mount) {
     foreach ($locales as $lang) {
         $prefix = $lang === 'en' ? '' : $lang . '/';
         lang_switch($lang);
-        foreach (['index.php','domains.php','account/login.php','account/manage.php','account/redeem.php','blog/post.php'] as $page) {
+        foreach (['index.php','domains.php','account/login.php','account/manage.php','account/redeem.php'] as $page) {
             $relative = $prefix . $page;
             $_SERVER['SCRIPT_NAME'] = $mount . '/' . $relative;
             $_SERVER['SCRIPT_FILENAME'] = FD_ROOT . '/' . $relative;
@@ -144,7 +144,6 @@ foreach ([
     'index.php' => ['suffix'=>'example.invalid'],
     'market.php' => ['q'=>'demo', 'suffix'=>'example.invalid', 'max'=>'25', 'page'=>'2'],
     'partners.php' => ['q'=>'lab', 'scope'=>'all'],
-    'blog/index.php' => ['q'=>'launch', 'page'=>'2', 'view'=>'search', 'category'=>'3'],
     'prs.php' => ['number'=>'7', 'state'=>'open', 'q'=>'docs', 'page'=>'2'],
     'account/messages.php' => ['tab'=>'unread', 'page'=>'2'],
     'account/shared.php' => ['look'=>'7', 'received_page'=>'2', 'granted_page'=>'4'],
