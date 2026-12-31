@@ -53,7 +53,8 @@ declare(strict_types=1);
  *   - all wording is original bilingual copy, chosen with is_zh(); other languages fall back to English
  *     and no inc/lang key is added or required in this round.
  *
- * The footer offers the two interfaces that remain: the Modern UI and the classic interface.
+ * The footer offers the interfaces: the Modern UI, 极简UI (Minimal UI, the standalone EU.org-style
+ * pages at /minimal/) and the classic interface.
  */
 
 /* ------------------------------------------------------------------ *
@@ -286,8 +287,8 @@ function vcs_theme_links(bool $withSeparators = true): string
 }
 
 /**
- * The two interfaces as footer links: Modern UI (?ui=vc) and classic (?ui=classic). Both stay
- * clickable and the interface in force carries the "(current)" marker.
+ * The interfaces as footer links: Modern UI (?ui=vc), 极简UI (Minimal UI, /minimal/) and classic
+ * (?ui=classic). All stay clickable and the interface in force carries the "(current)" marker.
  */
 function vcs_interface_links(): string
 {
@@ -302,6 +303,8 @@ function vcs_interface_links(): string
 
     $items = [
         ['key' => 'vc',      'href' => '?ui=vc',      'zh' => '现代界面', 'en' => 'Modern UI'],
+        ['key' => 'minimal', 'href' => function_exists('url') ? url('minimal/index.php') : '/minimal/index.php',
+                             'zh' => '极简UI', 'en' => 'Minimal UI'],
         ['key' => 'classic', 'href' => '?ui=classic', 'zh' => '经典界面', 'en' => 'Classic'],
     ];
 
@@ -309,7 +312,9 @@ function vcs_interface_links(): string
     $parts = [];
     foreach ($items as $item) {
         $label    = h($zh ? $item['zh'] : $item['en']);
-        $isActive = $active === $item['key'];
+        $isActive = $item['key'] === 'minimal'
+            ? (function_exists('theme_is_minimal') && theme_is_minimal())
+            : $active === $item['key'];
         if ($isActive) {
             $parts[] = '<a href="' . h($item['href']) . '" class="is-current" aria-current="true">'
                 . $label . h($zh ? '（当前）' : ' (current)') . '</a>';

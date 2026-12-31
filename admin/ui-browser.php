@@ -46,7 +46,7 @@ $uiNow  = function_exists('fd_ui_default') ? fd_ui_default() : 'classic';
 $warn   = function_exists('fd_browser_outdated') && fd_browser_outdated();
 $noRail = function_exists('fd_ie_no_media') && fd_ie_no_media();
 
-$uiNames = ['classic' => 'Classic (the original interface)', 'vc' => 'Modern UI'];
+$uiNames = ['classic' => 'Classic (the original interface)', 'vc' => 'Modern UI', 'minimal' => 'Minimal UI (极简UI)'];
 
 /** The table of families, written out rather than derived, so it can be read and argued with. */
 $rows = [
@@ -91,6 +91,12 @@ page_header('Interface and browsers');
 
 <p>The switch is currently <strong><?= $auto ? 'ON' : 'OFF' ?></strong>.</p>
 
+<p class="hint">
+  极简UI (Minimal UI) is a standalone set of minimal pages under <code>/minimal/</code>. It is never assigned
+  automatically: visitors open it from the footer or the console Interface page, and old <code>/euorg/</code>
+  addresses redirect there.
+</p>
+
 <h2>The browser reading this page right now</h2>
 <table>
   <tr><th>Family</th><td><code><?= h((string)$now['key']) ?></code></td></tr>
@@ -127,6 +133,7 @@ page_header('Interface and browsers');
   <li><code>inc/views.php</code> - <code>X-UA-Compatible</code>, the notice at the top of the page, and the
       conditional comment that loads <code>assets/legacy-ie.css</code> for IE 8 and older only.</li>
   <li><code>assets/legacy-ie.css</code> - the patches those engines need.</li>
+  <li><code>minimal/</code> and <code>inc/minimal.php</code> - the standalone 极简UI (Minimal UI) pages.</li>
 </ul>
 <?php
 page_footer();

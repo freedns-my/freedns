@@ -212,3 +212,19 @@ fd_suspended_guard();
  * require_user().
  */
 fd_totp_pending_guard();
+
+/*
+ * ?ui=minimal opens the standalone Minimal UI (极简UI, /minimal/). The old ?ui=plain and ?ui=euorg
+ * links point there as well: the plain-text skin was withdrawn, and the EU.org pages came back under
+ * the new name. Classic and Modern remain skins and are handled by theme_active(); this only
+ * redirects page requests, never POSTs.
+ */
+if (PHP_SAPI !== 'cli'
+    && in_array(strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')), ['GET', 'HEAD'], true)) {
+    $fdUiAsk    = strtolower(trim((string)($_GET['ui'] ?? '')));
+    $fdUiScript = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
+    if (in_array($fdUiAsk, ['minimal', 'plain', 'euorg'], true)
+        && !preg_match('#/(?:minimal|euorg)/#', $fdUiScript)) {
+        redirect(function_exists('url') ? url('minimal/index.php') : '/minimal/index.php');
+    }
+}
