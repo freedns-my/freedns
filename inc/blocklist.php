@@ -195,7 +195,8 @@ function blocklist_guard_site(): void
         return;
     }
     $path = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
-    if (str_contains($path, '/admin/') || str_contains($path, '/inc/')) {
+    if (str_contains($path, '/admin/') || str_contains($path, '/inc/')
+        || str_ends_with($path, '/emergency-access.php')) {
         return;   // the operator must always be able to reach the back office
     }
     /* A suspended holder must be able to sign in, read the red notice and sign out. A suspended
