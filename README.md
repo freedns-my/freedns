@@ -328,7 +328,7 @@ requirement.
   edited at once, an active name queues the change for review; the change can be withdrawn.
 * **Details** (`account/profile.php`): change the user name, the password, or the e-mail address (the new
   address must be confirmed; the page warns that the console follows the new address) and delete the
-  account — the names stay registered.
+  account — every domain it holds (including pending ones) is deleted together with its records.
 * **Password reset** (`account/forgot.php`, `account/reset.php`): a link valid two hours; the request
   answer never reveals whether an address is registered.
 * **Export** (`account/export.php`): all own names and records as CSV.
@@ -348,7 +348,8 @@ sign-in, filterable by status and searchable by user name or e-mail address. Ope
 * **Mails**: send the confirmation mail again, or a password reset link (the operator's reset is not subject
   to the applicant-side throttling).
 * **Names of this account**: every name whose e-mail matches, with a link into the record editor.
-* **Danger zone**: suspend, reactivate, delete (the names stay registered).
+* **Danger zone**: suspend, reactivate, delete (deleting the account also deletes all of its domains —
+  including pending ones — and their records; provider-side cleanup is attempted, failures are audited).
 
 The list offers the same actions for several accounts at once (tick the boxes, then *Suspend*, *Activate* or
 *Delete* — deleting asks for a confirmation box). Every action is written to the audit log

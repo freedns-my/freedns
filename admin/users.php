@@ -207,9 +207,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($targets === []) {
             $errors[] = 'No account was selected.';
         } elseif ($action === 'delete' && !isset($_POST['confirm'])) {
-            $errors[] = 'Tick the confirmation box to delete accounts - their names stay registered.';
+            $errors[] = 'Tick the confirmation box to delete accounts and all of their domains (including pending ones).';
         } else {
             $done = 0;
+            $domainsDeleted = 0;
+            $domainsFailed = 0;
             foreach ($targets as $target) {
                 $row = db_one('SELECT * FROM users WHERE id = ?', [$target]);
                 if ($row === null) {
@@ -218,8 +220,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $name = (string)$row['username'];
 
                 if ($action === 'delete') {
+                    $domainResult = function_exists('domains_delete_all_for_user')
+                        ? domains_delete_all_for_user($row, 'admin:' . (string)($admin['username'] ?? 'admin'))
+                        : ['total' => 0, 'deleted' => 0, 'failed' => 0, 'errors' => []];
+                    $domainsDeleted += (int)$domainResult['deleted'];
+                    $domainsFailed += (int)$domainResult['failed'];
                     db_query('DELETE FROM users WHERE id = ?', [$target]);
-                    log_action('user_deleted', 'user', $target, $name . ' <' . (string)$row['email'] . '>');
+                    log_action('user_deleted', 'user', $target,
+                        $name . ' <' . (string)$row['email'] . '>; domains deleted: ' . (int)$domainResult['deleted']
+                        . '/' . (int)$domainResult['total']
+                        . ($domainResult['failed'] > 0 ? '; failed: ' . implode('; ', array_slice($domainResult['errors'], 0, 10)) : ''));
                 } elseif ($action === 'suspend') {
                     $stored = $banReason !== ''
                         ? $banReason
@@ -245,7 +255,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             flash(
                 $action === 'delete'
-                    ? $done . ' account(s) deleted; their names stay registered.'
+                    ? $done . ' account(s) deleted; ' . $domainsDeleted . ' domain(s) removed'
+                        . ($domainsFailed > 0 ? ' (' . $domainsFailed . ' could not be removed - see audit log).' : '.')
                     : $done . ' account(s) set to ' . ($action === 'suspend' ? 'SUSPENDED' : 'ACTIVE') . '.',
                 'ok'
             );
@@ -580,7 +591,7 @@ console, but only after setting a password - otherwise the account could no long
 <input type="hidden" name="id" value="<?= (int)$edit['id'] ?>">
 <p>
   <input type="checkbox" id="confirm" name="confirm" value="1">
-  <label class="inline" for="confirm">Yes, delete this account (its names stay registered)</label>
+  <label class="inline" for="confirm">Yes, delete this account and all of its domains (including pending ones)</label>
 </p>
 <input type="submit" value="Delete the account">
 </form>
@@ -624,7 +635,7 @@ console, but only after setting a password - otherwise the account could no long
   <p class="adw-actions"><button class="adw-btn" type="submit" name="action" value="suspend">Suspend</button>
     <button class="adw-btn" type="submit" name="action" value="activate">Reactivate</button></p>
   <details class="adw-bulk"><summary>Delete selected accounts</summary>
-    <p><label><input type="checkbox" name="confirm" value="1"> Confirm deleting the selected accounts. Their names stay registered.</label></p>
+  <p><label><input type="checkbox" name="confirm" value="1"> Confirm deleting the selected accounts and all of their domains (including pending ones).</label></p>
     <button class="adw-btn" type="submit" name="action" value="delete">Delete accounts</button>
   </details>
 </details></form>

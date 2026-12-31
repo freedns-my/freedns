@@ -762,11 +762,11 @@ return [
     'account.nothing_changed' => 'Tiada perubahan.',
     'account.save'            => 'Simpan',
     'account.delete_heading'  => 'Padam akaun',
-    'account.delete_warning'  => 'Akaun akan dipadamkan. %d domain di bawah kekal dan boleh terus diurus dengan nombor '
-        . 'permohonan. Tindakan ini tidak boleh dibatalkan.',
-    'account.delete_confirm'  => 'Saya sahkan pemadaman akaun saya',
+'account.delete_warning'  => 'Memadam akaun turut memadam semua %d domain miliknya (termasuk pending), rekod DNS '
+. 'dan sumber di penyedia sebaik mungkin. Tindakan ini tidak boleh dibatalkan.',
+'account.delete_confirm'  => 'Saya sahkan pemadaman akaun dan semua domain saya',
     'account.delete_submit'   => 'Padam akaun',
-    'account.deleted'         => 'Akaun dipadamkan. Domain anda masih kekal.',
+'account.deleted'         => 'Akaun dipadamkan. Semua domain dan rekodnya turut dipadamkan.',
     'account.signed_out'      => 'Anda telah log keluar dari konsol.',
     'account.please_sign_in'  => 'Sila log masuk ke konsol dahulu.',
     'account.export_heading'  => 'Eksport data saya',

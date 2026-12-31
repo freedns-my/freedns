@@ -679,11 +679,11 @@ return [
     'account.nothing_changed' => '변경 사항이 없습니다.',
     'account.save'            => '저장',
     'account.delete_heading'  => '계정 삭제',
-    'account.delete_warning'  => '계정이 삭제됩니다. 아래 %d개 도메인은 그대로 남아 신청 번호로 계속 관리할 수 '
-        . '있습니다. 이 작업은 되돌릴 수 없습니다.',
-    'account.delete_confirm'  => '내 계정 삭제를 확인합니다',
+'account.delete_warning'  => '계정을 삭제하면 소유한 %d개 도메인(pending 포함)과 DNS 레코드가 모두 삭제되며, '
+. '공급자 측 리소스도 가능한 한 정리됩니다. 이 작업은 되돌릴 수 없습니다.',
+'account.delete_confirm'  => '내 계정과 모든 도메인 삭제를 확인합니다',
     'account.delete_submit'   => '계정 삭제',
-    'account.deleted'         => '계정을 삭제했습니다. 도메인은 그대로 남아 있습니다.',
+'account.deleted'         => '계정을 삭제했습니다. 소유한 도메인과 레코드도 모두 삭제되었습니다.',
     'account.signed_out'      => '콘솔에서 로그아웃했습니다.',
     'account.please_sign_in'  => '먼저 콘솔에 로그인해 주세요.',
     'account.export_heading'  => '내 데이터 내보내기',

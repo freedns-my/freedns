@@ -122,8 +122,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $errors[] = t('val.user_delete_confirm');
         } else {
             $name = (string)$user['username'];
+            $domainResult = function_exists('domains_delete_all_for_user')
+                ? domains_delete_all_for_user($user, 'user:' . $name)
+                : ['total' => 0, 'deleted' => 0, 'failed' => 0, 'errors' => []];
             db_query('DELETE FROM users WHERE id = ?', [(int)$user['id']]);
-            log_action('user_deleted', 'user', (int)$user['id'], $name . ' <' . (string)$user['email'] . '>');
+            log_action('user_deleted', 'user', (int)$user['id'],
+                $name . ' <' . (string)$user['email'] . '>; domains deleted: ' . (int)$domainResult['deleted']
+                . '/' . (int)$domainResult['total']
+                . ($domainResult['failed'] > 0 ? '; failed: ' . implode('; ', array_slice($domainResult['errors'], 0, 10)) : ''));
             user_logout();
             flash(t('account.deleted'), 'ok');
             redirect(url('index.php'));

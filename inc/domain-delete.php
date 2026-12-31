@@ -206,7 +206,8 @@ function domain_delete_execute(array $domain): array
  *
  * @return array{ok:bool,error:string,deleted:bool}
  */
-function domain_reject_delete(int $domainId, string $actor = 'system'): array
+function domain_reject_delete(int $domainId, string $actor = 'system',
+    string $logAction = 'domain_rejected_deleted', string $verb = 'rejected and deleted'): array
 {
     $domain = $domainId > 0 ? db_one('SELECT * FROM domains WHERE id = ?', [$domainId]) : null;
     if ($domain === null) {
@@ -264,8 +265,8 @@ function domain_reject_delete(int $domainId, string $actor = 'system'): array
         $errors[] = 'change_requests: ' . $e->getMessage();
     }
 
-    log_action('domain_rejected_deleted', 'domain', $id,
-        $name . ' (' . (string)($domain['request_code'] ?? '') . ') rejected and deleted by ' . $actor
+    log_action($logAction, 'domain', $id,
+        $name . ' (' . (string)($domain['request_code'] ?? '') . ') ' . $verb . ' by ' . $actor
         . ($errors === [] ? '' : '; cleanup: ' . implode('; ', $errors)));
 
     try {
@@ -275,4 +276,87 @@ function domain_reject_delete(int $domainId, string $actor = 'system'): array
     }
 
     return ['ok' => true, 'error' => '', 'deleted' => true];
+}
+
+/**
+ * Delete every domain record owned by one account, whatever its status (active, suspended, pending,
+ * deleted...), and clean up its records at the provider on a best-effort basis. Used when an operator
+ * deletes a user account: account removal and domain removal are one operation.
+ *
+ * Only domains whose registrant e-mail matches the account are touched. Shared names (domain_access)
+ * belong to another holder and are not matched by registrant_email.
+ *
+ * @return array{total:int,deleted:int,failed:int,names:string[],errors:string[]}
+ */
+function domains_delete_all_for_user(array $user, string $actor = 'admin'): array
+{
+    $out = ['total' => 0, 'deleted' => 0, 'failed' => 0, 'names' => [], 'errors' => []];
+    $email = trim((string)($user['email'] ?? ''));
+    if ($email === '' || !function_exists('domain_reject_delete')) {
+        return $out;
+    }
+    try {
+        $domains = db_all(
+            'SELECT * FROM domains WHERE LOWER(registrant_email) = LOWER(?) ORDER BY id ASC',
+            [$email]
+        );
+    } catch (Throwable $e) {
+        $out['errors'][] = $e->getMessage();
+        return $out;
+    }
+
+    foreach ($domains as $domain) {
+        $out['total']++;
+        $id   = (int)$domain['id'];
+        $name = (string)$domain['name'];
+        // Tables without a cascade foreign key would otherwise keep orphan rows pointing at this name.
+        try {
+            $requests = db_all('SELECT id FROM transfer_requests WHERE domain_id = ?', [$id]);
+            foreach ($requests as $request) {
+                db_query('DELETE FROM transfer_messages WHERE request_id = ?', [(int)$request['id']]);
+            }
+            db_query('DELETE FROM transfer_requests WHERE domain_id = ?', [$id]);
+        } catch (Throwable $e) {
+            // optional table
+        }
+        try {
+            db_query('DELETE FROM abuse_scan WHERE domain_id = ?', [$id]);
+        } catch (Throwable $e) {
+            // optional table
+        }
+        try {
+            db_query('DELETE FROM abuse_robot_flags WHERE domain_id = ?', [$id]);
+        } catch (Throwable $e) {
+            // optional table
+        }
+
+        try {
+            $result = domain_reject_delete($id, $actor, 'domain_deleted_with_user', 'deleted with its account');
+        } catch (Throwable $e) {
+            $result = ['ok' => false, 'error' => $e->getMessage(), 'deleted' => false];
+        }
+        if (!empty($result['deleted'])) {
+            $out['deleted']++;
+            $out['names'][] = $name;
+        } else {
+            $out['failed']++;
+            $out['errors'][] = $name . ': ' . (string)($result['error'] ?? 'could not be deleted');
+        }
+    }
+
+    if ($out['total'] > 0) {
+        try {
+            log_action(
+                'user_domains_deleted',
+                'user',
+                (int)($user['id'] ?? 0) > 0 ? (int)$user['id'] : null,
+                'removed ' . $out['deleted'] . '/' . $out['total'] . ' domain(s) with account'
+                    . ($out['failed'] > 0 ? '; failed: ' . implode('; ', array_slice($out['errors'], 0, 10)) : '')
+            );
+        } catch (Throwable $e) {
+            // audit failure must not abort account deletion
+        }
+    }
+
+    return $out;
 }
