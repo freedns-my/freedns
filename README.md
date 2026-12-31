@@ -759,6 +759,21 @@ Buttons on the DNS page: **Sync everything now** (full reconciliation, also repa
 dashboard) and, per name, **Sync now** / **Remove from Cloudflare**. The page ends with the recent `cf_*`
 audit entries, so a failure is visible without digging in the log.
 
+### Pending registrations: opt-in automatic retry
+
+A registration whose first publish fails temporarily stays **PENDING** and carries the internal note
+`publish pending: …`. The DNS page has a **Pending registrations** box with an **Enable automatic retry**
+button (OFF by default; the button flips to **Disable automatic retry** when on) and a **Retry pending now**
+button for an immediate manual pass.
+
+When the switch is on, the existing `admin/dns-cron.php` job retries only those `publish pending:` rows
+through the same `instant_publish()` path (same lock and state checks): after a 10-minute cooldown, up to
+5 attempts per domain, 5 rows per pass. Successful rows become active; failed rows stay pending with a fresh
+note. Ordinary pending applications and rows marked `[instant:unconfirmed]` (which need operator
+reconciliation) are never auto-retried. Attempts are audited as `pending_retry_attempt` /
+`pending_retry_result`; the manual button bypasses the switch, cooldown and attempt cap for that pass. No
+schema migration is needed.
+
 The orange cloud is the applicant's choice: the request form (and the admin record editor) carry a
 *Publish through the Cloudflare proxy* switch. TXT records are never proxied — Cloudflare does not support
 it — and with the switch off everything is DNS only, which is what a registry normally wants. Applicants

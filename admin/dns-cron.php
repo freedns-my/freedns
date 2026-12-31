@@ -39,6 +39,7 @@ if (!publish_mapping_ready()) {
 
 $started = microtime(true);
 $summary = publish_reconcile_all();
+$pendingRetry = pending_retry_run();
 $took    = number_format(microtime(true) - $started, 2);
 
 log_action(
@@ -46,6 +47,9 @@ log_action(
     'dns',
     null,
     'checked ' . $summary['checked'] . ', changed ' . $summary['changed'] . ', failed ' . $summary['failed']
+    . '; pending retry: ' . ($pendingRetry['enabled'] ? 'on' : 'off')
+    . ', attempted ' . $pendingRetry['attempted'] . ', published ' . $pendingRetry['published']
+    . ', still pending ' . $pendingRetry['still_pending'] . ', skipped ' . $pendingRetry['skipped']
 );
 
 echo ($summary['ok'] ? "ok" : "failed") . "\n\n";
@@ -53,10 +57,23 @@ echo 'checked : ' . $summary['checked'] . "\n";
 echo 'changed : ' . $summary['changed'] . "\n";
 echo 'failed  : ' . $summary['failed'] . "\n";
 echo 'seconds : ' . $took . "\n";
+echo 'pending auto-retry: ' . ($pendingRetry['enabled'] ? 'on' : 'off') . "\n";
+if ($pendingRetry['enabled']) {
+    echo 'pending attempted : ' . $pendingRetry['attempted'] . "\n";
+    echo 'pending published : ' . $pendingRetry['published'] . "\n";
+    echo 'pending remaining : ' . $pendingRetry['still_pending'] . "\n";
+    echo 'pending skipped   : ' . $pendingRetry['skipped'] . "\n";
+}
 
 if ($summary['messages'] !== []) {
     echo "\nmessages:\n";
     foreach (array_slice($summary['messages'], 0, 30) as $message) {
+        echo '  - ' . $message . "\n";
+    }
+}
+if ($pendingRetry['messages'] !== []) {
+    echo "\npending retry messages:\n";
+    foreach (array_slice($pendingRetry['messages'], 0, 20) as $message) {
         echo '  - ' . $message . "\n";
     }
 }
