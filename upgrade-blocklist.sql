@@ -3,10 +3,11 @@
 --
 --   kind = 'email'  the address MAY register (the registration is recorded), but the console answers 403
 --   kind = 'ip'     that address gets a 403 page on the public site (the back office stays reachable)
+--   kind = 'country' a visitor country gets a 403 on the public site and in the console
 
 CREATE TABLE IF NOT EXISTS `blocklist` (
   `id`          INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `kind`        ENUM('email','ip') NOT NULL,
+  `kind`        ENUM('email','ip','country') NOT NULL,
   `value`       VARCHAR(190) NOT NULL,
   `value_norm`  VARCHAR(190) NOT NULL,
   `note`        VARCHAR(190) DEFAULT NULL,
@@ -23,7 +24,7 @@ CREATE TABLE IF NOT EXISTS `blocklist` (
 CREATE TABLE IF NOT EXISTS `blocklist_events` (
   `id`         INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `block_id`   INT UNSIGNED NOT NULL,
-  `kind`       ENUM('email','ip') NOT NULL,
+  `kind`       ENUM('email','ip','country') NOT NULL,
   `value`      VARCHAR(190) NOT NULL,
   `event`      VARCHAR(32)  NOT NULL,     -- registered | console | site
   `detail`     VARCHAR(255) DEFAULT NULL, -- user name, path, ...
