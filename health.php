@@ -42,7 +42,7 @@ $wanted = ['zones', 'domains', 'records', 'change_requests', 'users', 'dns_recor
 $absent = array_values(array_diff($wanted, $tables));
 $note('Core tables present', $absent === [], 'Missing: ' . implode(', ', $absent));
 
-$newer = ['mail_routes', 'api_tokens', 'chat_threads', 'shop_promos', 'market_listings', 'transfer_requests'];
+$newer = ['api_tokens', 'chat_threads', 'shop_promos', 'market_listings', 'transfer_requests'];
 $absentNew = array_values(array_diff($newer, $tables));
 $note('Optional tables (newer features)', $absentNew === [],
     'Missing: ' . implode(', ', $absentNew) . ' - those features are switched off, nothing else breaks.');

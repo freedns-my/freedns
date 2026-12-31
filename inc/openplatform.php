@@ -5,7 +5,7 @@ declare(strict_types=1);
  * freedns.my - the open platform (OAuth 2.0, authorisation code + PKCE).
  *
  * Third parties sign a user in with "Sign in with freedns.my" and then read (or, with the write scope, change)
- * what that user allowed: names, records, mailboxes, application state. This file is the shared machinery -
+ * what that user allowed: names, records, application state. This file is the shared machinery -
  * scopes, applications, codes, tokens, consents - used by the endpoints (oauth/authorize.php, oauth/token.php,
  * oauth/userinfo.php, open/v1/*), by the console page (account/apps.php) and by the back office
  * (admin/openplatform.php). Nothing here prints anything.
@@ -28,7 +28,6 @@ function op_scopes(): array
         'records'        => ['Read the DNS records of your names', '读取你域名的解析记录'],
         'records.write'  => ['Change the DNS records of your names', '修改你域名的解析记录（写权限）'],
         'nameservers.write' => ['Change the name servers (delegation) of your names', '修改你域名的名称服务器（委派）'],
-        'mailboxes'      => ['Your mailboxes on this registry (address, state, quota)', '你的邮箱（地址 / 状态 / 配额）'],
         'applications'   => ['Your requests, their progress, your quota and counts', '你的申请与进度、配额与统计'],
     ];
 }

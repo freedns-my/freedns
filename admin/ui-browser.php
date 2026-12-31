@@ -50,7 +50,7 @@ $uiNames = ['classic' => 'Classic (the original interface)', 'vc' => 'Modern UI'
 
 /** The table of families, written out rather than derived, so it can be read and argued with. */
 $rows = [
-    ['Internet Explorer 6, 7, 8', 'trident', 'classic', 'Yes - and no advertising rails (@media is unsupported)'],
+    ['Internet Explorer 6, 7, 8', 'trident', 'classic', 'Yes - @media is unsupported'],
     ['Internet Explorer 9', 'trident', 'classic', 'Yes'],
     ['Internet Explorer 10, 11', 'trident', 'classic', 'No'],
     ['Edge Legacy (EdgeHTML, up to 18)', 'edgehtml', 'classic', 'No - it is a dead engine; the Modern UI would be half-dressed'],
@@ -126,8 +126,7 @@ page_header('Interface and browsers');
   <li><code>inc/theme.php</code> - the order of precedence: explicit choice, then browser, then the switch.</li>
   <li><code>inc/views.php</code> - <code>X-UA-Compatible</code>, the notice at the top of the page, and the
       conditional comment that loads <code>assets/legacy-ie.css</code> for IE 8 and older only.</li>
-  <li><code>assets/legacy-ie.css</code> - the patches those engines need, and the decision that they get no
-      advertising rails, because a media query is how the rails are hidden everywhere else.</li>
+  <li><code>assets/legacy-ie.css</code> - the patches those engines need.</li>
 </ul>
 <?php
 page_footer();

@@ -179,8 +179,6 @@ $requiredColumns = [
     'chat_messages'   => ['thread_id', 'author', 'body', 'created_at'],
     'api_tokens'      => ['user_id', 'token_hash', 'token_hint', 'calls', 'last_used_at', 'created_at',
                           'revoked_at'],
-    'mail_routes'     => ['domain_id', 'user_id', 'local_part', 'forward_to', 'cf_rule_id', 'status',
-                          'created_at'],
     'abuse_reports'   => ['domain', 'reporter', 'kind', 'message', 'status', 'note', 'created_at'],
     'domain_checks'   => ['domain_id', 'ok', 'stored_count', 'live_count', 'missing', 'extra', 'error',
                           'checked_at', 'alert_hash'],

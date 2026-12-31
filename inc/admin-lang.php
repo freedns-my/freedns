@@ -115,14 +115,9 @@ function admin_nav_zh(): array
         'abuse.php'            => '滥用举报',
         'chat.php'             => '聊天',
         'mail.php'             => '邮件',
-        'email.php'            => '邮箱',
-        'vault.php'            => '邮件金库',
-        'legacy-mail.php'      => '旧邮件迁移',
-        'forward-requests.php' => '邮件转发申请',
         'servers.php'          => '云服务器',
         'holds.php'            => '等待页面',
         'finance.php'          => '关于我们与资金',
-        'ads.php'              => '广告',
         'shop.php'             => 'STAR 商城',
         'market.php'           => '域名市场',
         'partners.php'         => '其它平台',
@@ -138,13 +133,9 @@ function admin_nav_zh(): array
         'zerexa.php'           => 'Zerexa 域名',
         'zerexa-login.php'     => 'Zerexa 登录',
         'developers.php'       => '开发者申请',
-        '/blog/admin/index.php'    => '博客文章',
-        '/blog/admin/comments.php' => '博客评论',
-        '/blog/admin/authors.php'  => '博客作者',
-        '/blog/admin/message.php'  => '博客站内信',
     ];
 }
-/** Chinese names for the nine menu groups. */
+/** Chinese names for the menu groups. */
 function admin_group_zh(string $group): string
 {
     $map = [
@@ -156,7 +147,6 @@ function admin_group_zh(string $group): string
         'Money'    => '财务',
         'Platform' => '平台',
         'Extras'   => '附加',
-        'Blog'     => '博客',
         'Community' => '社区',
         'Other'    => '其它',
     ];

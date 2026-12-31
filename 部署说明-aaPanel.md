@@ -154,7 +154,6 @@
   后台 → 设置 里找 cron key，然后：
 
     crontab -e
-    */10 * * * * curl -s "https://freedns.my/mail-cron.php?key=KEY&limit=20" >/dev/null
     */15 * * * * curl -s "https://freedns.my/alert-cron.php?key=KEY&limit=25" >/dev/null
 
 ---

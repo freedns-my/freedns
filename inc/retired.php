@@ -4,10 +4,11 @@ declare(strict_types=1);
 /**
  * freedns.my - features that have been withdrawn.
  *
- * Nine features were retired in one go: the new mailbox, the old mail forwarding, notification
- * preferences, the quota shop, rewards, cloud servers, advertising, reviews, and the "1.0" modern
- * interface. The files still exist so that a bookmark or a search result does not land on a 404,
- * but every one of them stops at retired_page() and says the same thing.
+ * Several features were retired in one go: the quota shop, rewards, cloud servers, reviews, and
+ * the "1.0" modern interface. The files still exist so that a bookmark or a search result does
+ * not land on a 404, but every one of them stops at retired_page() and says the same thing.
+ * The blog, advertising, notification preferences and mailbox/mail-pipeline features have since
+ * been removed entirely.
  *
  * Nothing is deleted on purpose: a deleted file answers 404, and a 404 tells the visitor nothing
  * about why the feature is gone or where to ask.
@@ -17,22 +18,13 @@ declare(strict_types=1);
 function retired_paths(): array
 {
     return [
-        'account/email.php',            // 我的邮箱（新版）
-        'account/mailbox.php',
-        'account/forward.php',          // 邮件转发（旧版）
-        'account/forwarding.php',
-        'account/notify.php',           // 通知偏好
-        'account/notifications.php',    // 通知偏好（旧名）
-        'account/preferences.php',
         'account/shop.php',             // 配额商店
         'account/bonus.php',            // 我的奖励
         'account/rewards.php',          // 我的奖励（旧名）
         'account/servers.php',          // 我的云服务器
-        'advertise.php',                // 广告投放
         'reviews.php',                  // 评价本站
         'experimental.php',             // 新版界面（1.0）
         'admin/servers.php',
-        'admin/forward-requests.php',
         'admin/reviews.php',
         'admin/shop.php',
     ];

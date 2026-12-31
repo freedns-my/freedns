@@ -6,10 +6,8 @@ declare(strict_types=1);
  *
  * While it is on, the things that CREATE something are closed and everything else keeps working:
  *
- *   closed    registering an account, applying for a name, creating or applying for a mailbox,
- *             adding a forwarding address
- *   working   signing in, changing records of a name you already hold, using existing mailboxes,
- *             changing their password, the console, the back office
+ *   closed    registering an account, applying for a name
+ *   working   signing in, changing records of a name you already hold, the console, the back office
  *
  * The wording shown to a visitor is editable in the back office (Back office -> Maintenance), together with the
  * window and the reason: the text, the window and the reason are separate settings so the page can say
@@ -106,9 +104,9 @@ function maintenance_note(): string
         $lines[] = $zh ? '维护原因：' . $reason : 'Reason: ' . $reason;
     }
     $lines[] = $zh
-        ? '维护期间：新增域名、新增邮箱、注册账户暂不可用；已有账户可继续登录、修改已有域名的解析、使用已有邮箱。'
-        : 'During this window: registering an account, adding a name and adding a mailbox are unavailable; '
-          . 'existing accounts can still sign in, change the records of a name they hold, and use their mailboxes.';
+        ? '维护期间：新增域名、注册账户暂不可用；已有账户可继续登录、修改已有域名的解析。'
+        : 'During this window: registering an account and adding a name are unavailable; '
+          . 'existing accounts can still sign in and change the records of a name they hold.';
 
     return implode("\n", $lines);
 }
@@ -126,14 +124,6 @@ function maintenance_what(): string
     if ($script === 'request.php') {
         return $zh ? '新增域名' : 'adding a name';
     }
-    if ($script === 'email.php' || $script === 'forward.php') {
-        if (in_array($action, ['create', 'apply', 'add'], true)) {
-            return $script === 'email.php'
-                ? ($zh ? '新增邮箱' : 'adding a mailbox')
-                : ($zh ? '新增转发地址' : 'adding a forwarding address');
-        }
-    }
-
     return $zh ? '该操作' : 'that action';
 }
 
@@ -146,11 +136,6 @@ function maintenance_blocks_this_request(): bool
     if (in_array($script, ['register.php', 'request.php', 'new-domain.php'], true)) {
         return true;
     }
-    if (in_array($script, ['email.php', 'forward.php'], true)
-        && in_array($action, ['create', 'apply', 'add'], true)) {
-        return true;
-    }
-
     return false;
 }
 
@@ -173,8 +158,8 @@ function maintenance_page(): void
         echo nl2br(h($text));
         echo "</div>\n";
         echo '<p class="hint">' . h($zh
-            ? '已有账户可继续登录，并修改已有域名的解析、使用已有邮箱。'
-            : 'Existing accounts can still sign in, change the records of names they hold, and use their mailboxes.') . "</p>\n";
+            ? '已有账户可继续登录，并修改已有域名的解析。'
+            : 'Existing accounts can still sign in and change the records of names they hold.') . "</p>\n";
         if (function_exists('page_footer')) {
             page_footer();
         }

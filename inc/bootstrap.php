@@ -60,20 +60,15 @@ require FD_INC . '/ddns.php';
 require FD_INC . '/api.php';
 require FD_INC . '/openplatform.php';
 require FD_INC . '/browser.php';
-require FD_INC . '/mailroute.php';
 require FD_INC . '/totp.php';
 require FD_INC . '/totp-recovery.php';
 require FD_INC . '/mailpref.php';
 require FD_INC . '/rainyun.php';
 require FD_INC . '/servers.php';
-require FD_INC . '/mailvault.php';
-require FD_INC . '/mailimap.php';
-require FD_INC . '/billionmail.php';
 require FD_INC . '/theme.php';
 // Loaded last on purpose: this one looks at the request as soon as it is included and answers refused actions
 // (registering, adding a name, adding a mailbox) with the maintenance notice.
 require FD_INC . '/maintenance.php';
-require FD_INC . '/ads.php';
 require FD_INC . '/cloudflare.php';
 require FD_INC . '/dnshe.php';
 require_once FD_INC . '/zerexa.php';
@@ -176,8 +171,6 @@ require_once FD_INC . '/developer.php';
 /* wording for the pages added later (ui()) */
 require_once FD_INC . '/ui-strings.php';
 
-/* the blog under /blog/ */
-require_once FD_INC . '/blog.php';
 require_once FD_INC . '/market-transfer.php';
 require_once FD_INC . '/ui-flash.php';
 require_once FD_INC . '/retired.php';

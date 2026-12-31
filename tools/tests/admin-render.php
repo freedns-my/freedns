@@ -47,11 +47,6 @@ foreach ($expected as $key => $_label) {
     $check(is_file(FD_ROOT . '/' . $path), 'menu path exists: ' . $path);
     $check(str_contains($menu, 'https://example.test/registry/' . $path . '"'), 'installation prefix: ' . $path);
 }
-$_SERVER['SCRIPT_NAME'] = '/registry/blog/admin/index.php';
-$menu = vc_admin_nav();
-$check(substr_count($menu, 'aria-current="page"') === 1, 'blog dashboard is not also the registry dashboard');
-$check(str_contains($menu, '/blog/admin/index.php" aria-current="page"'), 'blog destination has the active marker');
-
 foreach (glob(FD_ROOT . '/admin/*.php') as $file) {
     preg_match_all("/adw_column\('([^']+)'\)/", (string)file_get_contents($file), $columns);
     foreach (array_unique($columns[1]) as $label) {

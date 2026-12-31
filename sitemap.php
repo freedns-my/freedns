@@ -49,14 +49,6 @@ $map = [
             ['account/shared.php', 'Shared with me', '共享给我的域名', 'Names another holder let you look at (read only).', '别人共享给你查看的域名（只读）。'],
         ],
     ],
-    'mail' => [
-        ['Mail', '邮件'],
-        [
-            ['account/email.php', 'Email (new)', '我的邮箱（新版）', 'Real mailboxes on our own server: send and receive, with the settings your mail client needs.', '自建服务器上的真实邮箱：可发可收，含客户端配置。'],
-            ['account/forward.php', 'Mail Forwarding (Old)', '邮件转发（旧版）', 'The old forwarding (receive only). Being retired - the new Email service is recommended.', '旧的转发（仅收信）。正在退场，推荐使用新版 Email。'],
-            ['account/notify.php', 'Notification choices', '通知偏好', 'Choose which e-mails the registry sends you.', '选择注册局给你发哪些邮件。'],
-        ],
-    ],
     'account' => [
         ['Account', '账号'],
         [
@@ -88,16 +80,13 @@ $map = [
             ['legal.php', 'Terms and privacy', '条款与隐私', 'The terms of service and what happens to your data.', '服务条款与数据处理说明。'],
             ['abuse.php', 'Report abuse', '滥用举报', 'Report a name that is used for something harmful.', '举报被用于有害用途的域名。'],
             ['sitemap.php', 'Site map', '站点地图', 'This page.', '本页。'],
-            ['advertise.php', 'Advertise here', '广告投放',
-             'The advertising slots, their prices, and the form to order one.',
-             '本站广告位、价格与下单表单。'],
             ['jobs.php', 'Work with us', '加入我们',
              'What the project needs help with, and how to get in touch.',
              '项目需要哪些帮忙，以及如何联系我们。'],
             ['about.php', 'About us', '关于我们',
-             'What this registry is, and where the money comes from and goes - donations and advertising income, '
+             'What this registry is, and where the money comes from and goes - donations and expenses, '
              . 'listed one by one.',
-             '这个注册局是什么，以及钱从哪来、花到哪里 —— 捐赠与广告收入逐笔公开。'],
+             '这个注册局是什么，以及钱从哪来、花到哪里 —— 捐赠与支出逐笔公开。'],
             ['reviews.php', 'Rate this registry', '评价本站',
              'Score freedns.my from one to five stars and say why. One vote per account, changeable at any time.',
              '给 freedns.my 打 1~5 星并说明理由。每个账号一票，随时可改。'],

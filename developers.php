@@ -40,7 +40,6 @@ page_header('Open platform for developers');
   <tr><td><code>GET  /open/v1/nameservers.php?name=…</code></td><td>Current name-server delegation of one name. Scope: <code>domains</code>.</td></tr>
   <tr><td><code>POST /open/v1/nameservers.php?name=…</code></td><td>Set 2–4 external name servers for delegation, or restore the registry's DNS with <code>clear=1</code>; <code>DELETE</code> also clears. Scope: <code>nameservers.write</code>.<br>
       Same rules as the console: the suffix and provider must allow NS, name servers must live outside the name (no glue), and the registry's own records are taken down while delegated.</td></tr>
-  <tr><td><code>GET  /open/v1/mailboxes.php</code></td><td>Mailboxes and forwarding of this account. Scope: <code>mailboxes</code>.</td></tr>
   <tr><td><code>GET  /open/v1/applications.php</code></td><td>Requests, quota and counts. Scope: <code>applications</code>.</td></tr>
 </table>
 <p class="hint">Every answer is JSON. Errors follow RFC 6749: <code>{"error":"…","error_description":"…"}</code>.

@@ -14,11 +14,10 @@ office and what should be tested after an upgrade. The site itself does not link
 | 5 | `upgrade-chat.sql` | the chat: `chat_threads`, `chat_messages` |
 | 6 | `upgrade-ddns.sql` | dynamic updates: `domains.ddns_token/ddns_updated_at` |
 | 7 | `upgrade-api.sql` | the user API: `api_tokens` |
-| 8 | `upgrade-mailroute.sql` | mail forwarding: `mail_routes`, `zones.cf_account_id` |
-| 9 | `upgrade-abuse.sql` | abuse reports: `abuse_reports` |
-| 10 | `upgrade-totp.sql` | two-factor: `users.totp_*`, `admins.totp_*` |
-| 11 | `upgrade-zerexa.sql` | Zerexa partner: `domains.provider_email`, `zerexa_once_grants`, `users.zerexa_*`, default settings |
-| 12 | `upgrade-prs.sql` | GitHub PR mirror + FreeDNS comments: `prs`, `pr_github_comments`, `pr_comments` |
+| 8 | `upgrade-abuse.sql` | abuse reports: `abuse_reports` |
+| 9 | `upgrade-totp.sql` | two-factor: `users.totp_*`, `admins.totp_*` |
+| 10 | `upgrade-zerexa.sql` | Zerexa partner: `domains.provider_email`, `zerexa_once_grants`, `users.zerexa_*`, default settings |
+| 11 | `upgrade-prs.sql` | GitHub PR mirror + FreeDNS comments: `prs`, `pr_github_comments`, `pr_comments` |
 
 Easier: open `/selftest.php` (owner only). It lists every missing table and column, tick them all and press
 **Apply the selected statements** - the repair runs each statement on its own and reports the result.
