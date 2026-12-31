@@ -473,6 +473,64 @@ its own secret address parameter and its own pass phrase. The master entry stays
 * Per-account keys need `admins.gate_slug` / `admins.gate_pass` (`upgrade-entries.sql`); without those
   columns the page says so and only the master entry works.
 
+### Blocklist
+
+**Back office → Blocklist** (`admin/blocklist.php`, `inc/blocklist.php`) keeps three kinds of entries in
+the same list:
+
+* `email` — the address may still register, but the console answers 403 ("not in our service area")
+  and the attempt is recorded in `blocklist_events`.
+* `ip` — that address gets a 403 on the public site; the back office stays reachable.
+* `country` — a two-letter country code reported by Cloudflare (`CF-IPCountry`) gets a 403 on both the
+  public site and the console. It is only honoured when `trust_proxy` is enabled and the request carries
+  Cloudflare's `CF-Ray` marker; `XX` / `T1` unknown codes are ignored. CIDR is not used for this kind.
+
+Entries can be added, disabled/enabled and removed on the page; each hit updates `hits`/`last_hit_at` and
+appends a `blocklist_events` row. The back office is always exempt, and a suspended holder can still read
+the console and sign out. The guarded emergency entrance below is also exempt. Existing installations need
+`upgrade-blocklist-maintenance.sql` before adding a country entry (fresh copies already have the extended
+enum); the previous e-mail and IP entries are unchanged.
+
+### Emergency administrator access
+
+`/emergency-access.php` is an owner-configured recovery path for when the normal admin entry, sign-in or
+second factor cannot be used. It is **off by default**, has **no built-in credential**, is not linked
+anywhere, answers 404 unless armed and accessed from an allowed address, and is documented here on
+purpose. It signs the selected owner into the normal back office; every existing permission and audit rule
+still applies.
+
+Arm it from the server (CLI only):
+
+```
+php tools-emergency-access.php enable --ips="203.0.113.7,2001:db8::/32" --minutes=30 [--admin=admin] [--reusable]
+php tools-emergency-access.php status
+php tools-emergency-access.php disable
+```
+
+`enable` prints the access URL, a random access key (shown once; only its bcrypt hash is stored), a fresh
+authenticator secret/`otpauth://` URI and the expiry. Add the authenticator to your app, then open the URL
+and enter the **access key + current 6-digit code**. The default is **single-use** (the credential is
+disarmed after a successful sign-in) and expires after `--minutes` (default 30, maximum 1440). Pass
+`--reusable` only if you need several sign-ins before expiry. `--admin` defaults to the first owner
+account and must be an owner (`admins.is_owner = 1`).
+
+Controls:
+
+* required IP/CIDR allowlist (`--ips`), hashed access key, independent TOTP second factor;
+* CSRF token, `no-store`/`noindex`/`no-referrer` headers, unlinked page;
+* failed attempts are throttled through `login_attempts` (8 in 15 minutes per address/attempt key);
+* `emergency_access_issued` / `emergency_access_denied` / `emergency_login` /
+  `emergency_access_disabled` audit entries; no secret is written to the audit log;
+* after success the owner's normal admin TOTP step is marked as passed (the emergency TOTP is independent),
+  the admin entry gate is opened, and the session is regenerated;
+* the page stays reachable during holding mode, a flood block and the public blocklist because it has
+  its own credential gate; the back office itself remains exempt.
+
+The entrance relies on the existing `settings`, `login_attempts`, `audit_log` and `admins` tables; there
+is no schema migration. `disable` clears the credential material. `enable` replaces any previous
+credential with a fresh one. Review the audit entries, rotate the owner password and `disable` or re-arm
+with a new key after an emergency sign-in.
+
 ## 6. How the review queue works
 
 1. The registrant opens **Manage records**, identifies himself with the request code and the e-mail address

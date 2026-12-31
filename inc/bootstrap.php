@@ -130,7 +130,7 @@ blocklist_guard_site();
  */
 if (setting_bool('hold_mode', false) && !is_admin() && !defined('FD_HOLD_SHOWN')) {
     $fdScript = basename((string)($_SERVER['SCRIPT_NAME'] ?? ''));
-    if (!in_array($fdScript, ['hold.php', 'login.php'], true)) {
+    if (!in_array($fdScript, ['hold.php', 'login.php', 'emergency-access.php'], true)) {
         // The flag stops the page from being entered twice: hold.php is often reached *through* this file,
         // and without it the two would call each other for ever.
         define('FD_HOLD_SHOWN', true);
@@ -197,6 +197,7 @@ if (isset($_SERVER['SCRIPT_NAME'])
 require_once FD_INC . '/account-ban.php';
 require_once FD_INC . '/abuse-robot.php';
 require_once FD_INC . '/spamlist.php';
+require_once FD_INC . '/emergency-access.php';
 require_once FD_INC . '/welcome-vouchers.php';
 
 /*

@@ -150,6 +150,11 @@ function flood_exempt(): bool
     }
 
     $path = strtolower((string)parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH));
+    // The emergency administrator entrance has its own credential, address allowlist and throttling;
+    // an operator must be able to reach it even while the public site is flood-blocked.
+    if ($path === '/emergency-access.php') {
+        return true;
+    }
     // Scripted API calls have their own per-account limiter (5000/minute by default) instead of the
     // visitor IP bucket, so a merchant's integration is not blocked after flood_limit requests.
     if (preg_match('#^/(?:[a-z]{2}(?:-[a-z]{2,4})?/)?api\.php$#', $path) === 1
