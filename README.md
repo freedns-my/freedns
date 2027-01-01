@@ -253,21 +253,23 @@ no switch at all.
 
 ### Interfaces
 
-Three interfaces are offered:
+Four interfaces are offered:
 
 * **Modern UI** (`?ui=vc`) — the default for modern browsers; the console and back office use it too.
+* **UI 2.0** (`?ui=modern2`) — the restored card interface: a full-width top bar, a home-page hero and an
+  optional console sidebar (`assets/theme-modern2.css`). Selectable, never auto-picked.
 * **Classic** (`?ui=classic`) — the original monospace layout, also the safe choice for old engines.
 * **极简UI / Minimal UI** (`/minimal/`, or `?ui=minimal`) — the restored EU.org-style minimal pages:
   a white page with no site chrome and no scripts, e-mail/password sign-in and a plain domain list.
 
-Modern UI and Classic are skins: the choice is stored per session and per browser and switched from a
-footer link or the console Interface page. Minimal UI is a standalone entry — it is never picked
+Modern UI, UI 2.0 and Classic are skins: the choice is stored per session and per browser and switched
+from a footer link or the console Interface page. UI 2.0 came back as a normal one-click choice; Modern UI
+remains the default for modern browsers, so existing visitors see no change unless they pick it. Minimal UI is a standalone entry — it is never picked
 automatically, is opened explicitly from a footer link, the Interface page or `?ui=minimal`, and its own
 footer links back to the standard interface. It lives in `minimal/` with the shared frame in
 `inc/minimal.php`; old `/euorg/` URLs and the old `?ui=plain` / `?ui=euorg` links redirect there.
 New names and record changes use the current console forms and record manager, so validation, quotas,
-review and instant publishing stay in one place. (The withdrawn UI 2.0, plain-text and Yunamo skins are
-not restored.)
+review and instant publishing stay in one place. (The withdrawn plain-text and Yunamo skins are not restored.)
 
 ---
 

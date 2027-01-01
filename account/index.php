@@ -350,7 +350,7 @@ $fdUiName = function_exists('theme_label') ? theme_label($fdUiNow) : $fdUiNow;
 ?>
 <h2><?= h($fdZh ? '界面' : 'Interface') ?></h2>
 <p><?= $fdZh ? '你正在使用：' : 'You are using: ' ?><strong><?= h($fdUiName) ?></strong></p>
-<p><a href="<?= h(url('account/theme.php')) ?>"><?= h($fdZh ? '切换界面（现代 / 极简 / 经典）' : 'Switch interface (Modern / Minimal / Classic)') ?></a></p>
+<p><a href="<?= h(url('account/theme.php')) ?>"><?= h($fdZh ? '切换界面（现代 / UI 2.0 / 极简 / 经典）' : 'Switch interface (Modern / UI 2.0 / Minimal / Classic)') ?></a></p>
 
 <h2><?= h($fdZh ? '关联账户' : 'Linked accounts') ?></h2>
 <?php

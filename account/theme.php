@@ -4,15 +4,16 @@ declare(strict_types=1);
 /**
  * freedns.my - console: switching the interface.
  *
- * Three interfaces are offered:
+ * Four interfaces are offered:
  *
  *   vc       the Modern UI: white cards on a slate page, one blue for actions.
+ *   modern2  UI 2.0: a full-width top bar, card-style content and an optional console sidebar.
  *   classic  the site as it has always looked - the original interface.
  *   minimal  极简UI (Minimal UI): the restored EU.org-style pages at /minimal/. It is not a skin;
  *            this page only opens it, and its own footer links back to the standard interfaces.
  *
  * The choice is per session and per browser (theme_store), and signing out returns to the
- * default. The UI 2.0 card interface and the plain-text / dark skins have been withdrawn.
+ * default. The plain-text and dark skins have been withdrawn; UI 2.0 is selectable again.
  */
 
 require dirname(__DIR__) . '/inc/bootstrap.php';
@@ -39,7 +40,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
         log_action('theme_switch', 'settings', null, 'opened the minimal interface');
         redirect(url('minimal/index.php'));
     }
-    if (in_array($pick, ['classic', 'vc'], true)) {
+    if (in_array($pick, ['classic', 'vc', 'modern2'], true)) {
         theme_store($pick);
         log_action('theme_switch', 'settings', null, 'interface set to ' . $pick);
         flash($zh ? '已切换界面：' . theme_label($pick) : 'Interface switched to: ' . theme_label($pick), 'ok');
@@ -57,8 +58,8 @@ page_header($zh ? '界面' : 'Interface');
 
 <p>
   <?= h($zh
-      ? '本站提供三种界面：现代界面与经典界面可一键切换，选择只对当前会话和当前浏览器生效；极简UI 是独立的简约页面，打开后可随时从其页脚返回。'
-      : 'This site offers three interfaces. Modern UI and Classic switch with one click, and the choice applies to this session and browser; Minimal UI is a set of standalone minimal pages you can open here and leave from its footer at any time.') ?>
+      ? '本站提供四种界面：现代界面、UI 2.0 与经典界面可一键切换，选择只对当前会话和当前浏览器生效；极简UI 是独立的简约页面，打开后可随时从其页脚返回。'
+      : 'This site offers four interfaces. Modern UI, UI 2.0 and Classic switch with one click, and the choice applies to this session and browser; Minimal UI is a set of standalone minimal pages you can open here and leave from its footer at any time.') ?>
 </p>
 
 <table>
@@ -71,6 +72,10 @@ page_header($zh ? '界面' : 'Interface');
         <?= h($zh
             ? '本站最早的界面：等宽字体、横线和表格。'
             : 'The original interface: monospace type, rules and tables.') ?>
+      <?php elseif ($key === 'modern2'): ?>
+        <?= h($zh
+            ? 'UI 2.0：全宽顶栏、卡片式内容与可展开的控制台侧栏。'
+            : 'UI 2.0: a full-width top bar, card-style content and an optional console sidebar.') ?>
       <?php else: ?>
         <?= h($zh
             ? '现代界面：石板色背景、白色卡片，操作按钮使用统一蓝色。'
