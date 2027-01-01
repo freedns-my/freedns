@@ -167,6 +167,13 @@ $_SERVER['SCRIPT_NAME'] = '/registry-extra/ja/domains.php';
 $GLOBALS['FD_CONFIG']['site']['base_url'] = 'https://registry.test/registry';
 check_i18n(lang_request_page() !== 'domains.php', 'Strip whole mount segments only');
 
+// A sub-name is stored in VARCHAR(63) columns, so validation must refuse a
+// multi-label name longer than that instead of letting it reach the provider.
+check_i18n(valid_sub_label('_sip._tcp'), 'Multi-label sub-name within the stored width');
+check_i18n(valid_sub_label(str_repeat('a', 63)), 'Single 63-character label');
+check_i18n(!valid_sub_label(str_repeat('a', 63) . '.x'), 'Sub-name longer than the stored width');
+check_i18n(!valid_sub_label(str_repeat('a', 40) . '.' . str_repeat('b', 40)), 'Two long labels over the stored width');
+
 if ($failures) {
     fwrite(STDERR, implode("\n", $failures) . "\n");
     exit(1);

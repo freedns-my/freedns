@@ -2289,6 +2289,13 @@ function valid_sub_label(string $sub): bool
     if ($sub === '') {
         return true;
     }
+    // Every column that stores a sub-name is VARCHAR(63) (records.sub,
+    // dns_records.sub, record_sub), so a multi-label name longer than that
+    // could be published to the provider and then fail to save. Refuse it
+    // here, before anything is sent upstream.
+    if (strlen($sub) > 63) {
+        return false;
+    }
 
     return (bool)preg_match(
         '/^(\*|[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?)(\.[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?)*$/',
