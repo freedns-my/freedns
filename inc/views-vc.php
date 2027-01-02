@@ -287,8 +287,9 @@ function vcs_theme_links(bool $withSeparators = true): string
 }
 
 /**
- * The interfaces as footer links: Modern UI (?ui=vc), 极简UI (Minimal UI, /minimal/) and classic
- * (?ui=classic). All stay clickable and the interface in force carries the "(current)" marker.
+ * The interfaces as footer links: Modern UI (?ui=vc), UI 2.0 (?ui=modern2), 极简UI (Minimal UI,
+ * /minimal/) and classic (?ui=classic). All stay clickable and the interface in force carries the
+ * "(current)" marker.
  */
 function vcs_interface_links(): string
 {
@@ -303,6 +304,7 @@ function vcs_interface_links(): string
 
     $items = [
         ['key' => 'vc',      'href' => '?ui=vc',      'zh' => '现代界面', 'en' => 'Modern UI'],
+        ['key' => 'modern2', 'href' => '?ui=modern2', 'zh' => 'UI 2.0', 'en' => 'UI 2.0'],
         ['key' => 'minimal', 'href' => function_exists('url') ? url('minimal/index.php') : '/minimal/index.php',
                              'zh' => '极简UI', 'en' => 'Minimal UI'],
         ['key' => 'classic', 'href' => '?ui=classic', 'zh' => '经典界面', 'en' => 'Classic'],

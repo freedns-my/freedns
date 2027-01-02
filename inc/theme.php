@@ -4,25 +4,28 @@ declare(strict_types=1);
 /**
  * freedns.my - the interface theme.
  *
- * Three interfaces are offered:
+ * Four interfaces are offered:
  *
  *   classic   the site as it always looked - monospace, rules, tables. The default for old
  *             engines (IE, Edge Legacy, old Android WebViews), and the one that is always kept;
  *   vc        the Modern UI (the vc.ci palette: slate page, white cards, blue actions). The
  *             default for modern browsers, and the look of the console and the back office.
+ *   modern2   UI 2.0: the card interface with a full-width top bar, a home-page hero and an
+ *             optional console sidebar. A selectable skin; Modern UI stays the default.
  *   minimal   极简UI (Minimal UI): the restored EU.org-style minimal pages under /minimal/, framed by
  *             inc/minimal.php. It is not a stylesheet skin - it has its own pages, is opened
  *             explicitly (console Interface page, footer link, ?ui=minimal) and is never auto-picked.
  *
- * The UI 2.0 card interface, the plain-text skin and the dark (yunamo) skin were withdrawn by the
- * operator and are no longer part of the registry. The standalone EU.org-style pages came back as
- * 极简UI under /minimal/; old /euorg/ URLs redirect there.
+ * The plain-text skin and the dark (yunamo) skin were withdrawn by the operator and are no longer
+ * part of the registry. The standalone EU.org-style pages came back as 极简UI under /minimal/;
+ * old /euorg/ URLs redirect there. UI 2.0 (modern2) is back as a selectable skin; it is never
+ * auto-picked, so visitors keep the Modern UI unless they choose UI 2.0 themselves.
  *
  * How the interface is chosen, in this order - each step matters:
  *
  *   1. AN EXPLICIT CHOICE WINS. Somebody who switched interface in the console keeps it for the
- *      session (theme_store()). ?ui=classic / ?ui=vc lets a visitor look at either skin without a
- *      cookie, which is also how the switch can be tested on a browser that auto-picks.
+ *      session (theme_store()). ?ui=classic / ?ui=vc / ?ui=modern2 lets a visitor look at any skin
+ *      without a cookie, which is also how the switch can be tested on a browser that auto-picks.
  *      ?ui=minimal (also the old ?ui=plain / ?ui=euorg) opens the Minimal UI instead; that is
  *      handled in inc/bootstrap.php, because Minimal UI has its own pages rather than a skin.
  *   2. THE BROWSER DECIDES. With no choice made, fd_ui_default() (inc/browser.php) answers for the
@@ -49,6 +52,11 @@ function themes(): array
             'zh' => '经典界面',
             'file' => '',
         ],
+        'modern2' => [
+            'en' => 'UI 2.0',
+            'zh' => 'UI 2.0',
+            'file' => 'assets/theme-modern2.css',
+        ],
         /* The vc.ci palette: slate background, white cards, one blue for actions. */
         'vc' => [
             'en' => 'Modern UI',
@@ -60,14 +68,14 @@ function themes(): array
 }
 
 /**
- * The skins a holder may pick: the Modern UI and the classic interface.
+ * The skins a holder may pick: the Modern UI, UI 2.0 and the classic interface.
  *
  * Minimal UI is listed separately by account/theme.php and opened at /minimal/; it is not a skin.
  */
 function theme_choices(): array
 {
     $out = [];
-    foreach (['vc', 'classic'] as $key) {
+    foreach (['vc', 'modern2', 'classic'] as $key) {
         $info = themes()[$key] ?? null;
         if ($info !== null) {
             $out[$key] = $info;
@@ -105,6 +113,12 @@ function theme_is_minimal(): bool
     $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
 
     return (bool)preg_match('#(^|/)(minimal|euorg)/#', $script);
+}
+
+/** Is the UI 2.0 card interface in force for this request? */
+function theme_is_modern2(): bool
+{
+    return theme_active() === 'modern2';
 }
 
 /**

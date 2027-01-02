@@ -535,7 +535,7 @@ function favicon_links(): string
  * one click apart instead of one trip back to the overview. Only the links - every page keeps its own content
  * and its own logic. Used by the Modern UI console shell (vc_app_open()).
  */
-function vc_console_rail(): string
+function vc_console_rail(string $navClass = 'vc-rail-list', string $headingClass = 'vc-rail-h'): string
 {
     $zh = function_exists('lang') && is_zh();
     $fdRailUser = function_exists('current_user') ? current_user() : null;
@@ -546,9 +546,9 @@ function vc_console_rail(): string
         $here = 'index';            // the record editor belongs to "my names"
     }
 
-    $out = '<nav class="vc-rail-list" aria-label="' . h($zh ? '控制台' : 'Console') . '">';
+    $out = '<nav class="' . h($navClass) . '" aria-label="' . h($zh ? '控制台' : 'Console') . '">';
     foreach ($groups as [$title, $items]) {
-        $out .= '<p class="vc-rail-h">' . h($title) . '</p>';
+        $out .= '<p class="' . h($headingClass) . '">' . h($title) . '</p>';
         foreach ($items as $item) {
             $page = (string)($item[0] ?? '');
             $label = (string)($item[1] ?? '');
@@ -1194,6 +1194,101 @@ function vc_admin_close(): string
     return "</div></main></div></div>\n";
 }
 
+/* ------------------------------------------------------------------ *
+ * UI 2.0 (modern2)                                                    *
+ *                                                                     *
+ * Only called when theme_is_modern2() is true; the classic and vc      *
+ * outputs never reach these. Named ui2_* so they cannot collide with  *
+ * theme() (light/dark) or the theme_*() functions of inc/theme.php.   *
+ * ------------------------------------------------------------------ */
+
+/** UI2 brand image; root-relative to the installation, not to the current language. */
+function ui2_logo(): string
+{
+    $path = FD_ROOT . '/assets/logo.png';
+    $src  = 'assets/logo.png';
+    if (!is_file($path)) {
+        $path = FD_ROOT . '/icon.jpg';
+        $src  = 'icon.jpg';
+    }
+    if (!is_file($path)) {
+        return '';
+    }
+    $stamp = '?v=' . (int)filemtime($path);
+
+    return '<img class="ui2-logo" src="' . h(app_base_url() . '/' . $src . $stamp)
+        . '" width="32" height="32" alt="" aria-hidden="true" decoding="async">';
+}
+
+/**
+ * The home-page decoration: a name and the records it carries. Pure decoration (aria-hidden), no text that
+ * needs translating - record types and example values only.
+ */
+function ui2_hero(): string
+{
+    $rows = [[26, 'A', '192.0.2.1'], [68, 'AAAA', '2001:db8::1'], [110, 'CNAME', 'target.example'], [152, 'TXT', 'v=spf1 -all']];
+    $svg  = '<svg viewBox="0 0 800 180" role="presentation" aria-hidden="true" focusable="false">';
+    foreach ($rows as $i => [$y, $type, $value]) {
+        $d    = 'M208 90H300V' . $y . 'H420';
+        $svg .= '<path class="w" d="' . $d . '"/><path class="w" d="M540 ' . $y . 'H640"/>'
+            . '<path class="p d' . ($i + 1) . '" pathLength="100" d="' . $d . '"/>'
+            . '<rect class="n" x="420" y="' . ($y - 15) . '" width="120" height="30"/>'
+            . '<text x="480" y="' . ($y + 5) . '" text-anchor="middle">' . $type . '</text>'
+            . '<rect class="e e' . ($i + 1) . '" x="640" y="' . ($y - 6) . '" width="12" height="12"/>'
+            . '<text x="664" y="' . ($y + 5) . '">' . h($value) . '</text>';
+    }
+    $svg .= '<rect class="root" x="24" y="64" width="184" height="52"/>'
+        . '<text class="rt" x="116" y="95" text-anchor="middle">yourname.freedns.my</text></svg>';
+
+    $cta = '<p class="ui2-cta"><a class="ui2-filled" href="' . h(url('account/new-domain.php')) . '">' . h(t('nav.request')) . '</a>'
+        . '<a class="ui2-tonal" href="' . h(url('status.php')) . '">' . h(t('nav.status')) . "</a></p>\n";
+
+    return '<div class="ui2-hero"><div aria-hidden="true">' . $svg . '</div>' . $cta . "</div>\n";
+}
+
+/** The top bar: brand, the same navigation links as ever, and a way back to the classic look. */
+function ui2_topbar(string $siteTitle, string $nav): string
+{
+    $zh   = function_exists('lang') && is_zh();
+    $menu = $zh ? '菜单' : 'Menu';
+    $classic = function_exists('current_user') && current_user() !== null
+        ? url('account/theme.php?back=1')
+        : (function_exists('lang_url') ? lang_url(lang(), 'index.php?ui=classic') : url('index.php?ui=classic'));
+    $nav .= ' &middot; <a href="' . h($classic) . '">' . h($zh ? '经典界面' : 'Classic look') . '</a>';
+
+    return '<header class="ui2-top"><div class="ui2-top-in">'
+        . '<a class="ui2-brand" href="' . h(url('index.php')) . '">' . ui2_logo() . '<span>' . h($siteTitle) . '</span></a>'
+        . '<input type="checkbox" id="ui2-nav-toggle" class="ui2-toggle" aria-label="' . h($menu) . '">'
+        . '<label for="ui2-nav-toggle" class="ui2-burger" aria-hidden="true">' . h($menu) . '</label>'
+        . '<label for="ui2-nav-toggle" class="ui2-scrim" aria-hidden="true"></label>'
+        . '<nav class="ui2-nav" aria-label="' . h($menu) . '">' . $nav . "</nav>\n"
+        . '</div></header>' . "\n"
+        // Reading progress for browsers that cannot do it in CSS (scroll-driven animations). Nothing depends on it.
+        . "<script>(function(){if(window.CSS&&CSS.supports&&CSS.supports('animation-timeline','scroll()'))return;"
+        . "var b=document.querySelector('.ui2-top');if(!b)return;function u(){var d=document.documentElement,"
+        . "m=d.scrollHeight-d.clientHeight;b.style.setProperty('--ui2-p',m>0?Math.min(1,d.scrollTop/m):0)}"
+        . "addEventListener('scroll',u,{passive:true});addEventListener('resize',u);u()})()</script>\n";
+}
+
+/** What the top of a UI 2.0 page says to a signed-in holder: interface switch and a feedback link. */
+function ui2_banner(): string
+{
+    if (!function_exists('current_user') || current_user() === null) {
+        return '';
+    }
+    $zh = function_exists('lang') && is_zh();
+
+    return '<p class="ui2-flag">' . h($zh ? 'UI 2.0 界面' : 'UI 2.0 interface')
+        . ' &middot; <a href="' . h(url('account/theme.php')) . '">' . h($zh ? '切换界面' : 'switch interface') . '</a>'
+        . ' &middot; <a href="' . h(url('prs.php')) . '">' . h($zh ? '反馈问题' : 'report a problem') . "</a></p>\n";
+}
+
+/** UI 2.0's console sidebar: the same menu as the other consoles, with the class names theme-modern2.css uses. */
+function ui2_console_rail(): string
+{
+    return vc_console_rail('ui2-rail', 'ui2-rail-h');
+}
+
 function page_header(string $title): void
 {
     /* Suspended holders keep read access, and every page carries the red notice with the reason. */
@@ -1296,15 +1391,18 @@ function page_header(string $title): void
             echo '<link rel="stylesheet" href="' . h(url((string)$fdCssFile)) . '">' . "\n";
         }
     }
-    /* Which skin frames this page. Each of the two interfaces owns its shell:
+    /* Which skin frames this page. Each skin owns its shell:
+     *   modern2 - a full-width top bar, an optional console sidebar, then the card;
      *   vc      - the public site header and footer, a centred auth card, or the dark console shell;
-     *   classic - the plain header the site has always printed. */
+     *   classic - the plain header the site has always printed.
+     * The standalone 极简UI pages print their own frame and never reach page_header(). */
     $fdIsHome = trim($title) === '' || in_array(fd_relative_request_path(), ['/', '/index.php', '/home.php'], true);
     $fdVcSkin = function_exists('theme_active') && theme_active() === 'vc';
     $fdVcAdmin = $fdVcSkin && is_admin_area();
     $fdVcHome = $fdVcSkin && !$fdVcAdmin && $fdIsHome;
     $fdVcApp      = $fdVcSkin && !is_admin_area() && function_exists('vc_console_shell') && vc_console_shell();
     $fdVcAuth     = $fdVcSkin && !is_admin_area() && function_exists('vc_is_auth_page') && vc_is_auth_page();
+    $fdUi2        = function_exists('theme_is_modern2') && theme_is_modern2();
 
     $publicShell = $fdVcSkin && !$fdVcAdmin && !$fdVcApp && !$fdVcAuth;
     // Merchant hosts or unknown routes retain all legacy components.
@@ -1361,7 +1459,21 @@ function page_header(string $title): void
                 . "</div>\n";
         }
     } else {
+        /* UI 2.0: a full-width top bar, then the console sidebar (signed-in console pages only), then the card. */
+        if ($fdUi2 && !is_admin_area()) {
+            echo ui2_topbar($siteTitle, $nav);
+            if (function_exists('vc_console_shell') && vc_console_shell()) {
+                $GLOBALS['FD_UI2_SHELL'] = true;
+                echo '<div class="ui2-shell">' . ui2_console_rail();
+            }
+        }
         echo "<div class=\"wrap\">\n";
+        if ($fdUi2 && !is_admin_area()) {
+            echo ui2_banner();
+            if ($fdIsHome) {
+                echo ui2_hero();
+            }
+        }
 
         /*
          * One <h1> per page, and it says what the page is about. On the home page that is the site name; on every
@@ -1408,11 +1520,16 @@ function page_header(string $title): void
         if ($subtitle !== '') {
             echo '<p class="sub">' . h($subtitle) . "</p>\n";
         }
-        echo "<hr>\n<p class=\"nav\">" . $nav . "</p>\n";
-        if (!is_admin_area()) {
+        if ($fdUi2 && !is_admin_area()) {
+            // The navigation is in the top bar; only the language and light/dark switches remain here.
             echo '<p class="nav">' . language_switcher() . ' &middot; ' . theme_switcher() . "</p>\n";
+        } else {
+            echo "<hr>\n<p class=\"nav\">" . $nav . "</p>\n";
+            if (!is_admin_area()) {
+                echo '<p class="nav">' . language_switcher() . ' &middot; ' . theme_switcher() . "</p>\n";
+            }
+            echo "<hr>\n";
         }
-        echo "<hr>\n";
 
         if (is_admin_area()) {
             $admin = current_admin();
@@ -1422,7 +1539,10 @@ function page_header(string $title): void
             }
         }
 
-        echo '<h2>' . h($title) . "</h2>\n";
+        // In UI 2.0 the <h1> already carries the page title, so interior pages do not repeat it as an <h2>.
+        if (!$fdUi2 || $fdIsHome) {
+            echo '<h2>' . h($title) . "</h2>\n";
+        }
     }
 
     if ($fdSecurityBanner !== '') {
@@ -1482,6 +1602,10 @@ function page_footer(): void
                 . ($fdUiLinks !== '' ? $fdUiLinks . ' &middot; ' : '') . theme_switcher() . "</p>\n";
         }
         echo "</div>\n";          // .wrap
+        if (!empty($GLOBALS['FD_UI2_SHELL'])) {
+            echo "</div>\n";          // .ui2-shell: the console menu plus the page
+            $GLOBALS['FD_UI2_SHELL'] = false;
+        }
     }
     if (!is_admin_area()
         && basename((string)($_SERVER['SCRIPT_NAME'] ?? '')) !== 'chat.php'
